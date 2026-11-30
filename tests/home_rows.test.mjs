@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {POLICY_AREAS} from '../src/taxonomy.js';
-import {TOPIC_HUES, topicHue, topicStyle, plainTitle, daysUntil, subjectKicker} from '../src/features/home/rows.js';
+import {TOPIC_HUES, topicHue, topicStyle, plainTitle, daysUntil, subjectKicker, partyLetter} from '../src/features/home/rows.js';
+
+test('party marker: R and D only, nothing for other or unknown parties', () => {
+  assert.deepEqual(['Republican', 'Democratic', 'Libertarian', '', null, undefined].map(partyLetter), ['R', 'D', '', '', '', '']);
+});
 
 test('every policy area has its own colour, and nothing else does', () => {
   const names = POLICY_AREAS.map(p => p.name);

@@ -2,9 +2,9 @@
 // Change and Today rows are shared with the review progress and Today pages; redraws go through core/router.js.
 import {nextVisit, changedSince, newestReviewed} from './model.js';
 import {readJson, visitKey, STORAGE_OK, writeJson} from '../../core/storage.js';
-import {chicagoDate, openLinkHtml, lastActionInfo, groupByActionType, assessHearing} from '../../taxonomy.js';
+import {chicagoDate, openLinkHtml, lastActionInfo, groupByActionType, assessHearing, authorshipParty} from '../../taxonomy.js';
 import {esc, $} from '../../core/dom.js';
-import {topicStyle, plainTitle, daysUntil, subjectKicker} from './rows.js';
+import {topicStyle, plainTitle, daysUntil, subjectKicker, partyLetter} from './rows.js';
 import {billHref} from '../../core/links.js';
 import {state, runtime} from '../../core/state.js';
 import {todayDay, realAgencies, agencyName} from '../../core/labels.js';
@@ -16,7 +16,7 @@ import {todayData} from '../today/view.js';
 import {recentChanges, changeText} from '../review/updates.js';
 import {areaCounts, AREA_GROUPS} from '../areas/model.js';
 import {headlineLine} from '../explorer/view.js';
-import {filerHtml} from '../members/names.js';
+import {filerHtml, authorMember} from '../members/names.js';
 import {renderContent} from '../../core/router.js';
 
 // The dashboard visit before this one: read, and today stamped, the first time the dashboard is drawn in this page
@@ -28,11 +28,17 @@ function previousVisit(){
 }
 
 const HOME_ROWS=5,SESSION_START='2027-01-12';
+// The filer's party as (R) or (D) in party colour, plus "bipartisan" when authors and coauthors span both parties.
+function partyMarkHtml(b){
+  const party=authorMember(b,b.author)?.party,letter=partyLetter(party),both=authorshipParty(b);
+  const mark=letter?` <abbr class="party-mark party-${letter==='R'?'rep':'dem'}" title="${esc(party)}">(${letter})</abbr>`:'';
+  return mark+(both.tint==='bipartisan'?` · <span class="party-mark party-bipartisan" title="${esc(both.detail)}">bipartisan</span>`:'');
+}
 // One bill, newspaper style: the Legislature's subject terms as a kicker, the plain-language summary, then number,
-// author and a short note (action or review).
+// author with party and a short note (action or review).
 function compactRow(b,note=''){
   const kicker=subjectKicker(b.subjects);
-  return `<article class="compact-row" data-bill-id="${esc(b.id)}">${kicker?`<p class="compact-kicker" title="${esc(kicker)}">${esc(kicker)}</p>`:''}<span class="compact-text">${openLinkHtml(b.id,billHref(b.id),'bill-title-link',plainTitle(b))}</span><p class="compact-meta">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} · ${filerHtml(b)}${note?` · <span class="compact-note">${esc(note)}</span>`:''}</p></article>`;
+  return `<article class="compact-row" data-bill-id="${esc(b.id)}">${kicker?`<p class="compact-kicker" title="${esc(kicker)}">${esc(kicker)}</p>`:''}<span class="compact-text">${openLinkHtml(b.id,billHref(b.id),'bill-title-link',plainTitle(b))}</span><p class="compact-meta">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} · ${filerHtml(b)}${partyMarkHtml(b)}${note?` · <span class="compact-note">${esc(note)}</span>`:''}</p></article>`;
 }
 export function homeMarkup(){
   return `<div class="home-top"><form class="home-search" id="home-search-form" role="search"><label for="home-search">Search every bill</label><div class="home-search-row"><input id="home-search" name="query" maxlength="200" placeholder="Bill number, author, subject, agency or keyword…" autocomplete="off"><button class="primary-button" type="submit">Search</button></div><p class="tools-note">Or <a class="text-link" href="/explorer" data-view="all">browse all ${state.bills.length.toLocaleString()} bills</a>.</p></form>

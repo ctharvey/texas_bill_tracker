@@ -43,6 +43,9 @@ export function subjectKicker(subjects, max = 2) {
   return [...groups].slice(0, max).map(([top, levels]) => (levels.size ? `${top}: ${[...levels].join(', ')}` : top)).join(' · ');
 }
 
+// The newspaper party marker after an author's name: 'R' or 'D', '' for any other or unknown party.
+export const partyLetter = party => (party === 'Republican' ? 'R' : party === 'Democratic' ? 'D' : '');
+
 // Whole days from `day` (YYYY-MM-DD) until `target` (YYYY-MM-DD); 0 once it has passed or for a bad date.
 export function daysUntil(day, target) {
   const a = Date.parse(`${day}T00:00:00Z`), b = Date.parse(`${target}T00:00:00Z`);
