@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {POLICY_AREAS} from '../src/taxonomy.js';
-import {TOPIC_HUES, topicHue, topicStyle, plainTitle, daysUntil, subjectKicker, partyLetter} from '../src/features/home/rows.js';
+import {TOPIC_HUES, topicHue, plainTitle, daysUntil, subjectKicker, partyLetter} from '../src/features/home/rows.js';
 
 test('party marker: R and D only, nothing for other or unknown parties', () => {
   assert.deepEqual(['Republican', 'Democratic', 'Libertarian', '', null, undefined].map(partyLetter), ['R', 'D', '', '', '', '']);
@@ -15,12 +15,6 @@ test('every policy area has its own colour, and nothing else does', () => {
   for (const bad of ['Nope', '', null, undefined, 'toString', 'constructor']) assert.equal(topicHue(bad), null);
 });
 
-test('a row takes its main topic colour, or none', () => {
-  assert.equal(topicStyle(['Education', 'Taxes']), ` style="--topic-h:${TOPIC_HUES.Education}"`);
-  assert.equal(topicStyle(['Not a topic']), '');
-  assert.equal(topicStyle([]), '');
-  assert.equal(topicStyle(undefined), '');
-});
 
 test('the row text is the plain summary, else the caption without "Relating to"', () => {
   assert.equal(plainTitle({headline: ' Lets cities lower speed limits. ', title: 'Relating to speed.'}), 'Lets cities lower speed limits.');

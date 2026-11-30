@@ -23,6 +23,8 @@ import page_head
 
 BILL_ID = re.compile(r"(HB|SB|HJR|SJR|HCR|SCR|HR|SR)[1-9]\d{0,4}")
 SITE = "https://billatlas.org/"
+# Browser-bar colour for the redirect pages: the default theme's sidebar colour, as index.html (tests/theme.test.mjs).
+THEME_COLOR = "#e9e1d0"
 
 
 def rfc822(day: str | None) -> str | None:
@@ -942,7 +944,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#112136">
+<meta name="theme-color" content="{THEME_COLOR}">
 {page_head.head_html(**head_args, links=(markdown, '<link rel="icon" href="/favicon.ico">'), icons=False).strip()}
 <script>if(!{_CRAWLER_JS}.test(navigator.userAgent))location.replace({json.dumps(target)})</script>
 </head>
@@ -1946,7 +1948,7 @@ def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#112136">
+<meta name="theme-color" content="{THEME_COLOR}">
 {_law_standalone_head(head_args, label, feed)}
 <script>if(!{_CRAWLER_JS}.test(navigator.userAgent))location.replace({json.dumps(target)})</script>
 </head>
@@ -2297,7 +2299,7 @@ def law_chapter_page(key: str, g: dict, heading: str = "", site: str = SITE, she
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#112136">
+<meta name="theme-color" content="{THEME_COLOR}">
 {_law_standalone_head(head_args, label, feed)}
 <script>if(!{_CRAWLER_JS}.test(navigator.userAgent))location.replace({json.dumps(target)})</script>
 </head>

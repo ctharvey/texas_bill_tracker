@@ -1,5 +1,5 @@
-// Compact bill rows (home) and topic colours (home, Today). A colour is a reading aid only: the topic's name is
-// always in the text next to it.
+// Compact bill rows (home) and topic colours (Today's topic bar and dots). A colour is a reading aid only: the
+// topic's name is always in the text next to it.
 
 // One hue per policy area, 15 degrees apart. The topics seen most often (local government, public safety,
 // education, transportation, state spending, criminal justice) sit far apart on the wheel.
@@ -13,12 +13,6 @@ export const TOPIC_HUES = {
 };
 
 export const topicHue = topic => typeof topic === 'string' && Object.hasOwn(TOPIC_HUES, topic) ? TOPIC_HUES[topic] : null;
-
-// Inline style for a bill's main (first) topic colour, or '' when it has none.
-export function topicStyle(topics) {
-  const hue = Array.isArray(topics) ? topicHue(topics[0]) : null;
-  return hue === null ? '' : ` style="--topic-h:${hue}"`;
-}
 
 // The row's one line of text: Luna's plain-language summary when there is one, else the caption without its
 // "Relating to" opening.

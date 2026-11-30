@@ -37,6 +37,9 @@ test('the first-paint browser-bar colour is the default theme’s sidebar colour
   const nav = block?.[1].match(/--nav-bg:(#[0-9a-f]{6})/i)?.[1];
   assert.ok(nav, `no light --nav-bg for ${DEFAULT_THEME}`);
   assert.ok(read('index.html').includes(`<meta name="theme-color" content="${nav}">`));
+  // The share and redirect pages built by build_feeds.py use the same colour.
+  assert.ok(read('scripts/build_feeds.py').includes(`THEME_COLOR = "${nav}"`));
+  assert.ok(!read('scripts/build_feeds.py').includes('name="theme-color" content="#'));
 });
 
 test('styles.css has a palette for every non-default theme and none for removed ones', () => {
