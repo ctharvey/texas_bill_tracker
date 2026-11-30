@@ -25,16 +25,13 @@ import re
 
 import classify_bill
 import extract_bill as detailed
+from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT
 FORMAT = "texas-bill-topic-suggestions-v2"
 EXTRAS_FORMAT = "texas-bill-luna-extras-v1"
 TERM = {"type": "string", "minLength": 2, "maxLength": 40}
 BILL_RE = re.compile(r"[A-Z]{2,4}\d{1,5}")
-
-
-def _canonical(value) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 SCOPE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["applies", "explanation", "quotes"],

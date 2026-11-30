@@ -31,6 +31,7 @@ from extraction_cache import (
     AlreadyBilled, ApiStopped, BudgetExceeded, CacheBusy, CacheCoolingDown, CapacityUnavailable, LongContext,
     NotSubmitted, OutcomeUnresolved, ResponseCache, UnresolvedCall, atomic_json, canonical_hash,
 )
+from atlas.common import plain_paragraphs
 
 ROOT = detailed.ROOT
 CONDITIONS = re.compile(r"\b(when|unless|except|only if|provided that|subject to)\b", re.I)
@@ -1020,23 +1021,6 @@ def publish_tags(cache_dir: Path, out: Path, registry: list[dict], live: set[str
     except Exception as error:  # noqa: BLE001 - the change log is a view; the tags are already published
         print("Change log not updated:", type(error).__name__, flush=True)
     return len(bills)
-
-
-def plain_paragraphs(markdown: str) -> list[str]:
-    """Plain projection of a bill-text Markdown file (format spec 9.1); paragraph 0 is the title line."""
-    paragraphs = []
-    for raw in markdown.split("\n\n"):
-        text = raw.rstrip("\n")
-        if not text.strip():
-            continue
-        for prefix in ("### ", "# "):
-            if text.startswith(prefix):
-                text = text[len(prefix):]
-                break
-        for tag in ("<ins>", "</ins>", "<del>", "</del>"):
-            text = text.replace(tag, "")
-        paragraphs.append(re.sub(r"\\(.)", r"\1", text))
-    return paragraphs
 
 
 def _alnum_stream(text: str) -> list[tuple[str, int]]:

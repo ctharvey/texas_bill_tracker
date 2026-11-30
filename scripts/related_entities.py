@@ -13,6 +13,7 @@ import re
 import classify_bill
 import extract_bill as detailed
 from review_audit import bill_text, marked_text
+from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT
 RECORD_FORMAT = "texas-bill-entities-record-v1"
@@ -25,10 +26,6 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["entitie
                              "impact": {"type": "string", "enum": list(IMPACTS)},
                              "explanation": {"type": "string", "maxLength": 400},
                              "quote": {"type": "string", "maxLength": 600}}}}}}
-
-
-def _canonical(value) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def _squash(text: str) -> str:

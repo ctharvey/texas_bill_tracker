@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 
 from extraction_cache import NotSubmitted, atomic_json, canonical_hash
+from atlas.common import plain_paragraphs
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "gpt-6.1-terra"
@@ -82,23 +83,6 @@ def document_from_pages(bill_id: str, session: str, version: str, pages: list[st
 
 MARKDOWN_SOURCE_REVISION = "markdown-paragraphs-v1"
 _MD_TAG = re.compile(r"</?(?:ins|del)>")
-
-
-def plain_paragraphs(markdown: str) -> list[str]:
-    """Plain projection of a bill-text Markdown file; paragraph 0 is the title line."""
-    paragraphs = []
-    for raw in markdown.split("\n\n"):
-        text = raw.rstrip("\n")
-        if not text.strip():
-            continue
-        for prefix in ("### ", "# "):
-            if text.startswith(prefix):
-                text = text[len(prefix):]
-                break
-        for tag in ("<ins>", "</ins>", "<del>", "</del>"):
-            text = text.replace(tag, "")
-        paragraphs.append(re.sub(r"\\(.)", r"\1", text))
-    return paragraphs
 
 
 def marked_paragraphs(markdown: str) -> list[tuple[str, list[int]]]:

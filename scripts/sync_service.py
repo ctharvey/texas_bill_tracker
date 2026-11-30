@@ -27,6 +27,7 @@ import time
 import build_feeds
 import law_on_demand
 import search_bills
+from atlas.common import MEMBER_CODE
 
 SEARCH_PATHS = {"/search", "/search.md", "/search.json", "/api/search"}
 KEY_RE = re.compile(r"[A-Za-z0-9_-]{22}")
@@ -40,7 +41,6 @@ SEARCH_FILTER_BYTES = 600
 DISCARD_LIMIT, DISCARD_SECONDS = 1024 * 1024, 2  # Bounds on draining a refused body (make_handler).
 MAX_BILLS = 500
 MAX_FOLLOWS = 200
-MEMBER_CODE = re.compile(r"A\d{3,5}")
 MAX_SEARCHES = 20
 SEARCH_ID = re.compile(r"[a-z0-9]{8,16}")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")

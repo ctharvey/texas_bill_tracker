@@ -23,6 +23,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
+from atlas.common import bill_order
 
 
 HOST = "ftp.legis.state.tx.us"
@@ -357,12 +358,6 @@ def parse_subjects(element: ET.Element) -> list[str]:
 
 
 COMPANION = re.compile(r"\b(HJR|SJR|HCR|SCR|HB|SB|HR|SR)\s*0*([1-9]\d{0,4})\b(?:\s+by\s+([^,;\n]+?))?\s*(?:,\s*([A-Za-z][A-Za-z ]{0,30}?))?\s*(?=[;\n]|$|\b(?:HJR|SJR|HCR|SCR|HB|SB|HR|SR)\s*\d)")
-
-
-def bill_order(bill_id: str) -> tuple[str, int]:
-    """Sort key that compares bill numbers as numbers: 'HB99' < 'HB100'."""
-    match = re.fullmatch(r"([A-Z]+)(\d+)", bill_id or "")
-    return (match.group(1), int(match.group(2))) if match else (bill_id or "", 0)
 
 
 def parse_companions(text: str, bill_id: str) -> list[dict]:

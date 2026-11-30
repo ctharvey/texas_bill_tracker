@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape
 
 import pages
 import page_head
+from atlas.common import MEMBER_CODE
 
 BILL_ID = re.compile(r"(HB|SB|HJR|SJR|HCR|SCR|HR|SR)[1-9]\d{0,4}")
 SITE = "https://billatlas.org/"
@@ -111,7 +112,6 @@ def bill_feed(bill: dict, site: str = SITE, review: dict | None = None) -> str:
                       + " Unofficial; confirm on Texas Legislature Online.", all_items(bill, review), site)
 
 
-MEMBER_CODE = re.compile(r"A\d{3,5}")
 # Same join as the site (taxonomy.attachMembers): authors and coauthors serve in the bill's chamber, sponsors and
 # cosponsors in the other one, matched by the roster's "<chamber>|<display name>" key.
 ROLES = (("authors", "Author", "origin"), ("coauthors", "Coauthor", "origin"),

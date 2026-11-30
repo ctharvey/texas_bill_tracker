@@ -11,6 +11,7 @@ import re
 
 import classify_bill
 import extract_bill as detailed
+from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT
 DOCUMENTS_FORMAT = "texas-bill-documents-v1"
@@ -195,10 +196,6 @@ def version_update(document, old_document, previous, registry, cache_root, *, ex
     return detailed.extract(document, registry, cache_root, execute=execute, sender=sender, request=request,
                             validator=functools.partial(validate_version_update, old_document=old_document),
                             cost_estimator=classify_bill.response_cost, cache=cache)
-
-
-def _canonical(value) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def build_fiscal_request(bundle: dict, docs: list[dict], registry: list[dict]) -> dict:

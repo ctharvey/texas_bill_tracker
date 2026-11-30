@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import threading
 from urllib.parse import parse_qs, urlencode
+from atlas.common import bill_order
 
 AGENT = "https://agent.billatlas.org/"
 SITE = "https://billatlas.org/"
@@ -261,12 +262,6 @@ def parse_params(query_string: str) -> dict:
         raise BadQuery("limit and offset must be whole numbers") from None
     return {"q": q, "filters": {k: raw[k] for k in FILTERS if raw.get(k)}, "limit": limit, "offset": offset,
             "format": "json" if raw.get("format") == "json" else "md"}
-
-
-def bill_order(bill_id: str) -> tuple[str, int]:
-    """Sort key that compares bill numbers as numbers: 'HB99' < 'HB100'."""
-    match = re.fullmatch(r"([A-Z]+)(\d+)", bill_id or "")
-    return (match.group(1), int(match.group(2))) if match else (bill_id or "", 0)
 
 
 def group_companions(results: list) -> list:

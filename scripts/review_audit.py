@@ -16,6 +16,7 @@ import re
 
 import classify_bill
 import extract_bill as detailed
+from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT
 FORMAT = "texas-bill-luna-audit-v1"
@@ -31,10 +32,6 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["verdict
                                             "problem": {"type": "string", "maxLength": 500},
                                             "severity": {"type": "string", "enum": ["minor", "major"]},
                                             "quote": {"type": "string", "maxLength": 600}}}}}}
-
-
-def _canonical(value) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def _squash(text: str) -> str:
