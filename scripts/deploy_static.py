@@ -126,7 +126,9 @@ JOB_INPUTS = {
     'law': ('scripts/sync_law.py',),
     'data': ('scripts/sync_ftp.py', 'scripts/build_feeds.py', 'scripts/api/', 'scripts/atlas/', 'scripts/og_art/',
              'scripts/og_art_alt.json', 'data/census/'),
-    'agent': ('scripts/build_agent.mjs', 'src/taxonomy.js', 'src/prefs.js', 'src/geo.js', 'data/geo/districts.json'),
+    # All of src/: build_agent.mjs renders the static home and Today pages with the site's own views, so a change to
+    # any module they import leaves those pages stale until the job reruns (tests/test_deploy_refresh.py).
+    'agent': ('scripts/build_agent.mjs', 'src/', 'data/geo/districts.json'),
     'og': ('scripts/build_og.mjs', 'scripts/og_card.mjs', 'scripts/og_warbler.mjs', 'scripts/og_art/',
            'package.json', 'package-lock.json'),
 }

@@ -97,7 +97,8 @@ state file it purges every prefix.
   only where `cards.json` shows a new version. A bill with art in `scripts/og_art/<ID>.jpg` gets a poster card. npm
   packages are installed on the VPS once per lockfile with `sudo sh scripts/install_og_deps.sh`; the unit refuses to
   run without them.
-- **Agent edition**: `build_agent.mjs` reuses the site's own code (`src/taxonomy.js`, `src/prefs.js`, `src/geo.js`)
+- **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home and Today views,
+  which it pre-renders into the site's static `/` and `/today` pages, so any `src/` change reruns it after a deploy)
   to write a Markdown and JSON page per bill, index pages per filter, district pages, `llms.txt`, `robots.txt`,
   `sitemap.xml` and `index.html`. Search (`agent.billatlas.org/search`) is served by the sync service
   (`search_bills.py`).

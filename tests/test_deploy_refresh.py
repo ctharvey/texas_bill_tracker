@@ -47,8 +47,13 @@ class JobsFor(unittest.TestCase):
         self.assertEqual(deploy.jobs_for(['data/members_elect_2026.json']), ['members'])
         self.assertEqual(deploy.jobs_for(['scripts/og_art/HB1.jpg']), ['data', 'og'])
 
-    def test_site_only_changes_rerun_nothing(self):
-        self.assertEqual(deploy.jobs_for(['src/app.js', 'src/styles.css', 'index.html', 'CHANGELOG.md', 'tests/x.py']), [])
+    def test_any_src_change_rebuilds_the_static_pages(self):
+        # build_agent.mjs pre-renders home and Today from src/; a home-row change once left them stale for an hour.
+        for path in ('src/features/home/view.js', 'src/features/today/view.js', 'src/core/format.js', 'src/styles.css'):
+            self.assertEqual(deploy.jobs_for([path]), ['agent'], path)
+
+    def test_shell_and_docs_only_changes_rerun_nothing(self):
+        self.assertEqual(deploy.jobs_for(['index.html', 'public/robots.txt', 'CHANGELOG.md', 'tests/x.py']), [])
 
     def test_a_folder_prefix_does_not_match_a_sibling_name(self):
         self.assertEqual(deploy.jobs_for(['scripts/atlas_notes.md', 'data/census.md']), [])
