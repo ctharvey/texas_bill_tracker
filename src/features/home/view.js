@@ -4,7 +4,7 @@ import {nextVisit, changedSince, newestReviewed} from './model.js';
 import {readJson, visitKey, STORAGE_OK, writeJson} from '../../core/storage.js';
 import {chicagoDate, openLinkHtml, lastActionInfo, groupByActionType, assessHearing} from '../../taxonomy.js';
 import {esc, $} from '../../core/dom.js';
-import {topicStyle, plainTitle, daysUntil} from './rows.js';
+import {topicStyle, plainTitle, daysUntil, subjectKicker} from './rows.js';
 import {billHref} from '../../core/links.js';
 import {state, runtime} from '../../core/state.js';
 import {todayDay, realAgencies, agencyName} from '../../core/labels.js';
@@ -28,9 +28,11 @@ function previousVisit(){
 }
 
 const HOME_ROWS=5,SESSION_START='2027-01-12';
-// One line per bill: number, plain-language summary, and a short note (topic, action or review) on the right.
+// One bill, newspaper style: the Legislature's subject terms as a kicker, the plain-language summary, then number,
+// author and a short note (action or review).
 function compactRow(b,note=''){
-  return `<article class="compact-row" data-bill-id="${esc(b.id)}"${topicStyle(b.topics)}>${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)}<span class="compact-text">${openLinkHtml(b.id,billHref(b.id),'bill-title-link',plainTitle(b))}</span>${note?`<span class="compact-note" title="${esc(note)}">${esc(note)}</span>`:''}</article>`;
+  const kicker=subjectKicker(b.subjects);
+  return `<article class="compact-row" data-bill-id="${esc(b.id)}">${kicker?`<p class="compact-kicker" title="${esc(kicker)}">${esc(kicker)}</p>`:''}<span class="compact-text">${openLinkHtml(b.id,billHref(b.id),'bill-title-link',plainTitle(b))}</span><p class="compact-meta">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} · ${filerHtml(b)}${note?` · <span class="compact-note">${esc(note)}</span>`:''}</p></article>`;
 }
 export function homeMarkup(){
   return `<div class="home-top"><form class="home-search" id="home-search-form" role="search"><label for="home-search">Search every bill</label><div class="home-search-row"><input id="home-search" name="query" maxlength="200" placeholder="Bill number, author, subject, agency or keyword…" autocomplete="off"><button class="primary-button" type="submit">Search</button></div><p class="tools-note">Or <a class="text-link" href="/explorer" data-view="all">browse all ${state.bills.length.toLocaleString()} bills</a>.</p></form>
@@ -60,7 +62,7 @@ function homeCards(){
   const types=groupByActionType(rows);
   const counts=types.length>1?`<p class="home-counts">${types.map(g=>`<span><strong>${g.rows.length.toLocaleString()}</strong> ${esc(g.label.toLowerCase())}</span>`).join('')}</p>`:'';
   const dayShown=rows.slice(0,HOME_ROWS+1),dayIds=new Set(dayShown.map(r=>r.bill.id));
-  const dayBody=rows.length?`${counts}${dayShown.map(r=>compactRow(r.bill,r.bill.topics[0]||'')).join('')}${more('/today','today','The whole day, by topic')}`:'<p class="tools-note">No recorded activity yet.</p>';
+  const dayBody=rows.length?`${counts}${dayShown.map(r=>compactRow(r.bill,lastActionInfo(r.bill).label)).join('')}${more('/today','today','The whole day, by topic')}`:'<p class="tools-note">No recorded activity yet.</p>';
   const hearings=state.bills.filter(b=>assessHearing(b).level===3);
   const hearingBody=hearings.length?hearings.slice(0,HOME_ROWS).map(b=>compactRow(b,lastActionInfo(b).label)).join('')+(hearings.length>HOME_ROWS?more(buildUrl('all',{outlook:'Scheduled'}),'','All scheduled hearings'):'')
     :'<p class="tools-note">No hearings are scheduled yet. Committees post them once the session is under way.</p>';

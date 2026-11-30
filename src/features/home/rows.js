@@ -28,6 +28,21 @@ export function plainTitle(bill) {
   return title ? title[0].toUpperCase() + title.slice(1) : '';
 }
 
+// The Legislature's own subject terms as a short line above a row ("Education: school districts · Elections:
+// school district"): structured terms only (the all-caps ones are index names), grouped by their first level, at most
+// `max` groups. A "General" sub-level adds nothing and is dropped. '' when the bill has none.
+export function subjectKicker(subjects, max = 2) {
+  const groups = new Map();
+  for (const s of Array.isArray(subjects) ? subjects : []) {
+    if (typeof s !== 'string' || s.toUpperCase() === s) continue;
+    const [top, ...rest] = s.split('--').map(x => x.trim()).filter(Boolean);
+    if (!top) continue;
+    if (!groups.has(top)) groups.set(top, new Set());
+    for (const level of rest) if (level.toLowerCase() !== 'general') groups.get(top).add(level.toLowerCase());
+  }
+  return [...groups].slice(0, max).map(([top, levels]) => (levels.size ? `${top}: ${[...levels].join(', ')}` : top)).join(' · ');
+}
+
 // Whole days from `day` (YYYY-MM-DD) until `target` (YYYY-MM-DD); 0 once it has passed or for a bad date.
 export function daysUntil(day, target) {
   const a = Date.parse(`${day}T00:00:00Z`), b = Date.parse(`${target}T00:00:00Z`);

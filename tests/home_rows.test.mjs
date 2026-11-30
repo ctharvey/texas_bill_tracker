@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {POLICY_AREAS} from '../src/taxonomy.js';
-import {TOPIC_HUES, topicHue, topicStyle, plainTitle, daysUntil} from '../src/features/home/rows.js';
+import {TOPIC_HUES, topicHue, topicStyle, plainTitle, daysUntil, subjectKicker} from '../src/features/home/rows.js';
 
 test('every policy area has its own colour, and nothing else does', () => {
   const names = POLICY_AREAS.map(p => p.name);
@@ -31,4 +31,17 @@ test('days until the session counts whole days and stops at zero', () => {
   assert.equal(daysUntil('2027-01-12', '2027-01-12'), 0);
   assert.equal(daysUntil('2027-02-01', '2027-01-12'), 0);
   assert.equal(daysUntil('bad', '2027-01-12'), 0);
+});
+
+test('subject kicker: structured terms grouped by first level, index names and "General" left out', () => {
+  // HB 238 (90R), as the Legislature lists its subjects.
+  assert.equal(subjectKicker(['Education--School Districts', 'Elections--General', 'Elections--School District', 'BONDS']),
+    'Education: school districts · Elections: school district');
+  assert.equal(subjectKicker(['Education--Higher--Admission & Attendance', 'Education--Higher--Student Fees', 'HIGHER EDUCATION COORDINATING BOARD, TEXAS']),
+    'Education: higher, admission & attendance, student fees');
+  assert.equal(subjectKicker(['Health Care Providers']), 'Health Care Providers');
+  assert.equal(subjectKicker(['Elections--General']), 'Elections');
+  assert.equal(subjectKicker(['Disaster Preparedness & Relief', 'Governor', 'Legislature']), 'Disaster Preparedness & Relief · Governor');
+  assert.equal(subjectKicker(['Disaster Preparedness & Relief', 'Governor', 'Legislature'], 3), 'Disaster Preparedness & Relief · Governor · Legislature');
+  for (const none of [undefined, null, [], ['GAMBLING'], [3, '', '--']]) assert.equal(subjectKicker(none), '');
 });
