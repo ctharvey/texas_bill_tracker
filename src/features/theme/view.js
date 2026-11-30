@@ -4,10 +4,17 @@ import {MOCKINGBIRD_HOLD_MS} from '../easter/model.js';
 import {$, esc} from '../../core/dom.js';
 import {prefsKey, readJson, writeJson} from '../../core/storage.js';
 
+// The phone browser bar takes the active theme's sidebar colour, so it follows both the palette and light or dark.
+function syncThemeColor() {
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--nav-bg').trim();
+  if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+}
+
 export function applyTheme(theme) {
   const id = cleanTheme(theme);
   if (id === BASE_THEME) delete document.documentElement.dataset.palette;
   else document.documentElement.dataset.palette = id;
+  syncThemeColor();
   return id;
 }
 
@@ -24,12 +31,10 @@ export function setTheme(theme) {
 }
 
 const DEVICE_DARK = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-const THEME_COLOR = {light: '#112136', dark: '#0b1422'};
-
 export function applyMode(mode) {
   const shown = shownMode(mode, DEVICE_DARK?.matches);
   document.documentElement.dataset.mode = shown;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[shown]);
+  syncThemeColor();
   return shown;
 }
 

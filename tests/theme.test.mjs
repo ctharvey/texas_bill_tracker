@@ -31,6 +31,14 @@ test('the pre-paint script in index.html knows every non-default theme', () => {
   assert.ok(html.includes(`else if(t!=='${BASE_THEME}')d.dataset.palette='${DEFAULT_THEME}';`));
 });
 
+test('the first-paint browser-bar colour is the default theme’s sidebar colour', () => {
+  const css = read('src/styles.css');
+  const block = css.match(new RegExp(`:root\\[data-palette="${DEFAULT_THEME}"\\]\\{([^}]*)\\}`));
+  const nav = block?.[1].match(/--nav-bg:(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(nav, `no light --nav-bg for ${DEFAULT_THEME}`);
+  assert.ok(read('index.html').includes(`<meta name="theme-color" content="${nav}">`));
+});
+
 test('styles.css has a palette for every non-default theme and none for removed ones', () => {
   const css = read('src/styles.css');
   const blocks = [...css.matchAll(/:root\[data-palette="([a-z-]+)"\]\{/g)].map(m => m[1]);
