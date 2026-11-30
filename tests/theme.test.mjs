@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {THEMES, DEFAULT_THEME, cleanTheme, withTheme, MODES, DEFAULT_MODE, cleanMode, shownMode, withMode, fliesAcross, skyTop} from '../src/features/theme/model.js';
+import {THEMES, BASE_THEME, DEFAULT_THEME, cleanTheme, withTheme, MODES, DEFAULT_MODE, cleanMode, shownMode, withMode, fliesAcross, skyTop} from '../src/features/theme/model.js';
 
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
-const others = THEMES.map(t => t.id).filter(id => id !== DEFAULT_THEME);
+// Themes that need a data-palette attribute: every theme but the plain :root one.
+const others = THEMES.map(t => t.id).filter(id => id !== BASE_THEME);
 
 test('unknown or missing themes fall back to the default', () => {
   for (const bad of [undefined, null, '', 'docket', 'GRANITE', 3, ['granite'], {}]) assert.equal(cleanTheme(bad), DEFAULT_THEME);
@@ -26,6 +27,8 @@ test('the pre-paint script in index.html knows every non-default theme', () => {
   assert.ok(list, 'pre-paint theme script not found');
   assert.deepEqual(JSON.parse(list[1].replaceAll("'", '"')), others);
   assert.ok(html.includes("localStorage.getItem('tx-bill-atlas-prefs-v1')"));
+  // A reader with no saved (or an unknown) theme gets the default before first paint; a saved base theme keeps none.
+  assert.ok(html.includes(`else if(t!=='${BASE_THEME}')d.dataset.palette='${DEFAULT_THEME}';`));
 });
 
 test('styles.css has a palette for every non-default theme and none for removed ones', () => {

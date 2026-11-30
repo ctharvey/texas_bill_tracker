@@ -1,12 +1,12 @@
 // The top bar's colour and light-or-dark pickers. index.html applies the saved theme before first paint; this keeps it in step afterwards.
-import {THEMES, DEFAULT_THEME, cleanTheme, withTheme, MODES, cleanMode, shownMode, withMode, fliesAcross, skyTop} from './model.js';
+import {THEMES, BASE_THEME, cleanTheme, withTheme, MODES, cleanMode, shownMode, withMode, fliesAcross, skyTop} from './model.js';
 import {MOCKINGBIRD_HOLD_MS} from '../easter/model.js';
 import {$, esc} from '../../core/dom.js';
 import {prefsKey, readJson, writeJson} from '../../core/storage.js';
 
 export function applyTheme(theme) {
   const id = cleanTheme(theme);
-  if (id === DEFAULT_THEME) delete document.documentElement.dataset.palette;
+  if (id === BASE_THEME) delete document.documentElement.dataset.palette;
   else document.documentElement.dataset.palette = id;
   return id;
 }

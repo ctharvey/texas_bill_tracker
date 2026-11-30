@@ -1,5 +1,7 @@
 // Colour themes: one id per palette in styles.css (:root[data-palette="..."]). No DOM, so tests and build_agent can import it.
-export const DEFAULT_THEME = 'current';
+// BASE_THEME is the plain :root palette (no data-palette); DEFAULT_THEME is what a reader who never chose one sees.
+export const BASE_THEME = 'current';
+export const DEFAULT_THEME = 'bluebonnet';
 export const THEMES = [
   {id: 'current', name: 'Atlas'},
   {id: 'granite', name: 'Capitol granite'},
