@@ -4,7 +4,7 @@ import {nextVisit, changedSince, newestReviewed} from './model.js';
 import {readJson, visitKey, STORAGE_OK, writeJson} from '../../core/storage.js';
 import {chicagoDate, openLinkHtml, lastActionInfo, groupByActionType, assessHearing, authorshipParty} from '../../taxonomy.js';
 import {esc, $} from '../../core/dom.js';
-import {topicStyle, plainTitle, daysUntil, subjectKicker, partyLetter} from './rows.js';
+import {plainTitle, daysUntil, subjectKicker, partyLetter} from './rows.js';
 import {billHref} from '../../core/links.js';
 import {state, runtime} from '../../core/state.js';
 import {todayDay, realAgencies, agencyName} from '../../core/labels.js';
@@ -114,5 +114,5 @@ export function changeRows(rows,limit){
 // `by`: also name who filed the bill (the Today page; member pages and Near you already say whose bills they are).
 export function todayRow({bill:b,actions},{by=false}={}){
   const real=realAgencies(b);
-  return `<article class="today-row" data-bill-id="${esc(b.id)}"${topicStyle(b.topics)}><div class="today-row-head">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)}<span class="chamber-pill">${esc(b.chamber)}</span>${openLinkHtml(b.id,billHref(b.id),'bill-title-link',b.title)}</div>${headlineLine(b,'card')}<div class="today-meta"><p class="today-action">${actions.map(esc).join(' · ')}</p>${by&&b.author?`<span class="today-by">by ${filerHtml(b)}</span>`:''}<div class="bill-tags">${b.topics.slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${real.slice(0,2).map(a=>`<span class="tag agency">${esc(agencyName(a.id).replace(/^Texas /,'').replace(/ Department of /,' · '))}</span>`).join('')}</div></div></article>`;
+  return `<article class="today-row" data-bill-id="${esc(b.id)}"><div class="today-row-head">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)}<span class="chamber-pill">${esc(b.chamber)}</span>${openLinkHtml(b.id,billHref(b.id),'bill-title-link',b.title)}</div>${headlineLine(b,'card')}<div class="today-meta"><p class="today-action">${actions.map(esc).join(' · ')}</p>${by&&b.author?`<span class="today-by">by ${filerHtml(b)}</span>`:''}<div class="bill-tags">${b.topics.slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${real.slice(0,2).map(a=>`<span class="tag agency">${esc(agencyName(a.id).replace(/^Texas /,'').replace(/ Department of /,' · '))}</span>`).join('')}</div></div></article>`;
 }

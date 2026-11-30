@@ -9,7 +9,6 @@ import {memberHref, billHref} from '../../core/links.js';
 import {memberTitle, tenurePill, memberNameHtml} from '../members/names.js';
 import {tenureTag, newestFirst, lastActionInfo, openLinkHtml} from '../../taxonomy.js';
 import {safeHref, unique} from '../../core/format.js';
-import {topicStyle} from '../home/rows.js';
 import {renderContent} from '../../core/router.js';
 
 export const NEAR_FILES={house:'./data/geo/house.json',senate:'./data/geo/senate.json',counties:'./data/geo/counties.json',tables:'./data/geo/districts.json'};
@@ -123,7 +122,7 @@ export function nearRow({bill:b,notes},opts={}){
   const places=unique(notes.filter(n=>typeof n==='string').map(n=>placeNote(n,opts.area)).filter(Boolean));
   const meta=[...who.map(w=>`<span class="near-who">${w}</span>`),...places.map(x=>`<span class="tag near-place">${esc(x)}</span>`),
     ...b.topics.slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`),last.label!=='Filed'?`<span class="tag">${esc(last.label)}</span>`:''].join('');
-  return `<article class="near-row" data-bill-id="${esc(b.id)}"${topicStyle(b.topics)}><p class="near-row-head">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} ${brief?`<span class="near-brief">${esc(brief)}</span> <span class="ai-badge" title="Written by Luna, the AI model that reads each bill’s full text; not official.">AI</span>`:openLinkHtml(b.id,billHref(b.id),'bill-title-link',b.title)}</p>${brief?`<p class="near-caption" title="${esc(b.title)}">${esc(b.title)}</p>`:''}${meta?`<div class="near-meta">${meta}</div>`:''}</article>`;
+  return `<article class="near-row" data-bill-id="${esc(b.id)}"><p class="near-row-head">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} ${brief?`<span class="near-brief">${esc(brief)}</span> <span class="ai-badge" title="Written by Luna, the AI model that reads each bill’s full text; not official.">AI</span>`:openLinkHtml(b.id,billHref(b.id),'bill-title-link',b.title)}</p>${brief?`<p class="near-caption" title="${esc(b.title)}">${esc(b.title)}</p>`:''}${meta?`<div class="near-meta">${meta}</div>`:''}</article>`;
 }
 function nearList(key,rows,empty,opts={}){
   const main=rows.filter(r=>!isCeremonial(r.bill)),fold=rows.filter(r=>isCeremonial(r.bill));
