@@ -169,13 +169,25 @@ class RefreshScript(unittest.TestCase):
     def test_jobs_start_in_order_and_markers_are_cleared(self):
         result, starts = self.run_script('og', 'agent', 'data', 'members')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(starts, [f'start texas-bill-{j}.service' for j in ('members', 'data', 'agent', 'og')])
+        self.assertEqual(starts, [f'start texas-bill-{j}.service' for j in ('members', 'data', 'agent', 'data', 'og')])
         self.assertEqual(list(self.markers.iterdir()), [])
 
     def test_unknown_marker_names_are_ignored(self):
         result, starts = self.run_script('review', 'agent')
-        self.assertEqual(starts, ['start texas-bill-agent.service'])
+        self.assertEqual(starts, ['start texas-bill-agent.service', 'start texas-bill-data.service'])
         self.assertTrue((self.markers / 'review').exists())
+
+    def test_data_runs_after_a_successful_agent_build_to_publish_its_pages(self):
+        # A src/ push marks only agent; the static / and /today pages are written by data from agent's pages.json.
+        result, starts = self.run_script('agent')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(starts, ['start texas-bill-agent.service', 'start texas-bill-data.service'])
+
+    def test_a_failed_agent_build_does_not_rerun_data(self):
+        self.fake_systemctl('inactive', 1)
+        result, starts = self.run_script('agent')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(starts, ['start texas-bill-agent.service'])
 
     def test_a_running_job_is_waited_for_then_run_again(self):
         self.fake_systemctl('activating', 0)

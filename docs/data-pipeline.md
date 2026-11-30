@@ -98,7 +98,8 @@ state file it purges every prefix.
   packages are installed on the VPS once per lockfile with `sudo sh scripts/install_og_deps.sh`; the unit refuses to
   run without them.
 - **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home and Today views,
-  which it pre-renders into the site's static `/` and `/today` pages, so any `src/` change reruns it after a deploy)
+  which it pre-renders into `data/pages.json`; the data job writes those into the site's static `/` and `/today`
+  pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
   to write a Markdown and JSON page per bill, index pages per filter, district pages, `llms.txt`, `robots.txt`,
   `sitemap.xml` and `index.html`. Search (`agent.billatlas.org/search`) is served by the sync service
   (`search_bills.py`).
