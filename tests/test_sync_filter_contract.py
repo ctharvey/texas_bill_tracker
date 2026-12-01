@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import sync_service as svc
+from atlas import service as svc
 
 
 def client_filters() -> dict:

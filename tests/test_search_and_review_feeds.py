@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build_feeds
 import search_bills
-import sync_service as svc
+from atlas import service as svc
 
 
 def record(bill_id, title, **extra):

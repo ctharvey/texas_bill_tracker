@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import search_bills
-import sync_service as svc
+from atlas import service as svc
 
 
 class DailyCreateBudget(unittest.TestCase):

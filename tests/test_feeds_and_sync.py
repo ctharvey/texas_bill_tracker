@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build_feeds
-import sync_service as svc
+from atlas import service as svc
 from sync_ftp import parse_bill_xml
 
 BILL = {'id': 'HB5', 'caption': 'Relating to <water> & "rights".', 'last_action_date': '2027-02-10',

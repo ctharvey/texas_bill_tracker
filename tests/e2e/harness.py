@@ -24,7 +24,7 @@ CAPTURE = FIXTURES / "capture.json"
 sys.path.insert(0, str(REPO / "scripts"))
 sys.modules.setdefault("fcntl", types.ModuleType("fcntl"))  # deploy_static locks with fcntl on Linux; unused here.
 import deploy_static  # noqa: E402
-import sync_service as svc  # noqa: E402
+from atlas import service as svc  # noqa: E402
 
 MODES = ("src", "bundle")
 # The app's paths (/today, /bill/HB5, /law/PE/46, ...), from the route list the deploy publishes (public/routes.json).

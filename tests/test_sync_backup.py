@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import sync_backup  # noqa: E402
-import sync_service as svc  # noqa: E402
+from atlas import service as svc  # noqa: E402
 
 SAVE_A = {"watch": ["HB1", "SB2"], "follows": ["A1234"],
           "searches": [{"id": "abcd1234", "name": "Water bills", "filters": {"query": "water"}}]}

@@ -18,7 +18,7 @@ import build_feeds as bf
 import check_pages as cp
 import deploy_static as deploy
 import law_on_demand as lod
-import sync_service as svc
+from atlas import service as svc
 from test_law_context import write_law
 
 SHELL = deploy.shell_page((ROOT / 'index.html').read_text(encoding='utf-8').encode()).decode()

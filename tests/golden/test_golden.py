@@ -23,7 +23,7 @@ import classify_bill  # noqa: E402
 import extract_bill  # noqa: E402
 import search_bills  # noqa: E402
 import sync_ftp  # noqa: E402
-import sync_service as svc  # noqa: E402
+from atlas import service as svc  # noqa: E402
 
 UPDATE = os.environ.get("TBA_GOLDEN_UPDATE") == "1"
 NODE = shutil.which("node")
