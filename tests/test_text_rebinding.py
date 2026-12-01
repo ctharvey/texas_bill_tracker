@@ -109,7 +109,7 @@ class RebindingTests(StagesCase):
         self.put('HB1', 'I', rerender(md_i('HB1')))
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--snapshot', str(self.snap),
                 '--input', 'markdown', '--transport', 'flex']
-        with patch.object(sys, 'argv', argv), patch.object(pipeline, 'rebind_equivalent_reviews',
+        with patch.object(sys, 'argv', argv), patch('atlas.review.rebinding.rebind_equivalent_reviews',
                                                           side_effect=AssertionError('rebind in dry run')):
             pipeline.main()
 

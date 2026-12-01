@@ -67,7 +67,7 @@ class FollowupTests(StagesCase):
             if len(calls) == 2:  # the late pass: simulate the sync landing just before it
                 self.put('HB1', 'I', rerender(md_i('HB1')))
             return real_rebind(cache_dir, text_dir)
-        with patch.object(pipeline, 'rebind_equivalent_reviews', rebind):
+        with patch('atlas.review.rebinding.rebind_equivalent_reviews', rebind):
             out = self.run_main()
         self.assertEqual(len(calls), 2)
         self.assertNotIn('Withheld', out)
