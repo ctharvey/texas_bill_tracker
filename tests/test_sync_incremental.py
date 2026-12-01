@@ -48,9 +48,9 @@ class Server:
 def run(server, prior, state, **kw):
     histories = {}
     server.fetched = []
-    with mock.patch.object(sync_ftp, 'list_xml', server.listing), \
+    with mock.patch('atlas.sync.snapshot.list_xml', server.listing), \
             mock.patch('atlas.sync.ftp.ftp_bytes', server.fetch), \
-            mock.patch.object(sync_ftp, 'parse_bill_xml', fake_parse), \
+            mock.patch('atlas.sync.snapshot.parse_bill_xml', fake_parse), \
             mock.patch('builtins.print'):
         snapshot, stats = sync_ftp.synchronize(object(), prior, 25000, histories, state,
                                                kw.get('max_histories'), kw.get('deadline'))
@@ -216,10 +216,10 @@ class Incremental(unittest.TestCase):
         def bad(conn):
             raise sync_ftp.ListingFormatError('odd line')
 
-        with mock.patch.object(sync_ftp, 'list_xml', bad), \
-                mock.patch.object(sync_ftp, 'enumerate_xml', lambda conn: sorted(server.contents)), \
+        with mock.patch('atlas.sync.snapshot.list_xml', bad), \
+                mock.patch('atlas.sync.snapshot.enumerate_xml', lambda conn: sorted(server.contents)), \
                 mock.patch('atlas.sync.ftp.ftp_bytes', server.fetch), \
-                mock.patch.object(sync_ftp, 'parse_bill_xml', fake_parse), \
+                mock.patch('atlas.sync.snapshot.parse_bill_xml', fake_parse), \
                 mock.patch('builtins.print'):
             server.fetched = []
             _, stats = sync_ftp.synchronize(object(), prior, 25000, {}, state)

@@ -30,9 +30,9 @@ class Conn:
 
 def run(first, fetch, reconnect=None, listing=None):
     listing = listing or (lambda conn: {p: None for p in PATHS})
-    with mock.patch.object(sync_ftp, 'list_xml', listing), \
+    with mock.patch('atlas.sync.snapshot.list_xml', listing), \
             mock.patch('atlas.sync.ftp.ftp_bytes', fetch), \
-            mock.patch.object(sync_ftp, 'parse_bill_xml', lambda raw, path: {'id': Path(path).stem}), \
+            mock.patch('atlas.sync.snapshot.parse_bill_xml', lambda raw, path: {'id': Path(path).stem}), \
             mock.patch('builtins.print'):
         return sync_ftp.synchronize(first, {'bills': []}, 25000, {}, {'paths': {}}, None, None, reconnect)
 
