@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import related_bills as rb
+from atlas.review import related_bills as rb
 
 
 def unit(rng, n=8):
