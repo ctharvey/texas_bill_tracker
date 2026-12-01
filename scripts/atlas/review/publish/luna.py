@@ -1,6 +1,7 @@
 """Publishing every public Luna file after a run, including related bills."""
 from __future__ import annotations
 
+import importlib
 import json
 
 from atlas.extraction import extract_bill as detailed
@@ -79,11 +80,11 @@ def publish_luna(args, *, network_ok: bool) -> None:
                 except Exception as error:
                     RUN_TROUBLE.set(); print("Publishing", name, "failed:", type(error).__name__, flush=True)
         for flag, name, module, filename in ((args.suggest_topics, "extras", "topic_suggestions", "extras.json"),
-                                             (args.audit_sample, "audit counts", "review_audit", "audit.json")):
+                                             (args.audit_sample, "audit counts", "audit", "audit.json")):
             if not flag:
                 continue
             try:
-                publisher = __import__(module)
+                publisher = importlib.import_module("atlas.review." + module)
                 publish = publisher.publish_extras if name == "extras" else publisher.publish
                 reviews = [(bill_id, bundle) for bill_id, bundle, _ in _current_reviews(args.cache_dir, live)]
                 print("Published Luna", name, "for", publish(reviews, args.cache_dir,
