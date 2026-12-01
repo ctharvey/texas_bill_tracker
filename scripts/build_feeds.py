@@ -24,6 +24,7 @@ from atlas.common import MEMBER_CODE
 from atlas.feeds.site import (
     BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
 )  # noqa: F401
+from atlas.feeds.write import _PAGE_VERSION, _page_version, _write_page, write_if_changed  # noqa: F401
 
 
 def rfc822(day: str | None) -> str | None:
@@ -553,35 +554,6 @@ def write_view_pages(data: dict | None, share_dir: Path, site: str = SITE, shell
     return written
 
 
-def write_if_changed(path: Path, text: str) -> bool:
-    try:
-        if path.read_text("utf-8") == text:
-            return False
-    except OSError:
-        pass
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".feed-")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, path)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-    return True
-
-
-def _write_page(path: Path, page: str, url_path: str, changed: list[str] | None) -> bool:
-    """write_if_changed for a shell page; url_path (relative to the site, "" for home) is added to `changed` when the
-    page was written and its own part (page-version) is new or different: a new shell alone is not a change."""
-    before = _page_version(path)
-    if not write_if_changed(path, page):
-        return False
-    if changed is not None and (before is None or before != _page_version(page)):
-        changed.append(url_path)
-    return True
-
-
 def write_feeds(snapshot: dict, out_dir: Path, site: str = SITE, reviews: dict | None = None) -> tuple[int, int]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = unchanged = 0
@@ -795,9 +767,6 @@ def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
 
 SHARE_TEXT_MAX = 3000  # Characters of official text shown on a share page; the rest is a link to our full copy.
 AGENT_SITE = "https://agent.billatlas.org/"
-
-
-_PAGE_VERSION = re.compile(r'<meta name="page-version" content="([0-9a-f]+)">')
 
 
 def _names(value: object) -> list[str]:
@@ -1107,16 +1076,6 @@ def load_rendered(path: Path | None) -> dict[str, str]:
         return {}
     return {k: v for k, v in data["bills"].items()
             if BILL_ID.fullmatch(str(k)) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{1,64}", v)}
-
-
-def _page_version(page: Path | str) -> str | None:
-    """A shell page's page-version (a path is read first); None for a standalone page or an unreadable file."""
-    try:
-        text = page.read_text("utf-8") if isinstance(page, Path) else page
-    except OSError:
-        return None
-    match = _PAGE_VERSION.search(text)
-    return match.group(1) if match else None
 
 
 def write_share_pages(snapshot: dict, out_dir: Path, site: str = SITE, headlines: dict[str, str] | None = None,
