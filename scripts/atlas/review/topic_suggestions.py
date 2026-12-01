@@ -84,7 +84,7 @@ def bill_text(bundle: dict) -> str:
 def scope_hash(bundle: dict) -> str:
     """What the scope decision is bound to: the verified review, the text's content (text_hash, which an identical
     re-render keeps) and the prompt, so votes asked under an earlier wording never pair with new ones."""
-    prompt = hashlib.sha256((ROOT / "scripts/topic_suggestions_prompt.txt").read_bytes()).hexdigest()
+    prompt = hashlib.sha256((ROOT / "scripts/atlas/review/prompts/topic_suggestions_prompt.txt").read_bytes()).hexdigest()
     return hashlib.sha256(_canonical({"review": review_input(bundle), "text_hash": bundle["document"].get("text_hash"),
                                       "prompt": prompt}).encode("utf-8")).hexdigest()
 
@@ -138,7 +138,7 @@ def build_request(bundle: dict, topics: list[str], vote: int = 1) -> dict:
     if vote not in VOTES:
         raise ValueError(f"unknown vote {vote}")
     topics = sorted(topics)
-    instructions = ((ROOT / "scripts/topic_suggestions_prompt.txt").read_text("utf-8")
+    instructions = ((ROOT / "scripts/atlas/review/prompts/topic_suggestions_prompt.txt").read_text("utf-8")
                     + "\nCURRENT TOPICS:\n" + _canonical(topics))
     return {
         "model": classify_bill.MODEL, "service_tier": "flex", "store": False, "reasoning": {"effort": "low"},

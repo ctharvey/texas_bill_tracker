@@ -82,7 +82,7 @@ def marked_text(document: dict) -> str:
 
 
 def build_request(bundle: dict, document: dict) -> dict:
-    instructions = (ROOT / "scripts/review_audit_prompt.txt").read_text("utf-8")
+    instructions = (ROOT / "scripts/atlas/review/prompts/review_audit_prompt.txt").read_text("utf-8")
     return {
         "model": classify_bill.MODEL, "service_tier": "flex", "store": False, "reasoning": {"effort": "medium"},
         "max_output_tokens": 8000, "prompt_cache_options": {"mode": "explicit", "ttl": "30m"},

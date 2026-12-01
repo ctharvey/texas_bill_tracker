@@ -33,7 +33,7 @@ def _squash(text: str) -> str:
 
 
 def build_request(bill_id: str, document: dict) -> dict:
-    instructions = (ROOT / "scripts/related_entities_prompt.txt").read_text("utf-8")
+    instructions = (ROOT / "scripts/atlas/review/prompts/related_entities_prompt.txt").read_text("utf-8")
     identity = {"bill_id": bill_id, "version": document.get("version")}
     return {
         "model": classify_bill.MODEL, "service_tier": "flex", "store": False, "reasoning": {"effort": "medium"},

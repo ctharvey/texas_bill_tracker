@@ -136,7 +136,7 @@ def paragraph_diff(old_markdown: str, new_markdown: str, limit_chars: int = 2000
 def build_version_update_request(document: dict, registry: list[dict], previous: dict, diff: str) -> dict:
     request = copy.deepcopy(classify_bill.build_request(document, registry))
     request["input"][0]["content"][0]["text"] += (
-        "\n" + (ROOT / "scripts/version_update_prompt.txt").read_text("utf-8"))
+        "\n" + (ROOT / "scripts/atlas/review/prompts/version_update_prompt.txt").read_text("utf-8"))
     schema = request["text"]["format"]["schema"]
     evidence = copy.deepcopy(schema["properties"]["summary"]["properties"]["evidence"]["items"])
     schema["properties"]["changes"] = {
@@ -199,8 +199,8 @@ def version_update(document, old_document, previous, registry, cache_root, *, ex
 
 
 def build_fiscal_request(bundle: dict, docs: list[dict], registry: list[dict]) -> dict:
-    schema = json.loads((ROOT / "scripts/fiscal_check_schema.json").read_text("utf-8"))
-    instructions = ((ROOT / "scripts/fiscal_check_prompt.txt").read_text("utf-8")
+    schema = json.loads((ROOT / "scripts/atlas/review/schemas/fiscal_check_schema.json").read_text("utf-8"))
+    instructions = ((ROOT / "scripts/atlas/review/prompts/fiscal_check_prompt.txt").read_text("utf-8")
                     + "\nCANONICAL AGENCIES:\n"
                     + _canonical([a for a in sorted(registry, key=lambda a: a["id"])
                                   if a["id"] != "all-state-agencies"]))
@@ -235,7 +235,7 @@ def _squash(text: str) -> str:
 
 def validate_fiscal(result: dict, docs: list[dict], registry: list[dict]) -> dict:
     import jsonschema
-    schema = json.loads((ROOT / "scripts/fiscal_check_schema.json").read_text("utf-8"))
+    schema = json.loads((ROOT / "scripts/atlas/review/schemas/fiscal_check_schema.json").read_text("utf-8"))
     jsonschema.Draft202012Validator(schema).validate(result)
     texts = {d["id"]: _squash(d["text"]) for d in docs}
     errors = []

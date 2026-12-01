@@ -123,9 +123,9 @@ class VoteTests(SuggestionCase):
         self.assertFalse(self.marker()['applies'])
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            prompt = Path(tmp) / 'scripts' / 'topic_suggestions_prompt.txt'
-            prompt.parent.mkdir()
-            prompt.write_text((topic_suggestions.ROOT / 'scripts' / 'topic_suggestions_prompt.txt')
+            prompt = Path(tmp) / 'scripts' / 'atlas' / 'review' / 'prompts' / 'topic_suggestions_prompt.txt'
+            prompt.parent.mkdir(parents=True)
+            prompt.write_text((topic_suggestions.ROOT / prompt.relative_to(tmp))
                               .read_text('utf-8') + '\nA revised rule.\n', 'utf-8')
             with patch.object(topic_suggestions, 'ROOT', Path(tmp)):
                 # Mixed with the old vote 2 (false), the new vote 1 would split and vote 3 (false) would decide.
