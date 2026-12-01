@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
 from atlas.llm import flex_boundary
-import review_stages as stages
+from atlas.review import stages
 from atlas.llm.extraction_cache import ResponseCache
 
 OLD_MD = "# HB 1\n\nThe commission shall publish maps.\n\nThe department shall file a quarterly report.\n"

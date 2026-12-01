@@ -128,7 +128,7 @@ def rebind_equivalent_reviews(cache_dir: Path, text_dir: Path) -> tuple[list[str
     Equivalent means the rebuilt document's text_hash and spans equal the stored ones: exactly what Luna was sent,
     so re-reviewing would be an identical request (a free cache hit). The review keeps its content and file time;
     the new hash and the evidence are recorded. Returns (rebound bills, bills whose content really changed)."""
-    import review_stages
+    from atlas.review import stages as review_stages
     rebound, changed = [], []
     for path in sorted((cache_dir / "reviews").glob("*.json")):
         bill_id = path.stem

@@ -115,7 +115,7 @@ def audit_reviews(args, queue: dict, budget, deadline: float) -> int:
 
 def audit_jobs(args, queue: dict, budget):
     from atlas.review import audit as review_audit
-    import review_stages
+    from atlas.review import stages as review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "audit"
@@ -158,7 +158,7 @@ def scan_entities(args, queue: dict, budget, deadline: float) -> int:
 
 def entity_jobs(args, queue: dict, budget):
     import related_entities
-    import review_stages
+    from atlas.review import stages as review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "entities"

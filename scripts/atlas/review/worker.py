@@ -382,7 +382,7 @@ def main():
             return plan
 
         if args.stages:
-            import review_stages
+            from atlas.review import stages as review_stages
             plans = {b: visit_plan(b) for b in queue["seen"] if b in ids}
             revised = [b for b, plan in plans.items() if plan and plan["reason"] == "text_revised"]
             # Bills the breaker held stay held while their text is still revised, until --allow-text-rereview

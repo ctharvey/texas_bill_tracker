@@ -58,7 +58,7 @@ def publish_changes(cache_dir: Path, out_dir: Path, live: set[str] | None = None
 
 def publish_fiscal(cache_dir: Path, out_dir: Path, live: set[str] | None = None) -> int:
     """Stage 4: verified fiscal-note comparisons whose binding still matches the bill's current review."""
-    import review_stages
+    from atlas.review import stages as review_stages
     payloads = {}
     for bill_id, bundle, _ in _current_reviews(cache_dir, live):
         path = cache_dir / "fiscal" / (bill_id + ".json")
