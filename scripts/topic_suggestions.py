@@ -24,7 +24,7 @@ from pathlib import Path
 import re
 
 import classify_bill
-import extract_bill as detailed
+from atlas.extraction import extract_bill as detailed
 from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT

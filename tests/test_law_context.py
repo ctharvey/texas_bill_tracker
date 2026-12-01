@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_feeds  # noqa: E402
 import classify_bill as classification  # noqa: E402
-import extract_bill as detailed  # noqa: E402
+from atlas.extraction import extract_bill as detailed  # noqa: E402
 import law_context  # noqa: E402
 
 # Shapes taken from real 89R/90R bills: HB1094 (repealer list, unqualified chapters in an amended section),

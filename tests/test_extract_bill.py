@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import extract_bill as extraction
+from atlas.extraction import extract_bill as extraction
 from atlas.llm import flex_boundary
 from atlas.llm.extraction_cache import ResponseCache, UnresolvedCall
 

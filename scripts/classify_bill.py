@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-import extract_bill as detailed
+from atlas.extraction import extract_bill as detailed
 
 ROOT = detailed.ROOT
 MODEL = "gpt-6-luna"

@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 
 import classify_bill
-import extract_bill as detailed
+from atlas.extraction import extract_bill as detailed
 from review_audit import bill_text, marked_text
 from atlas.common import canonical_json as _canonical
 

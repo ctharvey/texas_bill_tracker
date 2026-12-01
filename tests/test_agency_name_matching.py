@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import extract_bill as detailed  # noqa: E402
+from atlas.extraction import extract_bill as detailed  # noqa: E402
 import review_pipeline as pipeline  # noqa: E402
 
 NAMES = {a["id"]: a["name"] for a in detailed.load_registry() if a["id"] != "all-state-agencies"}
