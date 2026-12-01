@@ -424,8 +424,8 @@ class HeldQuestionTests(unittest.TestCase):
             with self.subTest(type(error).__name__):
                 budget = type('Budget', (), {'ledger': {}, 'run_spent': 0.0, 'send': None})()
                 with patch.object(classification, 'classify', return_value=first), \
-                        patch.object(pipeline, 'questions_for', return_value=questions), \
-                        patch.object(pipeline, 'resolve', side_effect=error) as resolve, \
+                        patch('atlas.review.questions.questions_for', return_value=questions), \
+                        patch('atlas.review.questions.resolve', side_effect=error) as resolve, \
                         patch.object(classification, 'build_request', return_value={'text': {'format': {'schema': {}}}}), \
                         patch.object(classification, 'validate_result', return_value={'errors': []}):
                     out = pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
@@ -438,8 +438,8 @@ class HeldQuestionTests(unittest.TestCase):
         first = {'result': {'uncertainties': [], 'agencies': []}, 'request_key': 'k'}
         budget = type('Budget', (), {'ledger': {'d': {'x': {'state': 'pending'}}}, 'run_spent': 0.0, 'send': None})()
         with patch.object(classification, 'classify', return_value=first), \
-                patch.object(pipeline, 'questions_for', return_value=[{'id': 'q1', 'question': 'a'}]), \
-                patch.object(pipeline, 'resolve', side_effect=TimeoutError('read timeout')), \
+                patch('atlas.review.questions.questions_for', return_value=[{'id': 'q1', 'question': 'a'}]), \
+                patch('atlas.review.questions.resolve', side_effect=TimeoutError('read timeout')), \
                 self.assertRaises(RuntimeError):
             pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
 
@@ -449,7 +449,7 @@ class HeldQuestionTests(unittest.TestCase):
         budget = type('Budget', (), {'ledger': {'d': {'k2': {'state': 'pending'}, 'k1': {'state': 'pending'},
                                                       'k0': {'state': 'returned'}}},
                                      'run_spent': 0.0, 'send': None})()
-        with patch.object(classification, 'classify', return_value=first),                 patch.object(pipeline, 'questions_for', return_value=[{'id': 'q1', 'question': 'a'}]),                 patch.object(pipeline, 'resolve', side_effect=TimeoutError('sk-secret read timeout')),                 self.assertRaises(pipeline.WorkerStopped) as stop:
+        with patch.object(classification, 'classify', return_value=first),                 patch('atlas.review.questions.questions_for', return_value=[{'id': 'q1', 'question': 'a'}]),                 patch('atlas.review.questions.resolve', side_effect=TimeoutError('sk-secret read timeout')),                 self.assertRaises(pipeline.WorkerStopped) as stop:
             pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
         message = str(stop.exception)
         self.assertIn('after TimeoutError. Pending request k1, k2;', message)

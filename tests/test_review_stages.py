@@ -34,8 +34,8 @@ class RunDocumentTests(unittest.TestCase):
                      {'question': 'q2', 'affected_claims': ['summary'], 'span_ids': [], 'needed_source': None}]
         schema = {'text': {'format': {'schema': {}}}}
         with patch.object(pipeline.classification, 'classify', return_value={'result': result, 'request_key': 'k'}), \
-                patch.object(pipeline, 'questions_for', return_value=questions), \
-                patch.object(pipeline, 'resolve', side_effect=AssertionError('no question may be sent')), \
+                patch('atlas.review.questions.questions_for', return_value=questions), \
+                patch('atlas.review.questions.resolve', side_effect=AssertionError('no question may be sent')), \
                 patch.object(pipeline.classification, 'build_request', return_value=schema), \
                 patch.object(pipeline.classification, 'validate_result', return_value={'errors': []}):
             budget = type('Budget', (), {'send': None, 'run_spent': 0.0, 'ledger': {}})()
