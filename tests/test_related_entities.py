@@ -13,7 +13,7 @@ from test_review_stages_pipeline import QUOTE_I, body, md_h, md_i, sha  # noqa: 
 from test_text_rebinding import rerender  # noqa: E402
 
 from atlas.extraction import extract_bill as detailed  # noqa: E402
-import related_entities  # noqa: E402
+from atlas.review import related_entities  # noqa: E402
 
 ENTITIES = 'texas_bill_related_entities_v1'
 REGISTRY = detailed.load_registry()

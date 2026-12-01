@@ -96,7 +96,7 @@ def rebind_dependent_records(cache_dir: Path, bill_id: str, bundle: dict, from_s
     """Move the audit record, fiscal check and related-entities record made for this exact review from its old text
     hash to the new one. Only records bound to this review (review hash / first-pass key) or, for entities (which read
     only the text), to from_sha move."""
-    import related_entities
+    from atlas.review import related_entities
     from atlas.review import audit as review_audit
     entities_path = cache_dir / "entities" / (bill_id + ".json")
     record = _read_json(entities_path)

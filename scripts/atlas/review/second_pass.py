@@ -157,7 +157,7 @@ def scan_entities(args, queue: dict, budget, deadline: float) -> int:
 
 
 def entity_jobs(args, queue: dict, budget):
-    import related_entities
+    from atlas.review import related_entities
     from atlas.review import stages as review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)
