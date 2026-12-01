@@ -137,7 +137,7 @@ class PassTests(EntitiesCase):
         path = self.cache / 'entities' / 'HB1.json'
         record = self.record()
         path.write_text(json.dumps({**record, 'text_sha256': 'b' * 64}), 'utf-8')
-        with patch.object(pipeline, 'scan_entities', lambda *a, **k: 0):
+        with patch('atlas.review.worker.scan_entities', lambda *a, **k: 0):
             self.run_scan()
         self.assertEqual(self.published()['HB1']['agencies'], [])
 
@@ -146,7 +146,7 @@ class PassTests(EntitiesCase):
         self.run_once(suggest=False)
         self.put('HB1', 'I', '# changed text MARKER-HB1\n\nSomething else entirely.\n')
         mark = len(self.sdk.requests)
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             self.run_scan()
         self.assertEqual(self.count(ENTITIES, mark), 0)
 
@@ -169,7 +169,7 @@ class ReviewStateTests(EntitiesCase):
         bundle = json.loads(path.read_text('utf-8'))
         bundle['status'] = 'needs_review'
         path.write_text(json.dumps(bundle), 'utf-8')
-        with patch.object(pipeline, 'scan_entities', lambda *a, **k: 0),                 patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+        with patch('atlas.review.worker.scan_entities', lambda *a, **k: 0),                 patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             self.run_scan()
         entry = self.published()['HB1']
         self.assertEqual(entry['status'], 'needs_review')
@@ -184,7 +184,7 @@ class ReviewStateTests(EntitiesCase):
         bundle.pop('result')
         path.write_text(json.dumps(bundle), 'utf-8')
         mark = len(self.sdk.requests)
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             self.run_scan()
         self.assertEqual(self.count(ENTITIES, mark), 0)
         self.assertFalse((self.cache / 'entities' / 'HB2.json').exists())
@@ -206,7 +206,7 @@ class ReviewStateTests(EntitiesCase):
         path = self.cache / 'entities' / 'HB1.json'
         path.write_text(json.dumps({**self.record(), 'text_sha256': 'c' * 64}), 'utf-8')
         mark = len(self.sdk.requests)
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             self.run_scan()
         self.assertEqual(self.count(ENTITIES, mark), 0)  # same request: a response-cache hit
         self.assertEqual(self.record()['text_sha256'], sha(md_i('HB1')))

@@ -87,7 +87,7 @@ class RebindingTests(StagesCase):
         self.assertEqual(len(self.review('HB1')['text_rebindings']), 2)
         self.assertIn('HB1', self.published())
         self.put('HB1', 'I', reword(md_i('HB1')))
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):  # publish only, no re-review
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):  # publish only, no re-review
             out = self.run_main(stages=False)
         self.assertNotIn('Re-attached', out)
         self.assertEqual(self.published(), {})
@@ -123,7 +123,7 @@ class RebindingTests(StagesCase):
             (served / 'HB1' / 'I.md').write_text('# swapped mid-publish\n\nOther text.\n', 'utf-8')
             return live
         with patch('atlas.review.publish.luna.live_reviews', swap_after_check), \
-                patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+                patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             self.run_main(stages=False)
         self.assertIn('HB1', self.published())
         self.assertEqual(self.luna('highlights')['text_sha256'], sha(md_i('HB1')))

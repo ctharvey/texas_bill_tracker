@@ -95,7 +95,7 @@ class RestartOnUpdateRunTests(unittest.TestCase):
 
     def run_until_update(self, n, *extra):
         out = []
-        with patch.object(pipeline, 'CodeUpdate', StopsAt(n)), \
+        with patch('atlas.review.worker.CodeUpdate', StopsAt(n)), \
                 patch('atlas.review.second_pass.suggest_topics', side_effect=AssertionError('second pass after an update')), \
                 patch('builtins.print', side_effect=lambda *a, **k: out.append(' '.join(map(str, a)))):
             queue = self.run_main(lambda b, r: {'bill_id': b}, lambda doc, *a, **k: bundle(doc['bill_id']),
@@ -113,7 +113,7 @@ class RestartOnUpdateRunTests(unittest.TestCase):
         self.assertFalse(any('not started' in line for line in out))
 
     def test_without_the_flag_nothing_is_fetched(self):
-        with patch.object(pipeline, 'CodeUpdate', side_effect=AssertionError('checked without the flag')):
+        with patch('atlas.review.worker.CodeUpdate', side_effect=AssertionError('checked without the flag')):
             queue = self.run_main(lambda b, r: {'bill_id': b}, lambda doc, *a, **k: bundle(doc['bill_id']))
         self.assertEqual(queue['seen'], self.ids)
 

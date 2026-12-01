@@ -408,7 +408,7 @@ class ReviewLeftCountTests(StagesCase):
             if review and (not self.dues or self.dues[-1] != (review['due'], review['checked'])):
                 self.dues.append((review['due'], review['checked']))
             publish(out, queue, **kwargs)
-        p = patch.object(pipeline, 'try_publish_status', side_effect=record); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.worker.try_publish_status', side_effect=record); p.start(); self.addCleanup(p.stop)
 
     def status(self):
         return json.loads((self.live / 'luna' / 'status.json').read_text('utf-8'))

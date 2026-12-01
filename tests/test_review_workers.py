@@ -151,7 +151,7 @@ class ConcurrentWorkerTests(FlexLoopCase):
             if document['bill_id'] == 'HB3':
                 raise CacheBusy('The same extraction is already running')
             return real(document, *args, **kwargs)
-        with patch.object(pipeline, 'run_document', side_effect=run_document):
+        with patch('atlas.review.worker.run_document', side_effect=run_document):
             queue = self.run_workers()
         self.assertNotIn('HB3', queue['seen'])
         self.assertEqual(len(queue['seen']), len(self.ids) - 1)

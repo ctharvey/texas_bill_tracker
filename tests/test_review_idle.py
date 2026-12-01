@@ -42,7 +42,7 @@ class IdleGate(unittest.TestCase):
                                        history_dir=None, publish_tags=live / "luna" / "tags.json")
         self.args.cache_dir.mkdir()
         self.live = live
-        self.head = mock.patch.object(rp, "git_head", return_value="abc123")
+        self.head = mock.patch("atlas.review.worker.git_head", return_value="abc123")
         self.head.start()
 
     def tearDown(self):
@@ -72,14 +72,14 @@ class IdleGate(unittest.TestCase):
 
     def test_signature_moves_with_code_and_account_stop(self):
         base = rp.inputs_signature(self.args)
-        with mock.patch.object(rp, "git_head", return_value="def456"):
+        with mock.patch("atlas.review.worker.git_head", return_value="def456"):
             self.assertNotEqual(rp.inputs_signature(self.args), base)
         (self.args.cache_dir / rp.ACCOUNT_STOP).parent.mkdir(parents=True, exist_ok=True)
         (self.args.cache_dir / rp.ACCOUNT_STOP).write_text("{}", "utf-8")
         self.assertNotEqual(rp.inputs_signature(self.args), base)
 
     def test_unknown_code_is_never_idle(self):
-        with mock.patch.object(rp, "git_head", return_value=None):
+        with mock.patch("atlas.review.worker.git_head", return_value=None):
             self.assertIsNone(rp.inputs_signature(self.args))
 
     def test_git_head_reads_this_checkout(self):
@@ -143,7 +143,7 @@ class IdleGate(unittest.TestCase):
         (self.args.cache_dir / rp.IDLE_MARKER).write_text("not json", "utf-8")
         self.assertEqual(rp.wait_while_idle(self.args, clock=clock, sleep=clock.sleep), 0)
         self.marker(clock.now)
-        with mock.patch.object(rp, "git_head", return_value=None):
+        with mock.patch("atlas.review.worker.git_head", return_value=None):
             self.assertEqual(rp.wait_while_idle(self.args, clock=clock, sleep=clock.sleep), 0)
 
     def test_future_dated_marker_is_still_bounded(self):
@@ -166,8 +166,8 @@ class IdleGate(unittest.TestCase):
         for env, bill, expected in (({}, [], 0), ({"INVOCATION_ID": "x"}, ['--bill-id', 'HB1'], 0),
                                     ({"INVOCATION_ID": "x"}, [], 1)):
             with mock.patch.object(sys, "argv", argv + bill), mock.patch.dict(os.environ, env, clear=False), \
-                    mock.patch.object(rp, "wait_while_idle") as wait, \
-                    mock.patch.object(rp, "ResponseCache", side_effect=RuntimeError("stop here")):
+                    mock.patch("atlas.review.worker.wait_while_idle") as wait, \
+                    mock.patch("atlas.review.worker.ResponseCache", side_effect=RuntimeError("stop here")):
                 if "INVOCATION_ID" not in env:
                     os.environ.pop("INVOCATION_ID", None)
                 with self.assertRaises(RuntimeError):
@@ -191,8 +191,8 @@ class IdleGate(unittest.TestCase):
         argv = ['review_pipeline.py', '--cache-dir', str(self.args.cache_dir), '--snapshot', str(self.args.snapshot),
                 '--publish-tags', str(self.args.publish_tags), '--execute']
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"INVOCATION_ID": "x"}), \
-                mock.patch.object(rp, "wait_while_idle", side_effect=lambda a: rp.STOP_REQUESTED.set()), \
-                mock.patch.object(rp, "ResponseCache") as cache:
+                mock.patch("atlas.review.worker.wait_while_idle", side_effect=lambda a: rp.STOP_REQUESTED.set()), \
+                mock.patch("atlas.review.worker.ResponseCache") as cache:
             try:
                 self.assertEqual(rp.main(), 0)
             finally:

@@ -36,7 +36,7 @@ class ScopeTests(SuggestionCase):
 
     def publish_only(self):
         with patch('atlas.review.second_pass.suggest_topics', lambda *a, **k: 0), \
-                patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
+                patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):
             return self.run_once()
 
     def test_a_verified_marker_is_published_and_highlighted(self):

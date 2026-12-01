@@ -65,7 +65,7 @@ class ReviewedAt(SlotCase):
         response.write_text(json.dumps(entry), 'utf-8')
         sent = len(self.sdk.requests)
         queue = json.loads((self.cache / 'queue.json').read_text('utf-8'))
-        with unittest.mock.patch.object(pipeline, 'queue_candidates', lambda *a, **k: ['HB1']):
+        with unittest.mock.patch('atlas.review.worker.queue_candidates', lambda *a, **k: ['HB1']):
             self.run_once(suggest=False)  # the cycle revisits HB1: a cache hit that rewrites its review file
         self.assertEqual(len(self.sdk.requests), sent)  # no new call
         self.assertGreater((self.cache / 'reviews' / 'HB1.json').stat().st_mtime, OLD + 3600)

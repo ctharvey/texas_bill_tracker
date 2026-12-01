@@ -78,7 +78,7 @@ class FlexLoopCase(unittest.TestCase):
         (self.repo / 'data').mkdir(parents=True)
         self.ids = ['HB1', 'HB2', 'HB3', 'HB4', 'HB5', 'HB6', 'HB7', 'HB8']
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': i} for i in self.ids]}), 'utf-8')
-        p = patch.object(pipeline, 'ROOT', self.repo); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
         p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.sdk, self.factory, self.sleeps, self.default_factory = BillSDK(), None, [], False
         self.clock = [0.0]
@@ -108,7 +108,7 @@ class FlexLoopCase(unittest.TestCase):
         def default_download(bill_id, root):
             self.downloads.append(bill_id); return document(bill_id)
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute', '--transport', 'flex', *extra]
-        with patch.object(sys, 'argv', argv), patch.object(pipeline, 'download_document',
+        with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document',
                                                            side_effect=download or default_download), \
                 patch.object(flex_boundary, 'FlexBoundary', side_effect=self.make_boundary):
             pipeline.main()

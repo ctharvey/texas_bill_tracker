@@ -44,7 +44,7 @@ class SlotCase(SuggestionCase):
         self.run_once(suggest=False)  # first pass only: reviews to work from
 
     def later(self, *extra):
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):  # only the later pass runs
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):  # only the later pass runs
             return self.run_once(*extra)
 
     def later_exit(self, *extra):

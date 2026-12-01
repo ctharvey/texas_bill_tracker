@@ -97,7 +97,7 @@ class PipelineRetryTests(unittest.TestCase):
         self.repo, self.cache = base / 'repo', base / 'cache'
         (self.repo / 'data').mkdir(parents=True)
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': 'HB1'}]}), 'utf-8')
-        p = patch.object(pipeline, 'ROOT', self.repo); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
         p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.text_hash, self.attempts = 'h1', []
 
@@ -109,8 +109,8 @@ class PipelineRetryTests(unittest.TestCase):
             self.attempts.append(attempt)
             return answer(document['bill_id'], document['text_hash'], attempt)
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute']
-        with patch.object(sys, 'argv', argv), patch.object(pipeline, 'download_document', side_effect=download), \
-                patch.object(pipeline, 'run_document', side_effect=run_document):
+        with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=download), \
+                patch('atlas.review.worker.run_document', side_effect=run_document):
             pipeline.main()
         return json.loads((self.cache / 'queue.json').read_text('utf-8'))
 

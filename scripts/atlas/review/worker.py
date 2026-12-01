@@ -1,0 +1,913 @@
+"""The review worker: the command line, the idle wait, the restart on update and main."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import threading
+import time
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import contextlib
+
+from atlas.extraction import classify_bill as classification
+from atlas.extraction import extract_bill as detailed
+from atlas.llm.extraction_cache import (
+    BudgetExceeded, CacheBusy, CacheCoolingDown, CapacityUnavailable, ResponseCache, atomic_json
+)
+from atlas.review.files import RUN_TROUBLE, _read_json, utc_stamp
+from atlas.review.documents import download_document, load_markdown_document, version_listed
+from atlas.review.outcomes import (
+    ACCOUNT_BACKOFF_S, ACCOUNT_STOP, NOT_SUBMITTED_STEPS, PER_BILL_ERRORS, STOP_REQUESTED, account_code,
+    account_error, account_summary, check_limits, held_outcome, next_step, request_stop, stop_worker, stops_run
+)
+from atlas.review.questions import run_document
+from atlas.review.rebinding import reuse_companion_review
+from atlas.review.publish.tags import served_text_dir
+from atlas.review.publish.status import try_publish_status
+from atlas.review.publish.luna import publish_luna
+from atlas.review.queue import (
+    CAPACITY_PAUSE, DOWNLOAD_ERRORS, QUIET_ROTATION, answered, attach_law_context, first_pass_attempt,
+    note_first_pass, queue_candidates, quiet_bills, quiet_group, record_failure, reuse_law_context, review_rank,
+    review_text_hash
+)
+from atlas.review.slots import RefusedBills, _key_fn, flex_crash_allowance, set_later_progress
+from atlas.review.second_pass import audit_jobs, audit_reviews, due_bills, entity_jobs, scan_entities, scope_votes
+from atlas.review import queue as _queue
+from atlas.review import rebinding as _rebinding
+from atlas.review import second_pass as _passes
+
+
+ROOT = detailed.ROOT
+_REAL_SLEEP = time.sleep  # tests patch time.sleep to move a fake clock
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache-dir", type=Path, required=True, help="Private persistent directory outside web root")
+    parser.add_argument("--bill-id", action="append", default=[])
+    parser.add_argument("--max-bills", type=int, default=None,
+                        help="Optional cap; by default a run continues serially until a spending guard stops it")
+    parser.add_argument("--daily-budget", type=float, default=1)
+    parser.add_argument("--run-budget", type=float, default=.1)
+    parser.add_argument("--no-spending-cap", action="store_true",
+                        help="Ignore the daily and run budgets; calls are still reserved and recorded in the ledger")
+    parser.add_argument("--order", choices=("forward", "reverse"), default="forward",
+                        help="Work through the snapshot from the top (forward) or the bottom (reverse)")
+    parser.add_argument("--restart-on-update", action="store_true",
+                        help="Between bills, every few minutes, fetch the checkout's upstream; on newer code start no "
+                             "new bills, let in-flight ones finish and exit so the timer restarts on the new code")
+    parser.add_argument("--max-minutes", type=float, default=55,
+                        help="Wall-clock limit checked between bills, never mid-request")
+    parser.add_argument("--snapshot", type=Path, default=ROOT / "data/bills.json",
+                        help="Bill list to work through (the live server snapshot in production)")
+    parser.add_argument("--publish-tags", type=Path,
+                        help="After the run, write verified Luna tags for every reviewed bill to this public file")
+    parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--input", choices=("pdf", "markdown"), default="pdf",
+                        help="Bill text source. Only markdown (the official text the site serves) is supported; the "
+                             "pdf path is retired and stops the run before any call")
+    parser.add_argument("--text-dir", type=Path, default=None,
+                        help="Markdown text directory for --input markdown (default: <snapshot dir>/text)")
+    parser.add_argument("--question-effort", choices=("low", "medium", "high"), default="medium",
+                        help="Reasoning effort for targeted follow-up questions (first pass stays high)")
+    parser.add_argument("--no-companion-reuse", action="store_true",
+                        help="Always review a bill itself, even when an identical companion's review matches its text")
+    # Kept so existing units that pass --transport flex still start; the legacy stack was removed (phase 5).
+    parser.add_argument("--transport", choices=("flex",), default="flex",
+                        help="Provider call stack: the vendored cth.flex client, spend ledger and cache (the only one)")
+    parser.add_argument("--workers", type=int, default=1, help="Bills reviewed at once (default 1)")
+    parser.add_argument("--later-workers", type=int, default=None,
+                        help="Bills the later passes (entities, topics, audit) work on at once; a bill's topic votes "
+                             "run back to back in one slot (default: --workers, at most the crash-hold allowance). "
+                             "Flex only")
+    parser.add_argument("--stages", action="store_true",
+                        help="Staged review (needs --input markdown): review a bill's newest text version, update a "
+                             "review when a new version appears, and check fiscal notes and analyses")
+    parser.add_argument("--history-dir", type=Path, default=None,
+                        help="Bill history directory for --stages (default: <snapshot dir>/history)")
+    parser.add_argument("--suggest-topics", action="store_true",
+                        help="Second pass, only once this run's review queue is empty: one low-effort Luna call per "
+                             "settled review suggesting topics the tracker lacks (private; see topic_suggestions.py)")
+    parser.add_argument("--scope-first", action="store_true",
+                        help="With --suggest-topics: before the other later passes, run the topics call and scope "
+                             "votes for bills whose text could carry an all-agencies quote, in at most half the time "
+                             "left (the all-state-agencies marker fills first)")
+    parser.add_argument("--related-entities", action="store_true",
+                        help="Supplemental pass after topic suggestions: one list-free Luna read per reviewed text "
+                             "naming every related government body; names matching a listed agency the review lacks "
+                             "are published with its tags (records private in <cache>/entities)")
+    parser.add_argument("--audit-sample", action="store_true",
+                        help="Lowest-priority pass after topic suggestions: re-check about 2%% of settled reviews "
+                             "against their bill text (private findings; counts published in audit.json)")
+    parser.add_argument("--related-bills", action="store_true",
+                        help="With --execute and --publish-tags: publish related.json from embeddings of each bill's "
+                             "caption and verified summary (text-embedding-3-small; cached by content)")
+    parser.add_argument("--allow-text-rereview", type=int, default=0, metavar="N",
+                        help="When many reviewed texts changed content under the same version (the converter "
+                             "breaker), re-review up to N of them this run (paid). Default 0")
+    parser.add_argument("--questions-inline", action="store_true",
+                        help="Ask a new bill's follow-up questions right after its first pass (default: first passes "
+                             "for every unseen bill come first; questions run on the bill's next visit)")
+    parser.add_argument("--law-context", action="store_true",
+                        help="Send a text's first pass the current law it changes or names (from live/law); texts "
+                             "already reviewed keep the request they were answered with")
+    parser.add_argument("--law-dir", type=Path, default=None,
+                        help="Copy of current law for --law-context (default: law/ beside the text folder)")
+    return parser
+
+
+IDLE_MARKER = "idle.json"
+IDLE_MAX_S = 30 * 60  # longest a timer start waits on an idle marker; bounds any delay the marker can cause
+IDLE_POLL_S = 60
+
+
+def _stat_entries(paths) -> list:
+    out = []
+    for path in paths:
+        try:
+            st = path.stat()
+        except OSError:
+            out.append([str(path), None])
+            continue
+        out.append([str(path), st.st_size, st.st_mtime_ns])
+    return out
+
+
+def git_head(root: Path) -> str | None:
+    """HEAD's commit read from the checkout's files (no subprocess); None if it cannot be read."""
+    try:
+        git = root / ".git"
+        head = (git / "HEAD").read_text("utf-8").strip()
+        if not head.startswith("ref: "):
+            return head or None
+        ref = head[5:]
+        loose = git / ref
+        if loose.is_file():
+            return loose.read_text("utf-8").strip() or None
+        for line in (git / "packed-refs").read_text("utf-8").splitlines():
+            if line.endswith(" " + ref):
+                return line.split(" ", 1)[0]
+    except OSError:
+        return None
+    return None
+
+
+def inputs_signature(args) -> str | None:
+    """Stat signature of everything a review run reads that can change between runs: the snapshot, every text and
+    history index, the account-stop file, and the code's commit. None (never idle) when the commit is unknown."""
+    head = git_head(ROOT)
+    if not head:
+        return None
+    text_dir = args.text_dir or args.snapshot.parent / "text"
+    history_dir = args.history_dir or args.snapshot.parent / "history"
+    paths = [args.snapshot, args.cache_dir / ACCOUNT_STOP]
+    paths += sorted(text_dir.glob("*/index.json")) + sorted(history_dir.glob("*/documents.json"))
+    data = json.dumps([head, _stat_entries(paths)], separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def output_signature(luna_dir: Path) -> str:
+    """Stat signature of the public Luna files, apart from the progress page's status.json."""
+    paths = sorted(p for p in luna_dir.rglob("*") if p.is_file() and p.name != "status.json")
+    return hashlib.sha256(json.dumps(_stat_entries(paths)).encode("utf-8")).hexdigest()
+
+
+def wait_while_idle(args, *, clock=None, sleep=None) -> float:
+    """A timer start after an idle run: wait (lock not held) until an input changes, the marker is removed or
+    replaced, or it is IDLE_MAX_S old. Returns seconds waited. A stop signal ends the process as usual."""
+    clock, sleep = clock or time.time, sleep or STOP_REQUESTED.wait  # a stop ends the sleep at once
+    marker_path = args.cache_dir / IDLE_MARKER
+    started = clock()
+    first = True
+    for _ in range(math.ceil(IDLE_MAX_S / IDLE_POLL_S) + 2):  # bounded even if the clock does not move
+        if STOP_REQUESTED.is_set():
+            return clock() - started
+        marker = _read_json(marker_path)
+        if not isinstance(marker, dict) or not isinstance(marker.get("at"), (int, float)):
+            return clock() - started
+        now = clock()
+        left = marker["at"] + IDLE_MAX_S - now
+        current = inputs_signature(args)
+        # Elapsed time and a marker from the future (clock step) both end the wait: it is never unbounded.
+        if left <= 0 or marker["at"] > now or now - started >= IDLE_MAX_S or current is None or current != marker.get("inputs"):
+            return clock() - started
+        if first:
+            print("Last run found nothing to do and no input has changed; waiting up to %d more minutes for new "
+                  "data or code (delete %s to start now)" % (math.ceil(left / 60), marker_path), flush=True)
+            first = False
+        sleep(min(IDLE_POLL_S, left))
+    return clock() - started
+
+
+def settle_idle_marker(args, inputs: str | None, luna_before: str | None, idle: bool) -> None:
+    """After a run: record it as idle only when it spent nothing, deferred nothing and changed no public file, and
+    its inputs were known at the start (so the next start compares against what this run actually read)."""
+    path = args.cache_dir / IDLE_MARKER
+    if idle and inputs and luna_before and output_signature(args.publish_tags.parent) == luna_before:
+        atomic_json(path, {"at": time.time(), "inputs": inputs})
+    else:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+class CodeUpdate:
+    """--restart-on-update: newer code on the checkout's upstream that the next start's `git pull --ff-only` can
+    take. Checked between bills at most every `interval` seconds; a failed git call is never an update."""
+
+    def __init__(self, root: Path, interval: float = 300, run=subprocess.run, clock=time.monotonic):
+        self.root, self.interval, self.run, self.clock = root, interval, run, clock
+        self.last = clock()  # the first check waits one interval: the run just pulled
+        self.head = self._git("rev-parse", "HEAD")
+
+    def _call(self, *args: str):
+        try:
+            return self.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    def _git(self, *args: str) -> str | None:
+        result = self._call(*args)
+        return result.stdout.strip() if result is not None and result.returncode == 0 else None
+
+    def available(self) -> str | None:
+        """The newer upstream commit's short id, or None."""
+        if not self.head or self.clock() - self.last < self.interval:
+            return None
+        self.last = self.clock()
+        if self._git("fetch", "--quiet") is None:
+            return None
+        upstream = self._git("rev-parse", "@{u}")
+        if not upstream or upstream == self.head:
+            return None
+        # Only a fast-forward: a diverged checkout would fail the next start's pull, so restarting gains nothing.
+        ancestor = self._call("merge-base", "--is-ancestor", self.head, upstream)
+        return upstream[:7] if ancestor is not None and ancestor.returncode == 0 else None
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+    detailed.check_cache_location(args.cache_dir)
+    if args.max_bills is not None and args.max_bills < 1:
+        parser.error("--max-bills must be at least 1")
+    if args.max_minutes <= 0:
+        parser.error("--max-minutes must be positive")
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
+    if args.later_workers is not None and not 1 <= args.later_workers <= flex_crash_allowance():
+        parser.error("--later-workers must be 1 to %d (one stopped run's calls must fit the crash-hold allowance)"
+                     % flex_crash_allowance())
+    if args.allow_text_rereview < 0:
+        parser.error("--allow-text-rereview must be 0 or more")
+    if args.stages and args.input != "markdown":
+        parser.error("--stages needs --input markdown")
+    if (args.publish_tags and args.input == "markdown"
+            and (args.text_dir or args.snapshot.parent / "text").resolve()
+            != served_text_dir(args.publish_tags).resolve()):
+        parser.error("--text-dir must be the live text the site serves (beside --publish-tags): published reviews "
+                     "must match it")
+    # Timer-shaped runs only: started by systemd (INVOCATION_ID), executing, all bills. A shell, test, --bill-id or
+    # dry run never waits and never records an idle marker.
+    timer_run = bool(args.execute and not args.bill_id and args.publish_tags and os.environ.get("INVOCATION_ID"))
+    STOP_REQUESTED.clear()
+    if timer_run:
+        # A stop during the wait must end the run cleanly (exit 0): for Type=oneshot, systemd counts death by
+        # SIGTERM as a failure and would send the failure alert.
+        on_main = threading.current_thread() is threading.main_thread()
+        previous = signal.signal(signal.SIGTERM, request_stop) if on_main else None
+        try:
+            wait_while_idle(args)
+        finally:
+            if on_main:
+                signal.signal(signal.SIGTERM, previous)
+        if STOP_REQUESTED.is_set():
+            print("Stopped while waiting for new data or code", flush=True)
+            return 0
+    worker = contextlib.ExitStack()
+    try:
+        worker.enter_context(ResponseCache(args.cache_dir / "worker-lock")._lock("worker"))
+    except CacheBusy:
+        # A run longer than the timer interval still holds the lock; this start is a no-op, not a failure.
+        print("Previous review run is still active; exiting", flush=True)
+        return 0
+    with worker:
+        # Runs before the lock is released (LIFO), on every exit; acts only on a stop.
+        worker.push(lambda exc_type, error, tb: publish_after_stop(args, error))
+        RUN_TROUBLE.clear()
+        held_any = False
+        idle_inputs = luna_before = None
+        if timer_run:
+            # Only this run's own end can write a new marker; any earlier exit leaves none behind.
+            settle_idle_marker(args, None, None, idle=False)
+            idle_inputs = inputs_signature(args)
+            if args.publish_tags.parent.is_dir():
+                luna_before = output_signature(args.publish_tags.parent)
+        elif args.execute:
+            # A manual run can change reviews without changing any input the marker compares.
+            settle_idle_marker(args, None, None, idle=False)
+        if threading.current_thread() is threading.main_thread():
+            worker.callback(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, request_stop))
+        limits = (None, None) if args.no_spending_cap else (args.daily_budget, args.run_budget)
+        stop = _read_json(args.cache_dir / ACCOUNT_STOP)
+        if (args.execute and not args.bill_id and isinstance(stop, dict)
+                and isinstance(stop.get("stopped_at"), (int, float))
+                and time.time() - stop["stopped_at"] < ACCOUNT_BACKOFF_S):
+            code = account_code(stop.get("code"))
+            print("The provider account stopped a run %d minutes ago: %s. Not starting; waiting an hour between tries. "
+                  "Once it is fixed, delete %s to try sooner"
+                  % ((time.time() - stop["stopped_at"]) // 60,
+                     account_summary(code) if code or "code" in stop else stop.get("reason"), ACCOUNT_STOP),
+                  flush=True)
+            return 0
+        from atlas.llm import flex_boundary
+        check_limits(*limits)
+        budget = flex_boundary.FlexBoundary(args.cache_dir, *limits)
+        if args.execute:
+            # Under the worker lock, before any send: no other run can still be making these calls.
+            held, left = budget.hold_stranded()
+            held_any = bool(held or left)
+            for key, bound in held:
+                print("Held request %s a stopped run left pending (booked $%.6f); its bill waits, other bills go "
+                      "on. Check the provider usage log, then --release it if it was not billed" % (key, bound),
+                      flush=True)
+            if left:
+                print("Not holding %d pending requests (%s): more than %d stopped-run calls were held today; "
+                      "check for a crash loop, then --hold them" % (len(left), ", ".join(left[:3]),
+                                                                   flex_boundary.CRASH_HOLD_LIMIT), flush=True)
+        snapshot = json.loads(args.snapshot.read_text("utf-8"))
+        companions = {b["id"]: b.get("companions") or [] for b in snapshot["bills"] if isinstance(b, dict) and "id" in b}
+        ids = args.bill_id or [b["id"] for b in snapshot["bills"]]
+        if args.order == "reverse" and not args.bill_id:
+            ids = ids[::-1]
+        queue_path = args.cache_dir / "queue.json"
+        queue = json.loads(queue_path.read_text("utf-8")) if queue_path.exists() else {"seen": [], "cursor": 0}
+        first_pass_first = not args.questions_inline and not args.bill_id
+        candidates = args.bill_id[:args.max_bills] if args.bill_id else queue_candidates(
+            ids, queue, args.max_bills, first_pass_first=first_pass_first)
+        queue.setdefault('retry', []); queue.setdefault('failed', {})
+        text_dir = args.text_dir or args.snapshot.parent / "text"
+        law_dir = args.law_dir or text_dir.parent / "law"
+        history_dir = args.history_dir or args.snapshot.parent / "history"
+        if args.input == "markdown" and args.execute:
+            # Before planning: a re-rendered but identical text must neither trip the converter breaker nor be
+            # withheld from the site.
+            rebound, changed = _rebinding.rebind_equivalent_reviews(args.cache_dir, text_dir)
+            if rebound:
+                print("Re-attached %d reviews to re-rendered but identical text, e.g. %s"
+                      % (len(rebound), ", ".join(rebound[:8])), flush=True)
+
+        def read_json(path: Path):
+            try:
+                return json.loads(path.read_text("utf-8"))
+            except (OSError, ValueError):
+                return None
+
+        def visit_plan(bill_id: str) -> dict | None:
+            """--stages: what this visit does, from durable files (main thread, at dispatch)."""
+            if not args.stages or not re.fullmatch(r"[A-Z]{2,4}\d{1,5}", bill_id):
+                return None
+            plan = review_stages.stage_plan(read_json(args.cache_dir / "reviews" / (bill_id + ".json")),
+                                            read_json(text_dir / bill_id / "index.json"),
+                                            read_json(history_dir / bill_id / "documents.json"),
+                                            read_json(args.cache_dir / "fiscal" / (bill_id + ".json")))
+            return plan
+
+        if args.stages:
+            import review_stages
+            plans = {b: visit_plan(b) for b in queue["seen"] if b in ids}
+            revised = [b for b, plan in plans.items() if plan and plan["reason"] == "text_revised"]
+            # Bills the breaker held stay held while their text is still revised, until --allow-text-rereview
+            # releases them: re-checking the shrinking count each run would re-review the rest unapproved.
+            held = set(queue.get("text_blocked") or [])
+            tripped = len(revised) > max(5, len(queue["seen"]) // 50)
+            pool = revised if tripped else [b for b in revised if b in held]
+            if tripped or pool or held:
+                queue["text_blocked"] = sorted(pool)
+                if args.execute:
+                    atomic_json(queue_path, queue)
+            if pool:
+                # Many reviewed texts changed content under the same version code at once (identical re-renders
+                # were re-attached above): likely a converter change, not new bill text. Re-reviewing them all
+                # would re-bill everything, so only an operator-approved number (--allow-text-rereview) is visited.
+                # Any visit would review the changed file, so the rest are not visited at all this run; the
+                # publish check keeps them off the site until their text is reviewed.
+                blocked = set(pool[args.allow_text_rereview:])
+                candidates = [c for c in candidates if c not in blocked]
+                plans = {b: plan for b, plan in plans.items() if b not in blocked}
+                print("Stage 2: %d reviewed bills changed text under the same version; not visiting %d of them "
+                      "(check the text converter; --allow-text-rereview N approves re-reviews)"
+                      % (len(pool), len(blocked)), flush=True)
+            due = {b for b, plan in plans.items() if b not in queue["failed"] and plan is not None
+                   and (plan["review"] == "update" or plan["fiscal_due"])}
+            if due and not args.bill_id:
+                # New versions and fiscal checks come after unseen bills' first passes, before follow-up questions.
+                unseen = [c for c in candidates if c not in queue["seen"] and c not in queue["failed"]]
+                candidates = list(dict.fromkeys(unseen + [b for b in ids if b in due] + candidates))
+                candidates = candidates[:args.max_bills]
+                print("Stage tasks due:", len(due), "bills", flush=True)
+            if first_pass_first and args.input == "markdown":
+                # A reviewed bill whose visit would only re-read its own cached answers waits its turn: each run
+                # revisits a 1/QUIET_ROTATION share of them (current validator, statute and question retries still
+                # reach every one within QUIET_ROTATION runs) instead of all ~1,500 (5.5 minutes, 14 Nov).
+                quiet = quiet_bills(args, queue, candidates, plans, text_dir, detailed.load_registry(),
+                                    _key_fn(budget)[1])
+                if quiet:
+                    # A fixed group per bill and a turn counter kept in the queue: each group's turn comes once
+                    # every QUIET_ROTATION runs, however many other bills a run visits or how early it stops.
+                    turn = queue.get("quiet_turn") if isinstance(queue.get("quiet_turn"), int) else 0
+                    keep = {b for b in quiet if quiet_group(b) == turn % QUIET_ROTATION}
+                    queue["quiet_turn"] = turn + 1
+                    if args.execute:
+                        atomic_json(queue_path, queue)
+                    candidates = [c for c in candidates if c not in quiet or c in keep]
+                    print("Full review: %d reviewed bills unchanged; revisiting %d of them this run (each at least "
+                          "every %d runs)" % (len(quiet), len(keep), QUIET_ROTATION), flush=True)
+        deadline = time.monotonic() + args.max_minutes * 60
+        new_failures = 0
+        status_path = args.publish_tags.parent / "status.json" if args.publish_tags and args.execute else None
+        progress = {"run_started_at": utc_stamp(), "pass_name": "review", "passes": {}, "pass_jobs": []}
+
+        def first_pass_due(bill_id: str, registry: list[dict], key_of) -> bool:
+            """The review pass still owes this bill a paid first pass: a new bill, a new or revised version, or a
+            request with no stored answer (e.g. after a prompt change). A bill with no posted text is not counted;
+            the page lists it as failed. Mirrors `fetch_and_review`'s choice of request."""
+            plan = visit_plan(bill_id)
+            try:
+                document = load_markdown_document(bill_id, text_dir, plan["code"] if plan else "I")
+            except Exception:  # noqa: BLE001 - no text to review
+                return False
+            review_path = args.cache_dir / "reviews" / (bill_id + ".json")
+            if (plan["review"] in ("first", "update")) if plan else not review_path.exists():
+                return True
+            stored = read_json(review_path) or {}
+            if plan and plan["review"] == "revisit" and stored.get("version_update"):
+                key = stored.get("first_pass_request_key")  # the revisit rebuilds the identical update request
+            else:
+                attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
+                reuse_law_context(document, stored)
+                key = key_of(classification.build_request(document, registry, attempt))
+            return not answered(args.cache_dir, key)
+
+        # Bills the review pass still owes a first pass, counted once here and removed as each review lands, so the
+        # progress page shows exactly what is left (not only never-seen bills).
+        review_left: set[str] | None = None
+        if status_path is not None and args.input == "markdown" and not args.bill_id:
+            try:
+                registry_now, (_, key_of) = detailed.load_registry(), _key_fn(budget)
+                review_left = {b for b in ids if first_pass_due(b, registry_now, key_of)}
+                progress["passes"]["review"] = {"due": len(review_left), "checked": 0}
+                print("Full review: %d bills still need a first pass" % len(review_left), flush=True)
+            except Exception as error:  # noqa: BLE001 - progress display only; never stops a run
+                print("Pass count failed: review", type(error).__name__, flush=True)
+                review_left = None
+
+        def publish(**kwargs) -> None:
+            try_publish_status(status_path, queue, **progress, **kwargs)
+
+        stopped = False  # the main loop ended on a stop outcome or the time limit, not on an empty queue
+        update = CodeUpdate(ROOT) if args.restart_on_update and args.execute and not args.bill_id else None
+
+        def out_of_time() -> bool:
+            """Checked before each new bill: a stop request, the time limit, or newer code to restart on."""
+            if STOP_REQUESTED.is_set():
+                print("Stopped: stop requested; finishing bills in progress, remaining work stays queued", flush=True)
+                return True
+            if time.monotonic() > deadline:
+                print("Stopped: run time limit; remaining work stays queued", flush=True)
+                return True
+            newer = update.available() if update is not None else None
+            if newer:
+                print("Stopped: new code %s on the upstream branch; finishing bills in progress, then exiting so the "
+                      "next start runs it" % newer, flush=True)
+                return True
+            return False
+        try:
+            pending, cooling, capacity_waits, redo = deque(candidates), [], 0, set()
+            stopping = False  # several workers: no new bills; in-flight ones finish and are recorded
+            running: dict = {}  # future -> bill id; workers keep going while the main thread pauses
+
+            def pause(seconds: float, current: str | None) -> None:
+                held = list(dict.fromkeys(([current] if current else []) + list(running.values())))
+                publish(current=current, upcoming=list(pending)[:5], running=True,
+                        waiting_until=utc_stamp(seconds), in_progress=held)
+                if STOP_REQUESTED.is_set():
+                    return
+                if time.sleep is _REAL_SLEEP:
+                    STOP_REQUESTED.wait(seconds)  # a stop ends the pause (it can last until the run time limit)
+                else:
+                    time.sleep(seconds)
+
+            def defer_for_capacity(bill_id: str, retry_after: float) -> None:
+                # Only provably unbilled rejections reach here: the ledger released the reservation and the
+                # response cache recorded the call as not sent, so revisiting cannot double-bill.
+                nonlocal capacity_waits
+                ready = time.monotonic() + max(0, retry_after or 0) + 1
+                if ready < deadline:
+                    cooling.append((ready, bill_id)); redo.add(bill_id)
+                    RUN_TROUBLE.set(); print(bill_id, "capacity unavailable; revisiting in %d seconds, continuing with other bills"
+                          % (ready - time.monotonic()), flush=True)
+                else:
+                    RUN_TROUBLE.set(); print(bill_id, "capacity unavailable; stays queued for the next run", flush=True)
+                wait = CAPACITY_PAUSE[min(capacity_waits, len(CAPACITY_PAUSE) - 1)]
+                capacity_waits += 1
+                if wait and not stopping and time.monotonic() + wait < deadline:
+                    pause(wait, None)
+
+            def next_bill(block: bool = True) -> str | None:
+                cooling.sort()
+                if cooling and cooling[0][0] <= time.monotonic():
+                    return cooling.pop(0)[1]
+                if pending:
+                    return pending.popleft()
+                if block and cooling and cooling[0][0] < deadline:
+                    pause(max(0, cooling[0][0] - time.monotonic()), cooling[0][1])
+                    if STOP_REQUESTED.is_set():
+                        return None  # the cooled bill stays queued (on the retry list) for the next run
+                    return cooling.pop(0)[1]
+                return None
+
+            halt = threading.Event()  # set by a worker whose outcome will stop the run: no new bill starts
+
+            def work(bill_id: str, ask: bool, plan: dict | None = None) -> tuple[str, object]:
+                """The per-bill network work: no queue or status state is touched here (workers may run it)."""
+                if halt.is_set():
+                    return "skipped", None  # another worker's outcome is stopping the run; this bill stays queued
+                kind, value = fetch_and_review(bill_id, ask, plan)
+                if (kind in ("download_stopped", "error") and not isinstance(value, PER_BILL_ERRORS + (BudgetExceeded,))
+                        and stops_run(value, budget)):
+                    halt.set()
+                    return "stop", value  # decided once, here: `handle` stops the run on it
+                if (kind == "error" and isinstance(value, BudgetExceeded)
+                        or kind == "bundle" and (value["status"] == "deferred" or (
+                            value.get("stop_run") and not value["stop_run"].startswith("CapacityUnavailable")))):
+                    halt.set()  # mirrors the outcomes `handle` stops the run on
+                return kind, value
+
+            def fetch_and_review(bill_id: str, ask: bool, plan: dict | None = None) -> tuple[str, object]:
+                update, old_document = None, None
+                try:
+                    if args.input == "markdown":
+                        document = load_markdown_document(bill_id, text_dir, plan["code"] if plan else "I")
+                        if (plan and plan["review"] == "update" and plan["reason"] == "new_version"
+                                and version_listed(bill_id, text_dir, plan["from_code"])):
+                            stored = json.loads((args.cache_dir / "reviews" / (bill_id + ".json")).read_text("utf-8"))
+                            old_document = load_markdown_document(bill_id, text_dir, plan["from_code"])
+                            update = {"from_code": plan["from_code"],
+                                      "previous": review_stages.previous_for_update(stored),
+                                      "diff": review_stages.page_diff(old_document, document)}
+                        elif plan and plan["review"] == "revisit":
+                            stored = read_json(args.cache_dir / "reviews" / (bill_id + ".json")) or {}
+                            update = stored.get("version_update")  # rebuild the identical update request
+                            if update:
+                                old_document = load_markdown_document(bill_id, text_dir, update["from_code"])
+                        # A text revised under the same version code is reviewed afresh: its earlier text is gone,
+                        # so there is no previous version to compare with. So is a new version whose reviewed
+                        # version left the index (else the bill would fail to load it on every run).
+                    else:
+                        document = download_document(bill_id, args.cache_dir)
+                except DOWNLOAD_ERRORS as error:
+                    return "download_failed", error
+                except Exception as error:
+                    return "download_stopped", error
+                try:
+                    registry = detailed.load_registry()
+                    if not plan or plan["review"] == "first":
+                        bundle = None if args.no_companion_reuse else reuse_companion_review(
+                            bill_id, document, companions.get(bill_id), args.cache_dir, registry)
+                        if bundle is not None:
+                            print(bill_id, "reused the review of identical companion", bundle["reused_from"], flush=True)
+                            return "bundle", bundle
+                    first_pass = None
+                    if update:
+                        def first_pass():
+                            return review_stages.version_update(
+                                document, old_document, update["previous"], registry, args.cache_dir,
+                                execute=args.execute, sender=budget.send, cache=getattr(budget, "response_cache", None),
+                                diff=update.get("diff"))
+                    attempt = 0
+                    if not update:
+                        stored = read_json(args.cache_dir / "reviews" / (bill_id + ".json"))
+                        attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
+                        if args.input == "markdown":
+                            attach_law_context(document, stored,
+                                               text_dir / bill_id / ((plan["code"] if plan else "I") + ".md"),
+                                               law_dir if args.law_context else None)
+                    if plan and plan["review"] == "update" and first_pass_first:
+                        ask = False  # a new or revised version's first pass comes first; questions on the next visit
+                    bundle = run_document(document, registry, args.cache_dir, budget, args.execute,
+                                          question_effort=args.question_effort, ask_questions=ask,
+                                          first_pass=first_pass, attempt=attempt)
+                    if update and "result" in bundle:
+                        bundle["version_update"] = update
+                    if not update:
+                        bundle["fresh_first_pass"] = True  # read (and dropped) by `handle`: retries apply
+                    if plan and plan["fiscal_due"] and "result" in bundle and not bundle.get("stop_run"):
+                        fiscal_check(bill_id, bundle, registry)
+                    return "bundle", bundle
+                except Exception as error:
+                    return "error", error
+
+            def fiscal_check(bill_id: str, bundle: dict, registry: list[dict]) -> None:
+                """Stage 4, after the bill's review: attaches `fiscal_record`, or a stop reason the run acts on."""
+                try:
+                    docs = review_stages.load_fiscal_documents(bill_id, history_dir,
+                                                               review_stages.version_code(bundle["document"]))
+                    if not docs:
+                        return
+                    report = review_stages.fiscal_check(bundle, docs, registry, args.cache_dir, execute=args.execute,
+                                                        sender=budget.send, cache=getattr(budget, "response_cache", None))
+                except CapacityUnavailable as error:
+                    bundle["stop_run"], bundle["retry_after"] = "CapacityUnavailable (fiscal check)", error.retry_after
+                    return
+                except (CacheCoolingDown, CacheBusy, OSError, ValueError) as error:
+                    RUN_TROUBLE.set(); print(bill_id, "fiscal check skipped:", type(error).__name__, "-", next_step(error), flush=True)
+                    return  # retried on a later visit; never billed
+                except Exception as error:
+                    if held_outcome(error):
+                        RUN_TROUBLE.set(); print(bill_id, "fiscal check held:", type(error).__name__, "-", next_step(error), flush=True)
+                        return  # this check waits for an operator; never resent
+                    if isinstance(error, BudgetExceeded) or stops_run(error, budget):
+                        # Unknown outcome, quota or budget: the run stops after this bill's review is recorded.
+                        bundle["stop_run"] = type(error).__name__ + " (fiscal check)"
+                        if account_error(error):
+                            stop_worker(error, args.cache_dir, bill_id, " (fiscal check)")  # writes the backoff marker
+                        return
+                    RUN_TROUBLE.set(); print(bill_id, "fiscal check failed:", type(error).__name__, "-", next_step(error), flush=True)
+                    return  # an error specific to this check; retried on a later visit
+                if "result" in report:
+                    bundle["fiscal_record"] = {
+                        "bill_id": bill_id, "binding": report["binding"],
+                        "documents": [{k: d[k] for k in ("id", "type", "code", "sha256")} for d in docs],
+                        "report": report}
+
+            def asks_questions(bill_id: str) -> bool:
+                # Only a first visit defers questions; a bill with an earlier review keeps asking them, so its
+                # resolved review is never replaced by an unresolved first pass.
+                return (not first_pass_first or bill_id in queue["seen"]
+                        or (args.cache_dir / "reviews" / (bill_id + ".json")).exists())
+
+            def handle(bill_id: str, kind: str, value) -> bool:
+                """Record one bill's outcome (main thread only). Returns True when the run must stop."""
+                nonlocal new_failures, capacity_waits
+                if kind == "skipped":
+                    print(bill_id, "not started; the run is stopping", flush=True)
+                    return False
+                if kind == "stop":
+                    raise stop_worker(value, args.cache_dir, bill_id)
+                if kind == "download_stopped":
+                    kind = "download_failed"  # unexpected but bill-specific (stops_run said so): fail the bill, go on
+                if kind == "download_failed":
+                    # A failed bill is never marked seen; it keeps a place after new work. A never-reviewed bill with
+                    # no folder under text/ has no posted text yet (the data unit makes none): it waits and does not
+                    # count toward the outage stop. A missing text tree, or a reviewed bill's text vanishing, does.
+                    waiting = (args.input == "markdown" and isinstance(value, FileNotFoundError) and text_dir.is_dir()
+                               and bill_id not in queue["seen"] and not (text_dir / bill_id).exists())
+                    new_failures += bill_id not in queue['failed'] and not waiting
+                    if not waiting:
+                        RUN_TROUBLE.set()  # a text that should be there and is not: not an idle run
+                    record_failure(queue, bill_id, 'download', value)
+                    atomic_json(queue_path, queue)
+                    print(bill_id, "download_failed", type(value).__name__, "-",
+                          "waiting for posted text" if waiting else next_step(value), flush=True)
+                    if new_failures >= _queue.OUTAGE_LIMIT:
+                        print("Stopped: repeated new failures; FTP or storage may be unavailable", flush=True)
+                        return True
+                    return False
+                if kind == "error":
+                    error = value
+                    if isinstance(error, (CacheCoolingDown, CacheBusy)):
+                        # Per-request cooldown (or, with several workers, the same request already in flight):
+                        # skip this bill now and retry it early in a later run.
+                        if bill_id in queue['seen'] and bill_id not in queue['retry']:
+                            queue['retry'].append(bill_id)
+                        atomic_json(queue_path, queue)
+                        RUN_TROUBLE.set(); print(bill_id, "deferred", type(error).__name__, "-", next_step(error), flush=True)
+                        return False
+                    if isinstance(error, (BudgetExceeded, CapacityUnavailable)):
+                        if bill_id in queue['seen'] and bill_id not in queue['retry']:
+                            queue['retry'].append(bill_id)
+                        atomic_json(queue_path, queue)
+                        if isinstance(error, CapacityUnavailable):
+                            defer_for_capacity(bill_id, error.retry_after)
+                            return False
+                        RUN_TROUBLE.set(); print(bill_id, "deferred", type(error).__name__, "-", next_step(error), flush=True)
+                        print("Deferred: budget/capacity guard", flush=True)
+                        return True
+                    if not held_outcome(error):
+                        # OSError, ValueError, or an unexpected error `work` judged specific to this bill. Parked
+                        # last in the queue; repeated new failures stop the run as a likely outage or bug.
+                        new_failures += bill_id not in queue['failed']
+                        record_failure(queue, bill_id, 'processing', error)
+                        atomic_json(queue_path, queue)
+                        RUN_TROUBLE.set(); print(bill_id, "failed", type(error).__name__, "-", next_step(error), flush=True)
+                        if new_failures >= _queue.OUTAGE_LIMIT:
+                            print("Stopped: repeated new failures; the model provider or storage may be failing, or a "
+                                  "code change broke reviews", flush=True)
+                            return True
+                        return False
+                    # Only this bill waits for an operator (its call is never resent); other bills go on.
+                    record_failure(queue, bill_id, 'held', error)
+                    atomic_json(queue_path, queue)
+                    RUN_TROUBLE.set(); print(bill_id, "held", type(error).__name__, "-", next_step(error), flush=True)
+                    return False
+                bundle = value
+                new_failures = 0
+                status = bundle["status"]
+                if status in ("deferred", "prepared"):
+                    RUN_TROUBLE.set()
+                    # Nothing was reviewed: leave queue state and any earlier review untouched.
+                    reason_type = bundle["first_pass"].get("reason_type", "")
+                    print(bill_id, status, reason_type, *(("-", NOT_SUBMITTED_STEPS[reason_type])
+                                                         if reason_type in NOT_SUBMITTED_STEPS else ()), flush=True)
+                    if status == "deferred":
+                        print("Deferred: budget/capacity guard", flush=True)
+                        return True
+                    return False
+                review_path = args.cache_dir / "reviews" / (bill_id + ".json")
+                fiscal = bundle.pop("fiscal_record", None)
+                fresh = bundle.pop("fresh_first_pass", False)
+                previous = read_json(review_path)
+                # A retry (or a revisit of an earlier attempt) never replaces a better review of the same text.
+                kept = (fresh and isinstance(previous, dict) and review_text_hash(previous) == review_text_hash(bundle)
+                        and previous.get("first_pass_attempt", 0) != bundle.get("first_pass_attempt", 0)
+                        and review_rank(previous) > review_rank(bundle))
+                # A held question is never retried early: its call cannot be resent, so the bill waits its turn.
+                questions_waiting = any(not q.get('held') and q.get('reason', '').startswith((
+                    'CapacityUnavailable', 'CacheCoolingDown', 'NotSubmitted', 'BudgetExceeded', 'Deferred',
+                    'OutcomeUnresolved')) for q in bundle.get('pending_questions', []))
+                # Questions still owed may yet verify the summary: the first pass is judged once they are done.
+                retry_first_pass = (fresh and not questions_waiting
+                                    and note_first_pass(queue, bill_id, bundle, previous if kept else bundle))
+                if kept:
+                    print(bill_id, "kept its earlier review; first-pass attempt %d was not better"
+                          % bundle.get("first_pass_attempt", 0), flush=True)
+                    fiscal = None
+                elif "result" in bundle or not review_path.exists():
+                    if (isinstance(previous, dict) and previous.get("text_rebindings")
+                            and (previous.get("document") or {}).get("text_hash")
+                            == (bundle.get("document") or {}).get("text_hash")):
+                        # Same content re-reviewed (e.g. a revisit cache hit): keep the re-attachment evidence.
+                        bundle["text_rebindings"] = previous["text_rebindings"]
+                    atomic_json(review_path, bundle)
+                if fiscal is not None and "result" in bundle:
+                    atomic_json(args.cache_dir / "fiscal" / (bill_id + ".json"), fiscal)
+                    print(bill_id, "fiscal check", fiscal["report"].get("status"), flush=True)
+                retryable = retry_first_pass or questions_waiting
+                if retry_first_pass:
+                    entry = queue["first_pass_retry"][bill_id]
+                    print(bill_id, "first pass %s; retry %d of %d is queued" % (
+                        entry["reason"], entry["tried"] + 1, classification.MAX_FIRST_PASS_RETRIES), flush=True)
+                if retryable and bill_id not in queue['retry']:
+                    queue['retry'].append(bill_id)
+                if not retryable and bill_id in queue['retry']:
+                    queue['retry'].remove(bill_id)
+                queue['failed'].pop(bill_id, None)
+                if bill_id not in queue["seen"]:
+                    queue["seen"].append(bill_id)
+                elif bill_id in redo:
+                    redo.discard(bill_id)  # A capacity redo is the same visit; do not advance the cursor.
+                else:
+                    queue["cursor"] += 1
+                atomic_json(queue_path, queue)
+                print(bill_id, status, flush=True)
+                if review_left is not None and "result" in bundle and bill_id in review_left:
+                    review_left.discard(bill_id)
+                    counted = progress["passes"]["review"]
+                    counted["due"], counted["checked"] = len(review_left), counted["checked"] + 1
+                stop_run = bundle.get("stop_run")
+                if stop_run and stop_run.startswith("CapacityUnavailable"):
+                    defer_for_capacity(bill_id, bundle.get("retry_after") or 0)
+                    return False
+                if stop_run:
+                    print("Deferred: budget/capacity guard during review questions -", stop_run, "-",
+                          NOT_SUBMITTED_STEPS.get(stop_run.split()[0].rstrip(":"), "queued work resumes in the next run"),
+                          flush=True)
+                    return True
+                capacity_waits = 0
+                return False
+
+            if args.workers == 1:
+                while True:
+                    if out_of_time():
+                        stopped = True; break
+                    bill_id = next_bill()
+                    if bill_id is None:
+                        break
+                    publish(current=bill_id, upcoming=list(pending)[:5], running=True)
+                    if handle(bill_id, *work(bill_id, asks_questions(bill_id), visit_plan(bill_id))):
+                        stopped = True; break
+            else:
+                # Workers run only `work`; every queue, status and review write stays on this thread. A capacity
+                # refusal pauses dispatch here, so no worker starts a new bill during the pause. The ledger and
+                # cache, not this loop, keep two calls from sharing a request or an unknown outcome.
+                with ThreadPoolExecutor(args.workers, thread_name_prefix="review") as pool:
+                    while True:
+                        while not stopping and not halt.is_set() and len(running) < args.workers:
+                            if out_of_time():
+                                stopping = stopped = True
+                                break
+                            bill_id = next_bill(block=not running)
+                            if bill_id is None:
+                                stopping = stopping or not running
+                                break
+                            running[pool.submit(work, bill_id, asks_questions(bill_id), visit_plan(bill_id))] = bill_id
+                            publish(current=bill_id, upcoming=list(pending)[:5], running=True,
+                                    in_progress=list(running.values()))
+                        if not running:
+                            break
+                        ready_at = min((when for when, _ in cooling), default=None)
+                        # Wake for a cooled bill only when a worker slot is free to take it.
+                        timeout = (None if stopping or ready_at is None or len(running) >= args.workers
+                                   else max(0.0, ready_at - time.monotonic()))
+                        done, _ = wait(running, timeout=timeout, return_when=FIRST_COMPLETED)
+                        for future in done:
+                            bill_id = running.pop(future)
+                            if handle(bill_id, *future.result()):
+                                stopping = stopped = True
+                        if done:  # a finished bill leaves the progress view now, not when the next one starts
+                            active = list(running.values())
+                            publish(current=active[-1] if active else None, upcoming=list(pending)[:5],
+                                    running=True, in_progress=active)
+            # Entities before topics: the topics backlog used the whole run time limit (13 Nov), leaving later
+            # passes none. All-agencies votes for candidate bills go first, bounded to a share of the time left
+            # (14 Nov). The status stays running, naming the pass, until the run ends.
+            second = [(name, run, jobs) for name, on, run, jobs in (
+                ("scope", args.suggest_topics and args.scope_first, scope_votes,
+                 lambda a, q, b: _passes.topic_jobs(a, q, b, RefusedBills(a.cache_dir, "Topic suggestions"),
+                                            only_candidates=True)),
+                ("entities", args.related_entities and args.input == "markdown", scan_entities, entity_jobs),
+                ("topics", args.suggest_topics, _passes.suggest_topics,
+                 lambda a, q, b: _passes.topic_jobs(a, q, b, RefusedBills(a.cache_dir, "Topic suggestions"))),
+                ("audit", args.audit_sample and args.input == "markdown", audit_reviews, audit_jobs)) if on]
+
+            def recount(name: str, jobs) -> None:
+                if status_path is None:
+                    return
+                try:
+                    due = due_bills(jobs(args, queue, budget))
+                except Exception as error:  # noqa: BLE001 - progress display only; never stops a run
+                    print("Pass count failed:", name, type(error).__name__, flush=True)
+                    return
+                progress["passes"][name] = {"due": due, "checked": progress["passes"].get(name, {}).get("checked", 0)}
+
+            for name, _run, jobs in second:
+                recount(name, jobs)
+            for name, run, jobs in second:
+                if stopped or halt.is_set() or STOP_REQUESTED.is_set():
+                    break
+                progress["pass_name"] = name
+                # Again at its start: an earlier pass this run may have done some of its bills (the all-agencies
+                # pass does topics' candidates), and the page takes the bills done so far off this count.
+                recount(name, jobs)
+                publish(current=None, upcoming=[], running=True)
+
+                def later_progress(items, done, name=name):
+                    progress["pass_jobs"] = [{"bill": b, "job": step} for b, step in items]
+                    if name in progress["passes"]:
+                        progress["passes"][name]["checked"] = done
+                    publish(current=None, upcoming=[], running=True)
+                set_later_progress(later_progress)
+                try:
+                    checked = run(args, queue, budget, deadline)
+                finally:
+                    set_later_progress(None)
+                    progress["pass_jobs"] = []
+                recount(name, jobs)
+                if name in progress["passes"]:
+                    progress["passes"][name]["checked"] = checked
+                if checked and (name, run, jobs) != second[-1]:
+                    # What this pass decided goes public now, not when the run ends up to an hour later. The pass's
+                    # pool has closed, so this thread is the only one left; no calls (embeddings wait for the end).
+                    publish_luna(args, network_ok=False)
+            progress["pass_name"] = None
+            print("New model spending this run: $%.6f" % budget.run_spent)
+            publish_luna(args, network_ok=not halt.is_set() and not STOP_REQUESTED.is_set())
+            if idle_inputs is not None:
+                settle_idle_marker(args, idle_inputs, luna_before, idle=(
+                    budget.run_spent == 0 and not stopped and not halt.is_set() and not STOP_REQUESTED.is_set()
+                    and not new_failures and not queue.get("retry") and not held_any and not RUN_TROUBLE.is_set()))
+        finally:
+            progress["pass_name"] = None
+            progress["pass_jobs"] = []
+            publish(current=None, upcoming=[], running=False)
+
+
+def publish_after_stop(args, error) -> bool:
+    """A run that stops (exit 2) skips the end-of-run publish; without this, reviews whose text changed meanwhile
+    would stay public until some run finished. Makes no calls. Never suppresses the stop."""
+    if isinstance(error, SystemExit) and error.code == 2 and args.publish_tags:
+        print("Run stopped; publishing only reviews of the live text (no new calls)", flush=True)
+        try:
+            publish_luna(args, network_ok=False)
+        except SystemExit:
+            pass  # a publish failure is already printed; the run still exits with its stop code
+    return False

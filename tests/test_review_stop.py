@@ -39,7 +39,7 @@ class StopRequested(FlexLoopCase):
 
     def test_a_stopped_run_skips_later_passes_and_paid_publishing(self):
         self.stop_on_first_call()
-        with patch('atlas.review.second_pass.suggest_topics') as topics, patch.object(pipeline, 'publish_luna') as publish:
+        with patch('atlas.review.second_pass.suggest_topics') as topics, patch('atlas.review.worker.publish_luna') as publish:
             self.run_main(None, '--suggest-topics')
         topics.assert_not_called()
         self.assertEqual(publish.call_args.kwargs, {'network_ok': False})

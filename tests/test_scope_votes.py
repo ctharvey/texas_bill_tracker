@@ -31,7 +31,7 @@ class VoteTests(SuggestionCase):
         return self.run_once()
 
     def second_pass_only(self):
-        with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):  # no re-review; only the pass runs
+        with patch('atlas.review.worker.queue_candidates', lambda *a, **k: []):  # no re-review; only the pass runs
             return self.run_once()
 
     def published(self, bill='HB1'):

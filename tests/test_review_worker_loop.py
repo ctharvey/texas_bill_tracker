@@ -28,14 +28,13 @@ class WorkerLoopTests(unittest.TestCase):
         (self.repo / 'data').mkdir(parents=True)
         self.ids = ['HB1', 'HB2', 'HB3', 'HB4', 'HB5', 'HB6', 'HB7', 'HB8']
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': i} for i in self.ids]}), 'utf-8')
-        for target, value in ((pipeline, 'ROOT'),):
-            p = patch.object(target, value, self.repo); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
         p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
 
     def run_main(self, download, run_document, *extra):
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute', *extra]
-        with patch.object(sys, 'argv', argv), patch.object(pipeline, 'download_document', side_effect=download), \
-                patch.object(pipeline, 'run_document', side_effect=run_document):
+        with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=download), \
+                patch('atlas.review.worker.run_document', side_effect=run_document):
             pipeline.main()
         path = self.cache / 'queue.json'
         return json.loads(path.read_text('utf-8')) if path.exists() else {}
@@ -252,7 +251,7 @@ class PublicStatusTests(WorkerLoopTests):
                 self.assertTrue(hb1_gone.wait(10), 'status never dropped finished HB1 while HB2 ran')
             return bundle(doc['bill_id'])
 
-        with patch.object(pipeline, 'try_publish_status', side_effect=record):
+        with patch('atlas.review.worker.try_publish_status', side_effect=record):
             queue = self.run_main(lambda b, r: {'bill_id': b}, run_document, '--publish-tags', str(self.tags),
                                   '--transport', 'flex', '--workers', '2')
         self.assertEqual(sorted(queue['seen']), sorted(self.ids))
@@ -304,8 +303,8 @@ class PublicStatusTests(WorkerLoopTests):
         self.run_main(lambda b, r: {'bill_id': b}, lambda doc, *a, **k: bundle(doc['bill_id']))
         self.assertFalse(self.status.exists())
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--publish-tags', str(self.tags)]
-        with patch.object(sys, 'argv', argv), patch.object(pipeline, 'download_document', side_effect=lambda b, r: {'bill_id': b}), \
-                patch.object(pipeline, 'run_document', side_effect=lambda doc, *a, **k: {**bundle(doc['bill_id'], 'prepared'), 'first_pass': {}}):
+        with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=lambda b, r: {'bill_id': b}), \
+                patch('atlas.review.worker.run_document', side_effect=lambda doc, *a, **k: {**bundle(doc['bill_id'], 'prepared'), 'first_pass': {}}):
             pipeline.main()
         self.assertFalse(self.status.exists())
 

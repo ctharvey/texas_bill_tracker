@@ -126,8 +126,7 @@ class WorkerTests(unittest.TestCase):
         (self.repo / 'data').mkdir(parents=True)
         self.ids = ['HB1', 'HB2', 'HB3']
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': i} for i in self.ids]}), 'utf-8')
-        for target, value in ((pipeline, 'ROOT'),):
-            p = patch.object(target, value, self.repo); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
         p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.asked = {}
 
@@ -138,8 +137,8 @@ class WorkerTests(unittest.TestCase):
             return bundle(doc['bill_id'], () if k.get('ask_questions') else later)
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute', *extra]
         with patch.object(sys, 'argv', argv), \
-                patch.object(pipeline, 'download_document', side_effect=lambda b, r: {'bill_id': b}), \
-                patch.object(pipeline, 'run_document', side_effect=run_document):
+                patch('atlas.review.worker.download_document', side_effect=lambda b, r: {'bill_id': b}), \
+                patch('atlas.review.worker.run_document', side_effect=run_document):
             pipeline.main()
         return json.loads((self.cache / 'queue.json').read_text('utf-8'))
 
@@ -154,13 +153,13 @@ class WorkerTests(unittest.TestCase):
 
     def test_worker_uses_a_reused_review_instead_of_a_paid_one(self):
         reused = {**bundle('HB2'), 'reused_from': 'HB1'}
-        with patch.object(pipeline, 'reuse_companion_review', side_effect=lambda b, *a: reused if b == 'HB2' else None):
+        with patch('atlas.review.worker.reuse_companion_review', side_effect=lambda b, *a: reused if b == 'HB2' else None):
             queue = self.run_main()
         self.assertNotIn('HB2', self.asked)  # No first pass was sent for HB2.
         self.assertIn('HB2', queue['seen'])
         self.assertEqual(json.loads((self.cache / 'reviews' / 'HB2.json').read_text('utf-8'))['reused_from'], 'HB1')
         self.asked.clear()
-        with patch.object(pipeline, 'reuse_companion_review', side_effect=AssertionError('disabled')):
+        with patch('atlas.review.worker.reuse_companion_review', side_effect=AssertionError('disabled')):
             self.run_main('--no-companion-reuse')
 
     def test_start_while_previous_run_holds_the_lock_exits_cleanly(self):
@@ -168,7 +167,7 @@ class WorkerTests(unittest.TestCase):
         with pipeline.ResponseCache(self.cache / 'worker-lock')._lock('worker'):
             argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute']
             with patch.object(sys, 'argv', argv), \
-                    patch.object(pipeline, 'run_document', side_effect=AssertionError('must not run')):
+                    patch('atlas.review.worker.run_document', side_effect=AssertionError('must not run')):
                 self.assertEqual(pipeline.main(), 0)
         self.assertFalse((self.cache / 'queue.json').exists())
         self.assertEqual(pipeline.build_parser().parse_args(['--cache-dir', 'x']).max_minutes, 55)
