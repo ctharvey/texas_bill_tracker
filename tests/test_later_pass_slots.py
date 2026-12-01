@@ -17,7 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_flex_boundary import Err  # noqa: E402
 from test_second_pass_scope import AGENCY_LINE, with_line  # noqa: E402
 from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
-from test_review_stages_pipeline import body, md_i, pipeline  # noqa: E402
+from test_review_stages_pipeline import body, md_i  # noqa: E402
+from atlas.review import outcomes as review_outcomes  # noqa: E402
+from atlas.review import slots as review_slots  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
 
 TRUE = {'applies': True, 'explanation': 'Every state agency must adopt a policy.', 'quotes': [AGENCY_LINE]}
 FALSE = {'applies': False, 'explanation': '', 'quotes': []}
@@ -35,7 +38,7 @@ class SlotCase(SuggestionCase):
         self.answers = {}           # vote -> scope dict, or bill -> exception for every call of that bill
         self.gather = 0             # hold the first `gather` calls until that many are in flight
         self.overrides[SUGGEST] = self.reply
-        self.addCleanup(pipeline.STOP_REQUESTED.clear)
+        self.addCleanup(review_outcomes.STOP_REQUESTED.clear)
 
     def prepare(self, bills):
         self.seed(bills)
@@ -152,7 +155,7 @@ class Slots(SlotCase):
             self.assertIsNotNone(self.record(b))  # in-flight answers were saved before the exit
         self.assertIsNone(self.record(first[0]))
         self.assertEqual(self.ledger_pending(), [])
-        self.assertTrue((self.cache / pipeline.ACCOUNT_STOP).exists())
+        self.assertTrue((self.cache / review_outcomes.ACCOUNT_STOP).exists())
 
     def test_three_capacity_refusals_across_slots_end_the_pass(self):
         self.prepare(BILLS)
@@ -183,7 +186,7 @@ class Slots(SlotCase):
 
         def stop_once(b, text):
             out = self.reply(b, text)
-            pipeline.request_stop(signal.SIGTERM, None)
+            review_outcomes.request_stop(signal.SIGTERM, None)
             return out
         self.overrides[SUGGEST] = stop_once
         self.later('--later-workers', '3')
@@ -196,7 +199,7 @@ class Slots(SlotCase):
 
     def test_bills_refused_in_an_earlier_run_start_only_after_every_other_bill_is_done(self):
         self.prepare(BILLS[:4])
-        (self.cache / pipeline.RefusedBills.FILE).write_text(
+        (self.cache / review_slots.RefusedBills.FILE).write_text(
             json.dumps({'bills': {'Topic suggestions': ['HB1']}}), 'utf-8')
         self.answers = {1: FALSE, 2: FALSE}
         self.later('--later-workers', '3')
@@ -204,7 +207,7 @@ class Slots(SlotCase):
         self.assertEqual({b for b, _ in self.calls[:first_hb1]}, {'HB2', 'HB3', 'HB4'})
         self.assertEqual(len(self.calls[:first_hb1]), 6)  # all their votes, before HB1 starts
         self.assertEqual(self.calls[first_hb1:], [('HB1', 1), ('HB1', 2)])
-        self.assertEqual(json.loads((self.cache / pipeline.RefusedBills.FILE).read_text('utf-8'))
+        self.assertEqual(json.loads((self.cache / review_slots.RefusedBills.FILE).read_text('utf-8'))
                          ['bills']['Topic suggestions'], [])
 
     def test_an_unknown_outcome_holds_only_its_bill(self):
@@ -238,25 +241,25 @@ class Slots(SlotCase):
         self.assertEqual(self.ledger_pending(), [])
 
     def test_slots_default_to_workers_capped_at_3_and_only_on_flex(self):
-        parse = lambda *a: pipeline.build_parser().parse_args(['--cache-dir', 'x', *a])
-        self.assertEqual(pipeline.later_slots(parse('--transport', 'flex', '--workers', '6')), 6)  # 14 Nov: no 3 cap
-        self.assertEqual(pipeline.later_slots(parse('--transport', 'flex', '--workers', '9')),
-                         pipeline.flex_crash_allowance())
-        self.assertEqual(pipeline.later_slots(parse('--transport', 'flex', '--workers', '2')), 2)
-        self.assertEqual(pipeline.later_slots(parse('--transport', 'flex')), 1)
-        self.assertEqual(pipeline.later_slots(parse('--transport', 'flex', '--later-workers', '5')), 5)
-        self.assertEqual(pipeline.later_slots(parse('--workers', '2')), 2)  # flex is the default and only stack
+        parse = lambda *a: review_worker.build_parser().parse_args(['--cache-dir', 'x', *a])
+        self.assertEqual(review_slots.later_slots(parse('--transport', 'flex', '--workers', '6')), 6)  # 14 Nov: no 3 cap
+        self.assertEqual(review_slots.later_slots(parse('--transport', 'flex', '--workers', '9')),
+                         review_slots.flex_crash_allowance())
+        self.assertEqual(review_slots.later_slots(parse('--transport', 'flex', '--workers', '2')), 2)
+        self.assertEqual(review_slots.later_slots(parse('--transport', 'flex')), 1)
+        self.assertEqual(review_slots.later_slots(parse('--transport', 'flex', '--later-workers', '5')), 5)
+        self.assertEqual(review_slots.later_slots(parse('--workers', '2')), 2)  # flex is the default and only stack
         # Phase 5 removed the legacy stack, so --transport legacy no longer parses.
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             parse('--transport', 'legacy', '--workers', '6')
 
     def test_later_workers_must_fit_the_crash_hold_allowance(self):
-        for bad in (['--later-workers', '0'], ['--later-workers', str(pipeline.flex_crash_allowance() + 1)],
+        for bad in (['--later-workers', '0'], ['--later-workers', str(review_slots.flex_crash_allowance() + 1)],
                     ['--later-workers', '2', '--transport', 'legacy']):
             with self.subTest(bad), patch.object(sys, 'argv', ['review_pipeline.py', '--cache-dir',
                                                                str(self.cache), *bad]), \
                     contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
-                pipeline.main()
+                review_worker.main()
             self.assertEqual(stop.exception.code, 2)
 
 

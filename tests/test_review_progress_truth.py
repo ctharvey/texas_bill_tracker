@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_later_pass_slots import BILLS, FALSE, SUGGEST, SlotCase  # noqa: E402
-from test_review_stages_pipeline import pipeline  # noqa: E402
+from atlas.review.publish import tags as review_publish_tags  # noqa: E402
 
 OLD = 1767268800  # 2026-01-01T12:00:00Z
 
@@ -80,7 +80,7 @@ class ReviewedAt(SlotCase):
         (responses / ('b' * 64 + '.json')).write_text(json.dumps({'state': 'returned', 'returned_at': OLD + 60}), 'utf-8')
         path = self.cache / 'HB1.json'
         path.write_text('{}', 'utf-8')
-        self.assertEqual(pipeline.review_time(self.cache, bundle, path), '2026-01-01T12:01:00Z')
+        self.assertEqual(review_publish_tags.review_time(self.cache, bundle, path), '2026-01-01T12:01:00Z')
 
     def test_no_readable_reply_falls_back_to_the_file_time(self):
         path = self.cache / 'HB1.json'
@@ -88,7 +88,7 @@ class ReviewedAt(SlotCase):
         path.write_text('{}', 'utf-8')
         import os
         os.utime(path, (OLD, OLD))
-        self.assertEqual(pipeline.review_time(self.cache, {'first_pass_request_key': 'c' * 64}, path),
+        self.assertEqual(review_publish_tags.review_time(self.cache, {'first_pass_request_key': 'c' * 64}, path),
                          '2026-01-01T12:00:00Z')
 
 

@@ -32,7 +32,7 @@ UA = "texas-bill-atlas-daily-check/1"
 # Hours before a feed counts as stale: Luna's status as it works, members daily (09:47). Bill data is judged by
 # data_verdict instead: the data job runs hourly (:17) but bills.json's generated_at moves only on a change.
 MAX_AGE_HOURS = {"members": 30, "luna": 12}
-SYNC_HEARTBEAT_HOURS = 6  # sync_ftp.HEARTBEAT: generated_at is refreshed at least this often while runs succeed
+SYNC_HEARTBEAT_HOURS = 6  # atlas.sync.snapshot.HEARTBEAT: generated_at is refreshed at least this often while runs succeed
 RUN_MAX_AGE_HOURS = 2.5   # last successful data run: one missed hourly run passes, two do not
 AGENT_MAX_LAG_HOURS = 2   # the agent edition rebuilds hourly (:50) and after data runs
 CI_MAX_AGE_HOURS = 30  # The nightly run is at 08:00 UTC.

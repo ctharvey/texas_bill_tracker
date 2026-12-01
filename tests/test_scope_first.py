@@ -11,7 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_later_pass_slots import FALSE, TRUE, SlotCase  # noqa: E402
 from test_second_pass_scope import AGENCY_LINE, with_line  # noqa: E402
-from test_review_stages_pipeline import md_i, pipeline  # noqa: E402
+from test_review_stages_pipeline import md_i  # noqa: E402
+from atlas.review import second_pass as review_second_pass  # noqa: E402
 
 from atlas.review import topic_suggestions  # noqa: E402  (scripts/ is on the path via test_review_stages_pipeline)
 
@@ -118,12 +119,12 @@ class ScopeFirst(SlotCase):
             return 0
         now = time.monotonic()
         with patch('atlas.review.second_pass.suggest_topics', side_effect=capture):
-            pipeline.scope_votes(None, {}, None, now + 100)
+            review_second_pass.scope_votes(None, {}, None, now + 100)
         self.assertLessEqual(seen['deadline'], time.monotonic() + 50)
         self.assertGreater(seen['deadline'], now + 49)
         self.assertEqual(seen['kw'], {'label': 'All-agencies votes', 'only_candidates': True})
         with patch('atlas.review.second_pass.suggest_topics', side_effect=capture):
-            pipeline.scope_votes(None, {}, None, now - 5)  # already past the run limit: no extra time
+            review_second_pass.scope_votes(None, {}, None, now - 5)  # already past the run limit: no extra time
         self.assertLessEqual(seen['deadline'], now - 5)
 
 

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_review_stages_pipeline import (CLASSIFY, FISCAL_QUOTE, StagesCase, body, md_h, md_i,  # noqa: E402
-                                         pipeline, sha)
+                                         sha)
+from atlas.review import rebinding as review_rebinding  # noqa: E402
 from test_text_rebinding import BILLS, rerender, reword  # noqa: E402
 from test_flex_worker_loop import Err  # noqa: E402
 from atlas.review import audit as review_audit  # noqa: E402
@@ -59,7 +60,7 @@ class FollowupTests(StagesCase):
         self.put_fiscal('HB1', 'I', f'# Fiscal Note MARKER-HB1\n\n{FISCAL_QUOTE}\n')
         self.run_main()
         self.run_main()
-        real_rebind = pipeline.rebind_equivalent_reviews
+        real_rebind = review_rebinding.rebind_equivalent_reviews
         calls = []
 
         def rebind(cache_dir, text_dir):

@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_review_stages_pipeline import CLASSIFY, StagesCase, classification, md_h, pipeline  # noqa: E402
+from test_review_stages_pipeline import CLASSIFY, StagesCase, classification, md_h  # noqa: E402
+from atlas.review import queue as review_queue  # noqa: E402
 
 BILLS = [f'HB{i}' for i in range(1, 25)]
 
@@ -32,7 +33,7 @@ class QuietRotation(StagesCase):
 
     def test_each_run_visits_one_turn_of_quiet_bills_and_every_bill_within_the_rotation(self):
         seen, runs = set(), []
-        for _ in range(pipeline.QUIET_ROTATION):
+        for _ in range(review_queue.QUIET_ROTATION):
             mark = len(self.sdk.requests)
             out = self.run_main()
             self.assertEqual(self.sent_since(mark), [])  # quiet visits are free cache hits
@@ -41,11 +42,11 @@ class QuietRotation(StagesCase):
             seen |= runs[-1]
         self.assertEqual(seen, set(BILLS))  # nobody waits longer than the rotation
         for n, run in enumerate(runs):
-            self.assertEqual(run, {b for b in BILLS if pipeline.quiet_group(b) == n % pipeline.QUIET_ROTATION})
+            self.assertEqual(run, {b for b in BILLS if review_queue.quiet_group(b) == n % review_queue.QUIET_ROTATION})
         self.assertLess(max(len(r) for r in runs), len(BILLS))
 
     def test_a_new_version_is_visited_on_the_next_run_whatever_its_turn(self):
-        bill = next(b for b in BILLS if pipeline.quiet_group(b) != 0)  # not the next run's turn
+        bill = next(b for b in BILLS if review_queue.quiet_group(b) != 0)  # not the next run's turn
         self.put(bill, 'H', md_h(bill))
         out = self.run_main()
         self.assertIn(bill, visited(out))
@@ -71,11 +72,11 @@ class QuietRotation(StagesCase):
             self.assertEqual(visited(out), set(BILLS))
             self.assertEqual(self.sent_since(mark), [])
             self.assertEqual(self.review('HB1')['validation']['validator_revision'], classification.VALIDATOR_REVISION)
-            self.assertNotIn('HB1', visited(self.run_main()) - {b for b in BILLS if pipeline.quiet_group(b) == 1})
+            self.assertNotIn('HB1', visited(self.run_main()) - {b for b in BILLS if review_queue.quiet_group(b) == 1})
 
     def test_retry_and_failed_bills_are_never_held_back(self):
         queue = self.queue()
-        held = [b for b in BILLS if pipeline.quiet_group(b) != 0][:2]
+        held = [b for b in BILLS if review_queue.quiet_group(b) != 0][:2]
         queue['retry'] = [held[0]]
         queue['failed'] = {held[1]: {'stage': 'download', 'at': 0}}
         (self.cache / 'queue.json').write_text(json.dumps(queue), 'utf-8')

@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_topic_suggestions import SuggestionCase, pipeline  # noqa: E402
+from test_topic_suggestions import SuggestionCase  # noqa: E402
+from atlas.review.publish import tags as review_publish_tags  # noqa: E402
 from test_review_stages_pipeline import QUOTE_I, body, md_h, md_i, sha  # noqa: E402
 from test_text_rebinding import rerender  # noqa: E402
 
@@ -60,7 +61,7 @@ class PublishMergeTests(unittest.TestCase):
                 'validation': {'verified_citations': claims}}
 
     def agencies(self, bundle, entities):
-        return [(a['id'], a['impact']) for a in pipeline.public_entry(bundle, 'T', None, NAMES, entities)['agencies']]
+        return [(a['id'], a['impact']) for a in review_publish_tags.public_entry(bundle, 'T', None, NAMES, entities)['agencies']]
 
     def test_a_listed_body_the_review_lacks_is_added(self):
         reviewed = {'registry_id': 'hhsc', 'name': NAMES['hhsc'], 'impact': 'direct', 'explanation': 'x'}
@@ -75,15 +76,15 @@ class PublishMergeTests(unittest.TestCase):
         self.assertEqual(self.agencies(self.bundle([reviewed]), entities), [('txdot', 'direct')])
 
     def test_a_body_named_twice_is_added_once_and_names_take_the_listed_name(self):
-        entry = pipeline.public_entry(self.bundle(), 'T', None, NAMES,
+        entry = review_publish_tags.public_entry(self.bundle(), 'T', None, NAMES,
                                       [found('state auditor'), found("State Auditor's Office")])
         self.assertEqual([(a['id'], a['name']) for a in entry['agencies']], [('sao', NAMES['sao'])])
 
     def test_no_entities_leaves_the_entry_unchanged(self):
         bundle = self.bundle()
-        self.assertEqual(pipeline.public_entry(bundle, 'T', None, NAMES, None),
-                         pipeline.public_entry(bundle, 'T', None, NAMES, []))
-        self.assertEqual(pipeline.public_entry(bundle, 'T', None, NAMES)['agencies'], [])
+        self.assertEqual(review_publish_tags.public_entry(bundle, 'T', None, NAMES, None),
+                         review_publish_tags.public_entry(bundle, 'T', None, NAMES, []))
+        self.assertEqual(review_publish_tags.public_entry(bundle, 'T', None, NAMES)['agencies'], [])
 
 
 class EntitiesCase(SuggestionCase):
@@ -93,7 +94,7 @@ class EntitiesCase(SuggestionCase):
                          found('Travis County')]
         self.overrides[ENTITIES] = lambda bill, text: body({'entities': self.entities})
         # The stages harness publishes with an empty agency list; matching needs the real one.
-        p = patch.object(pipeline.detailed, 'load_registry', return_value=REGISTRY); p.start(); self.addCleanup(p.stop)
+        p = patch.object(detailed, 'load_registry', return_value=REGISTRY); p.start(); self.addCleanup(p.stop)
 
     def run_scan(self, *extra):
         return self.run_once('--related-entities', *extra, suggest=False)

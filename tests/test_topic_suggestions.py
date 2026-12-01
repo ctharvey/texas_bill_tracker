@@ -9,11 +9,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_review_stages_pipeline import (  # noqa: E402
-    CLASSIFY, QUOTE_I, FakeSDK, StagesCase, body, classification_result, pipeline)
+    CLASSIFY, QUOTE_I, FakeSDK, StagesCase, body, classification_result)
+from atlas.extraction import classify_bill as extraction_classify_bill  # noqa: E402
 from test_flex_boundary import Err  # noqa: E402
 
 SUGGEST = 'texas_bill_second_pass_v1'
-REAL_TAGS = pipeline.classification.load_policy_tags
+REAL_TAGS = extraction_classify_bill.load_policy_tags
 
 
 class SDK(FakeSDK):
@@ -102,7 +103,7 @@ class TopicSuggestionTests(SuggestionCase):
         self.seed()
         self.run_once()
         mark = len(self.sdk.requests)
-        with patch.object(pipeline.classification, 'load_policy_tags', lambda *a, **k: REAL_TAGS() + ['Water']):
+        with patch.object(extraction_classify_bill, 'load_policy_tags', lambda *a, **k: REAL_TAGS() + ['Water']):
             self.run_once()
             self.assertEqual(self.count(SUGGEST, mark), 1)
             self.assertEqual(self.record()['suggestions'], [])  # "Water" is now a current topic

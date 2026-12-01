@@ -10,7 +10,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_second_pass_scope import AGENCY_LINE, with_line  # noqa: E402
 from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
-from test_review_stages_pipeline import body, md_i, pipeline  # noqa: E402
+from test_review_stages_pipeline import body, md_i  # noqa: E402
+from atlas.extraction import classify_bill as extraction_classify_bill  # noqa: E402
+from atlas.llm import extraction_cache as llm_extraction_cache  # noqa: E402
 from test_flex_boundary import Err  # noqa: E402
 from atlas.review import topic_suggestions  # noqa: E402
 
@@ -139,12 +141,12 @@ class VoteTests(SuggestionCase):
         self.answers = {1: TRUE, 2: TRUE}
         self.start()
         bundle = json.loads((self.cache / 'reviews' / 'HB1.json').read_text('utf-8'))
-        topics = pipeline.classification.load_policy_tags()
+        topics = extraction_classify_bill.load_policy_tags()
         one, two, three = (topic_suggestions.build_request(bundle, topics, v) for v in (1, 2, 3))
         self.assertEqual(topic_suggestions.build_request(bundle, topics), one)
         self.assertEqual(two['input'][1]['content'][:-1], one['input'][1]['content'])
         self.assertEqual(two['input'][0], one['input'][0])  # shared prompt-cache prefix
-        keys = {pipeline.ResponseCache.key(r) for r in (one, two, three)}
+        keys = {llm_extraction_cache.ResponseCache.key(r) for r in (one, two, three)}
         self.assertEqual(len(keys), 3)
         record = self.record()
         self.assertEqual(record['request_key'], record['votes']['1']['request_key'])

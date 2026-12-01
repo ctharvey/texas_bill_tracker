@@ -5,13 +5,15 @@ import io
 import json
 import unittest
 
-from test_flex_worker_loop import Err, FlexLoopCase, pipeline  # noqa: F401 - shared harness
+from test_flex_worker_loop import Err, FlexLoopCase  # noqa: F401 - shared harness
+from atlas.review import outcomes as review_outcomes  # noqa: E402
+import time  # noqa: E402
 from atlas.llm.extraction_cache import ApiStopped
 
 
 class Messages(unittest.TestCase):
     def step(self, code):
-        return pipeline.next_step(ApiStopped(code))
+        return review_outcomes.next_step(ApiStopped(code))
 
     def test_each_code_names_the_problem_and_the_code(self):
         for code, phrase in (("insufficient_quota", "OUT OF CREDITS"),
@@ -27,12 +29,12 @@ class Messages(unittest.TestCase):
                 self.assertIn(phrase, text)
                 self.assertIn("provider code " + code, text)
                 self.assertIn("Nothing was billed", text)
-                self.assertIn(pipeline.ACCOUNT_STOP, text)
+                self.assertIn(review_outcomes.ACCOUNT_STOP, text)
 
     def test_text_that_is_not_a_code_token_is_never_printed(self):
         for unsafe in ("You exceeded your quota, see sk-abc", "UPPER", "", "x" * 80, None):
             with self.subTest(unsafe):
-                self.assertIsNone(pipeline.account_code(unsafe))
+                self.assertIsNone(review_outcomes.account_code(unsafe))
         self.assertIn('ACCOUNT REFUSED', self.step("Has Spaces and a sk-secret"))
         self.assertNotIn("sk-secret", self.step("Has Spaces and a sk-secret"))
 
@@ -53,7 +55,7 @@ class OutOfCredits(FlexLoopCase):
         code, out = self.run_capture()
         self.assertEqual(code, 2)
         self.assertIn('OUT OF CREDITS (provider code insufficient_quota); add credits to the OpenAI account', out)
-        marker = json.loads((self.cache / pipeline.ACCOUNT_STOP).read_text('utf-8'))
+        marker = json.loads((self.cache / review_outcomes.ACCOUNT_STOP).read_text('utf-8'))
         self.assertEqual((marker['reason'], marker['code']), ('ApiStopped', 'insufficient_quota'))
         self.assertNotIn('pending', [row['state'] for row in self.ledger_rows()])
 
@@ -66,8 +68,8 @@ class OutOfCredits(FlexLoopCase):
 
     def test_a_marker_written_before_codes_were_stored_still_reads(self):
         self.cache.mkdir(parents=True, exist_ok=True)
-        (self.cache / pipeline.ACCOUNT_STOP).write_text(
-            json.dumps({'stopped_at': pipeline.time.time(), 'reason': 'ApiStopped'}), 'utf-8')
+        (self.cache / review_outcomes.ACCOUNT_STOP).write_text(
+            json.dumps({'stopped_at': time.time(), 'reason': 'ApiStopped'}), 'utf-8')
         code, out = self.run_capture()
         self.assertIsNone(code)
         self.assertIn('stopped a run 0 minutes ago: ApiStopped.', out)

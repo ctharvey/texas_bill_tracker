@@ -6,16 +6,17 @@ import time
 import unittest
 from unittest.mock import patch
 
-from test_flex_worker_loop import OK, FlexLoopCase, capacity, pipeline  # noqa: F401 - shared harness
+from test_flex_worker_loop import OK, FlexLoopCase, capacity  # noqa: F401 - shared harness
+from atlas.review import outcomes as review_outcomes  # noqa: E402
 
 
 class StopRequested(FlexLoopCase):
     def tearDown(self):
-        pipeline.STOP_REQUESTED.clear()
+        review_outcomes.STOP_REQUESTED.clear()
 
     def stop_on_first_call(self):
         def handler(bill, n):
-            pipeline.request_stop(signal.SIGTERM, None)  # what the signal handler does, mid-call
+            review_outcomes.request_stop(signal.SIGTERM, None)  # what the signal handler does, mid-call
             return OK
         self.sdk.handler = handler
 
@@ -49,13 +50,13 @@ class StopRequested(FlexLoopCase):
         self.sdk.handler = lambda bill, n: during.append(signal.getsignal(signal.SIGTERM)) or OK
         self.run_main()
         self.assertTrue(during)
-        self.assertTrue(all(h is pipeline.request_stop for h in during))
+        self.assertTrue(all(h is review_outcomes.request_stop for h in during))
         self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
     def test_a_stop_ends_a_long_capacity_pause_on_the_real_clock(self):
         (self.repo / 'data' / 'bills.json').write_text('{"bills": [{"id": "HB1"}]}', 'utf-8')
         self.sdk.handler = lambda bill, n: capacity(300)  # cooled ~301 s; the lone bill leaves the loop waiting
-        timer = threading.Timer(0.5, pipeline.request_stop, (signal.SIGTERM, None))
+        timer = threading.Timer(0.5, review_outcomes.request_stop, (signal.SIGTERM, None))
         timer.start(); self.addCleanup(timer.cancel)
         started = time.monotonic()
         queue = self.run_main()
@@ -65,7 +66,7 @@ class StopRequested(FlexLoopCase):
         self.assertNotIn('pending', [row['state'] for row in self.ledger_rows()])
 
     def test_a_stale_stop_from_an_earlier_run_does_not_stop_a_new_one(self):
-        pipeline.STOP_REQUESTED.set()
+        review_outcomes.STOP_REQUESTED.set()
         queue = self.run_main()
         self.assertEqual(set(self.sdk.calls), set(self.ids))
         self.assert_settled(queue)

@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_topic_suggestions import SUGGEST, SuggestionCase, pipeline  # noqa: E402
+from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
+from atlas.extraction import extract_bill as extraction_extract_bill  # noqa: E402
 from test_review_stages_pipeline import body  # noqa: E402
 from test_flex_boundary import Err  # noqa: E402
 
@@ -234,7 +235,7 @@ class AuditTextTests(unittest.TestCase):
                 + 'Long paragraph ' + 'word ' * 200 + 'END.\n')
 
     def document(self):
-        return pipeline.detailed.document_from_markdown('HB7', '90R', 'introduced', self.MARKDOWN)
+        return extraction_extract_bill.document_from_markdown('HB7', '90R', 'introduced', self.MARKDOWN)
 
     def test_the_auditor_sees_insertions_and_deletions(self):
         document = self.document()

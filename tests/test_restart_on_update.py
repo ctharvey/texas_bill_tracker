@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import test_review_worker_loop as loop
-from test_review_worker_loop import bundle, pipeline
+from test_review_worker_loop import bundle
+from atlas.review import worker as review_worker  # noqa: E402
 
 HEAD, NEWER, OTHER = 'a' * 40, 'b' * 40, 'c' * 40
 
@@ -42,7 +43,7 @@ class Clock:
 class CodeUpdateTests(unittest.TestCase):
     def check(self, git, advance=301):
         clock = Clock()
-        update = pipeline.CodeUpdate(Path('.'), interval=300, run=git, clock=clock)
+        update = review_worker.CodeUpdate(Path('.'), interval=300, run=git, clock=clock)
         clock.now += advance
         return update.available()
 
@@ -61,7 +62,7 @@ class CodeUpdateTests(unittest.TestCase):
 
     def test_checks_again_only_after_another_interval(self):
         git, clock = FakeGit(upstream=HEAD), Clock()
-        update = pipeline.CodeUpdate(Path('.'), interval=300, run=git, clock=clock)
+        update = review_worker.CodeUpdate(Path('.'), interval=300, run=git, clock=clock)
         clock.now += 301
         update.available(); update.available()
         self.assertEqual(git.calls.count('fetch'), 1)

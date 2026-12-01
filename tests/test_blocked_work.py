@@ -7,7 +7,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
-from test_review_stages_pipeline import md_i, pipeline  # noqa: E402
+from test_review_stages_pipeline import md_i  # noqa: E402
+from atlas.review import queue as review_queue  # noqa: E402
+from atlas.review import slots as review_slots  # noqa: E402
 from atlas.llm.extraction_cache import CapacityUnavailable  # noqa: E402
 
 
@@ -21,7 +23,7 @@ class NoTextTests(SuggestionCase):
 
     def test_bills_without_posted_text_do_not_stop_the_run_or_the_second_pass(self):
         waiting = ['HB2', 'HB3', 'HB4', 'HB5', 'HB6', 'HB7']  # more than OUTAGE_LIMIT, all before the one with text
-        self.assertGreater(len(waiting), pipeline.OUTAGE_LIMIT)
+        self.assertGreater(len(waiting), review_queue.OUTAGE_LIMIT)
         self.snapshot(waiting + ['HB1'])
         self.put('HB1', 'I', md_i('HB1'))
         out = self.run_once()
@@ -58,7 +60,7 @@ class NoTextTests(SuggestionCase):
 
 class RefusedOrderTests(SuggestionCase):
     def refused_file(self):
-        return self.cache / pipeline.RefusedBills.FILE
+        return self.cache / review_slots.RefusedBills.FILE
 
     def test_refused_bills_go_after_every_other_bill_votes_included_and_clear_when_answered(self):
         self.cache.mkdir(parents=True, exist_ok=True)
@@ -88,13 +90,13 @@ class SecondPassStopTests(unittest.TestCase):
         return bill, call, lambda report, b=bill: self.saved.append(b)
 
     def refused(self, bills=()):
-        r = pipeline.RefusedBills(self.cache, 'Topic suggestions')
+        r = review_slots.RefusedBills(self.cache, 'Topic suggestions')
         for b in bills:
             r.add(b)
-        return pipeline.RefusedBills(self.cache, 'Topic suggestions')  # as a later run reads it
+        return review_slots.RefusedBills(self.cache, 'Topic suggestions')  # as a later run reads it
 
     def run_pass(self, jobs, refused):
-        return pipeline._second_pass('Topic suggestions', iter(jobs), self.args, float('inf'), refused)
+        return review_slots._second_pass('Topic suggestions', iter(jobs), self.args, float('inf'), refused)
 
     def test_bills_refused_in_an_earlier_run_do_not_end_the_pass(self):
         # The 16:40 run: the same three bills refused again, each first in line, ended the pass with 0 checked.
@@ -118,7 +120,7 @@ class SecondPassStopTests(unittest.TestCase):
     def test_without_tracking_the_pass_behaves_as_before(self):
         jobs = [self.job(b, True) for b in ('HB1', 'HB2', 'HB3')] + [self.job('HB4', False)]
         self.assertEqual(self.run_pass(jobs, None), 0)
-        self.assertFalse((self.cache / pipeline.RefusedBills.FILE).exists())
+        self.assertFalse((self.cache / review_slots.RefusedBills.FILE).exists())
 
 
 if __name__ == '__main__':

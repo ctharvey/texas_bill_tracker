@@ -2,9 +2,9 @@
 
 The data run writes a static page (live/share/law/<CODE>/<key>.html) only for sections and chapters a bill changes.
 The gateway sends every other /law/<CODE>/<key> address here (scripts/sync_service.py). The page is built by the same
-build_feeds.law_page / law_chapter_page inside the current site shell, so the app takes it over the same way, but it
-is marked noindex: these pages are for following a law until a bill changes it, not for search. A key that is not in
-our law copy gets a real 404.
+law_page (atlas/feeds/law/pages.py) and law_chapter_page (atlas/feeds/law/chapters.py) inside the current site shell,
+so the app takes it over the same way, but it is marked noindex: these pages are for following a law until a bill
+changes it, not for search. A key that is not in our law copy gets a real 404.
 """
 from __future__ import annotations
 

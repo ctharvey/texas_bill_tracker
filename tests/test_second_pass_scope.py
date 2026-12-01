@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_topic_suggestions import SUGGEST, SuggestionCase, pipeline  # noqa: E402
+from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
 from test_review_stages_pipeline import CLASSIFY, QUOTE_I, body, classification_result, ev, md_i  # noqa: E402
 from test_text_rebinding import rerender  # noqa: E402
 

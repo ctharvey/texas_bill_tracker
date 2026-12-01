@@ -9,7 +9,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_review_stages_pipeline import CLASSIFY, StagesCase, md_i, pipeline, sha  # noqa: E402
+from test_review_stages_pipeline import CLASSIFY, StagesCase, md_i, sha  # noqa: E402
+from atlas.review.publish import tags as review_publish_tags  # noqa: E402
+from atlas.review import rebinding as review_rebinding  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
 
 BILLS = [f'HB{n}' for n in range(1, 9)]  # 8 reviewed bills: the breaker trips above 5
 
@@ -98,10 +101,10 @@ class RebindingTests(StagesCase):
         path = self.cache / 'reviews' / 'HB1.json'
         os.utime(path, (1_700_000_000, 1_700_000_000))
         self.put('HB1', 'I', rerender(md_i('HB1')))
-        rebound, changed = pipeline.rebind_equivalent_reviews(self.cache, self.text)
+        rebound, changed = review_rebinding.rebind_equivalent_reviews(self.cache, self.text)
         self.assertEqual((rebound, changed), (['HB1'], []))
         self.assertEqual(path.stat().st_mtime, 1_700_000_000)  # reviewed_at stays the review's own time
-        self.assertEqual(pipeline.rebind_equivalent_reviews(self.cache, self.text), ([], []))  # idempotent
+        self.assertEqual(review_rebinding.rebind_equivalent_reviews(self.cache, self.text), ([], []))  # idempotent
 
     def test_a_dry_run_does_not_reattach(self):
         self.seed()
@@ -111,12 +114,12 @@ class RebindingTests(StagesCase):
                 '--input', 'markdown', '--transport', 'flex']
         with patch.object(sys, 'argv', argv), patch('atlas.review.rebinding.rebind_equivalent_reviews',
                                                           side_effect=AssertionError('rebind in dry run')):
-            pipeline.main()
+            review_worker.main()
 
     def test_highlights_use_the_markdown_the_check_verified(self):
         self.seed()
         self.run_main()
-        real = pipeline.live_reviews
+        real = review_publish_tags.live_reviews
 
         def swap_after_check(cache_dir, served):
             live = real(cache_dir, served)

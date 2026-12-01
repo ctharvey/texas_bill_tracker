@@ -24,6 +24,7 @@ from atlas.sync.witnesses import sync_witnesses
 from atlas.sync.snapshot import (
     STATUS_NAME, commit_state, connect, load_state, load_stored_histories, synchronize, write_status
 )
+from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
 
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "bills.json"

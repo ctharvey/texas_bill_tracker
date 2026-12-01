@@ -9,7 +9,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_topic_suggestions import SuggestionCase, pipeline  # noqa: E402
+from test_topic_suggestions import SuggestionCase  # noqa: E402
+import ftplib  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
 from test_review_stages_pipeline import md_i  # noqa: E402
 
 from atlas.extraction import classify_bill  # noqa: E402
@@ -88,10 +90,10 @@ class PdfRetiredTests(SuggestionCase):
                 '--transport', 'flex', '--input', 'pdf']
         make = lambda cache_dir, daily, run: pipeline_boundary(self, cache_dir, daily, run)
         out = io.StringIO()
-        with patch.object(sys, 'argv', argv), patch.object(pipeline.ftplib, 'FTP', side_effect=AssertionError('FTP')), \
+        with patch.object(sys, 'argv', argv), patch.object(ftplib, 'FTP', side_effect=AssertionError('FTP')), \
                 patch('atlas.llm.flex_boundary.FlexBoundary', side_effect=make), contextlib.redirect_stdout(out), \
                 self.assertRaises(SystemExit) as stop:
-            pipeline.main()
+            review_worker.main()
         self.assertEqual(stop.exception.code, 2)
         self.assertIn('stopped MarkdownOnly', out.getvalue())
         self.assertEqual(self.sdk.requests, [])

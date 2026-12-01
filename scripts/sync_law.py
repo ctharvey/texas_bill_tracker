@@ -232,7 +232,7 @@ def load_json(path: Path):
 
 
 # Heading search: live/law/search/<prefix>.json = [[key, heading]], one file per 3-letter word prefix, for every section
-# and chapter of the tracked codes (the 27 in build_feeds.CODE_ABBR; a test keeps the two lists equal), plus
+# and chapter of the tracked codes (the 27 in atlas.feeds.statutes.parse.CODE_ABBR; a test keeps the two lists equal), plus
 # search/index.json = {format, generated_at, prefixes: {prefix: count}}. Built from the published code indexes.
 SEARCH_FORMAT = 'texas-bill-law-search-v1'
 SEARCH_CODES = ('AG', 'AL', 'BC', 'BO', 'CP', 'CR', 'ED', 'EL', 'ES', 'FA', 'FI', 'GV', 'HS', 'HR', 'IN', 'LA', 'LG', 'NR',
