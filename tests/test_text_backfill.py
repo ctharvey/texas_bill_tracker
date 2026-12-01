@@ -57,7 +57,7 @@ class Backfill(unittest.TestCase):
             reads.append(path)
             return HTML.encode()
 
-        with mock.patch.object(sync_ftp, 'ftp_bytes', fetch), mock.patch('builtins.print'):
+        with mock.patch('atlas.sync.ftp.ftp_bytes', fetch), mock.patch('builtins.print'):
             counts = sync_ftp.sync_texts(self.conn, self.bills, self.text, 400, turn=OFF_TURN)
         return counts, reads
 

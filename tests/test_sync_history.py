@@ -92,7 +92,7 @@ class HistoryWriteTests(unittest.TestCase):
     def test_snapshot_records_have_no_history_keys(self):
         histories = {}
         with mock.patch.object(sync_ftp, 'enumerate_xml', return_value=[PATH]), \
-                mock.patch.object(sync_ftp, 'ftp_bytes', return_value=fixture_bytes()):
+                mock.patch('atlas.sync.ftp.ftp_bytes', return_value=fixture_bytes()):
             snapshot, _ = synchronize(object(), {'bills': []}, 25000, histories)
         self.assertEqual(len(snapshot['bills']), 1)
         self.assertNotIn('events', snapshot['bills'][0])

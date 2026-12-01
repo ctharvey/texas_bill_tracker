@@ -97,7 +97,7 @@ class WitnessParseTests(unittest.TestCase):
 class SyncDocumentsTests(unittest.TestCase):
     def run_sync(self, tmp, conn=None, max_docs=10, docs=None, html=None):
         page = html or fixture_html('89R-HB2-fiscal-H.htm')
-        with mock.patch.object(sync_ftp, 'ftp_bytes', return_value=page.encode('utf-8')) as patched:
+        with mock.patch('atlas.sync.ftp.ftp_bytes', return_value=page.encode('utf-8')) as patched:
             counts = sync_documents(conn or FakeConn(), histories(docs), Path(tmp), max_docs)
         return counts, patched
 
@@ -125,7 +125,7 @@ class SyncDocumentsTests(unittest.TestCase):
 
     def test_download_error_counted(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(sync_ftp, 'ftp_bytes', side_effect=ftplib.error_temp('421 later')):
+            with mock.patch('atlas.sync.ftp.ftp_bytes', side_effect=ftplib.error_temp('421 later')):
                 counts = sync_documents(FakeConn(), histories(), Path(tmp), 10)
             self.assertEqual(counts['failed'], 2)
             self.assertFalse((Path(tmp) / 'HB2' / 'documents.json').exists())
@@ -142,7 +142,7 @@ class SyncDocumentsTests(unittest.TestCase):
 class SyncWitnessesTests(unittest.TestCase):
     def run_sync(self, tmp, codes, conn=None, max_lists=10, side_effect=None):
         page = fixture_html('89R-HB2-witnesses-H.htm').encode('utf-8')
-        with mock.patch.object(sync_ftp, 'ftp_bytes', return_value=page, side_effect=side_effect) as patched:
+        with mock.patch('atlas.sync.ftp.ftp_bytes', return_value=page, side_effect=side_effect) as patched:
             counts = sync_witnesses(conn or FakeConn(), histories(codes=codes), Path(tmp), max_lists)
         return counts, patched
 

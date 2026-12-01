@@ -25,18 +25,11 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from atlas.common import bill_order
 from atlas.paths import SCRIPTS_DIR
+from atlas.sync.ftp import BILL_RE, FOLDERS, HOST, ROOT, XML_SIZE_LIMIT, enumerate_xml, ftp_bytes, ftp_names  # noqa: F401
+from atlas.sync import ftp as _ftp
 
 
-HOST = "ftp.legis.state.tx.us"
-ROOT = "/bills/90r/billhistory"
 OUT = Path(__file__).resolve().parents[1] / "data" / "bills.json"
-FOLDERS = (
-    "house_bills", "senate_bills", "house_joint_resolutions", "senate_joint_resolutions",
-    "house_concurrent_resolutions", "senate_concurrent_resolutions",
-    "house_resolutions", "senate_resolutions",
-)
-BILL_RE = re.compile(r"(?<![A-Z])((?:H|S)(?:B|JR|CR|R))\s*0*(\d{1,5})(?!\d)", re.I)
-XML_SIZE_LIMIT = 2_000_000
 
 
 def local_tag(tag: str) -> str:
@@ -390,40 +383,6 @@ def normalize_date(text: str) -> str:
     return ""
 
 
-def ftp_bytes(conn: ftplib.FTP, path: str) -> bytes:
-    contents = io.BytesIO()
-    conn.retrbinary(f"RETR {path}", contents.write, blocksize=65536)
-    return contents.getvalue()
-
-
-def ftp_names(conn: ftplib.FTP, path: str) -> list[str]:
-    """Return canonical absolute FTP paths; server may list bare names."""
-    try:
-        entries = conn.nlst(path)
-    except ftplib.error_perm as exc:
-        if str(exc).startswith("550"):
-            return []
-        raise
-    return sorted(set(str(PurePosixPath(path) / PurePosixPath(name).name) for name in entries if name not in ('.','..')))
-
-
-def enumerate_xml(conn: ftplib.FTP) -> list[str]:
-    """Traverse official type + 100-bill grouping hierarchy.
-
-    The file-name schema is not considered a guarantee of document contents;
-    parse_bill_xml validates each bill independently.
-    """
-    paths = []
-    for category in FOLDERS:
-        top = f"{ROOT}/{category}"
-        for folder in ftp_names(conn, top):
-            if folder.lower().endswith('.xml'):
-                paths.append(folder)
-            else:
-                paths.extend(name for name in ftp_names(conn, folder) if name.lower().endswith('.xml'))
-    return sorted(set(p for p in paths if not p.lower().endswith('/history.xml')))
-
-
 class _LineParser(HTMLParser):
     """Collect one entry per <tr>: the characters of its cells after the first, as (char, kind) pairs.
 
@@ -764,7 +723,7 @@ def sync_texts(conn, bills: list[dict], text_dir: Path, max_texts: int, pending_
                             and counts["fingerprinted"] < SOURCE_BACKFILL_PER_RUN):
                         counts["fingerprinted"] += 1
                         try:
-                            old = {**old, "source_sha256": hashlib.sha256(ftp_bytes(conn, path)).hexdigest()}
+                            old = {**old, "source_sha256": hashlib.sha256(_ftp.ftp_bytes(conn, path)).hexdigest()}
                         except ftplib.all_errors as exc:
                             print(f"text {bill_id}/{code} fingerprint: {exc}", file=sys.stderr)
                     entries.append(old)
@@ -795,7 +754,7 @@ def sync_texts(conn, bills: list[dict], text_dir: Path, max_texts: int, pending_
                 continue
             counts["downloaded"] += 1
             try:
-                raw = ftp_bytes(conn, path)
+                raw = _ftp.ftp_bytes(conn, path)
                 html = _decode_html(raw)
                 data = bill_text_markdown(html, str(bill.get("number") or bill_id), str(version.get("name", code))).encode("utf-8")
                 bill_dir.mkdir(parents=True, exist_ok=True)
@@ -1106,7 +1065,7 @@ def sync_documents(conn, histories: dict, out_dir: Path, max_docs: int) -> dict:
                     continue
                 counts["downloaded"] += 1
                 try:
-                    html = _decode_html(ftp_bytes(conn, path))
+                    html = _decode_html(_ftp.ftp_bytes(conn, path))
                     data = document_markdown(html, kind, number, name).encode("utf-8")
                     bill_dir.mkdir(parents=True, exist_ok=True)
                     _atomic_write(md_path, data)
@@ -1244,7 +1203,7 @@ def sync_witnesses(conn, histories: dict, out_dir: Path, max_lists: int) -> dict
                     continue
                 counts["downloaded"] += 1
                 try:
-                    parsed = parse_witness_list(_decode_html(ftp_bytes(conn, path)))
+                    parsed = parse_witness_list(_decode_html(_ftp.ftp_bytes(conn, path)))
                 except ftplib.error_perm as exc:
                     if str(exc).startswith("550"):
                         counts["missing"] += 1
@@ -1506,12 +1465,12 @@ def _synchronize(current, fresh_connection, read_listing, prior, max_files, hist
         attempted += 1
         try:
             try:
-                raw = ftp_bytes(current(), path)
+                raw = _ftp.ftp_bytes(current(), path)
             except CONNECTION_ERRORS as exc:
                 if not fresh_connection():
                     raise
                 print(f"FTP error on {path} ({exc}); reconnected and reading it again", file=sys.stderr)
-                raw = ftp_bytes(current(), path)
+                raw = _ftp.ftp_bytes(current(), path)
         except (ftplib.error_perm, *CONNECTION_ERRORS) as exc:
             errors.append(f"{path}: {exc}")  # No pending entry: the file is read again next run.
             continue

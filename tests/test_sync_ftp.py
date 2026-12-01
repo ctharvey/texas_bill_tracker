@@ -269,7 +269,7 @@ class SyncTextsTests(unittest.TestCase):
                  'text_versions':[{'code':c,'name':{'I':'Introduced','H':'Committee Report'}.get(c,c),'html':f'{TLC}HB01001{c}.HTM'} for c in codes]}]
 
     def run_sync(self,directory,bills,max_texts=400,side_effect=None):
-        with mock.patch.object(sync_ftp,'ftp_bytes',side_effect=side_effect or (lambda conn,path:self.HTML.encode('utf-8'))) as patched:
+        with mock.patch('atlas.sync.ftp.ftp_bytes',side_effect=side_effect or (lambda conn,path:self.HTML.encode('utf-8'))) as patched:
             counts=sync_texts(object(),bills,Path(directory),max_texts)
         return counts,patched
 
@@ -361,7 +361,7 @@ class SyncTextsTests(unittest.TestCase):
         bills=self.bills(updated='',codes=('I',))
         del bills[0]['source_updated']
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(sync_ftp,'ftp_bytes',return_value=rows('caf\xe9').encode('cp1252')):
+            with mock.patch('atlas.sync.ftp.ftp_bytes',return_value=rows('caf\xe9').encode('cp1252')):
                 counts=sync_texts(conn,bills,Path(tmp),5)
             self.assertEqual(counts['downloaded'],1)
             self.assertEqual(conn.cmd,'MDTM /bills/90R/billtext/HTML/house_bills/HB01000_HB01099/HB01001I.HTM')

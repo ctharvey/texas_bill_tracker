@@ -24,7 +24,7 @@ def run_sync(failing: int, total: int = 20):
 
     prior = {'generated_at': PRIOR_STAMP, 'bills': [{'id': 'HB99999'}]}
     with mock.patch.object(sync_ftp, 'enumerate_xml', lambda conn: paths), \
-            mock.patch.object(sync_ftp, 'ftp_bytes', fetch), \
+            mock.patch('atlas.sync.ftp.ftp_bytes', fetch), \
             mock.patch.object(sync_ftp, 'parse_bill_xml', lambda raw, path: {'id': Path(path).stem}):
         return sync_ftp.synchronize(object(), prior)
 

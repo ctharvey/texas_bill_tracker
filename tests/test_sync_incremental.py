@@ -49,7 +49,7 @@ def run(server, prior, state, **kw):
     histories = {}
     server.fetched = []
     with mock.patch.object(sync_ftp, 'list_xml', server.listing), \
-            mock.patch.object(sync_ftp, 'ftp_bytes', server.fetch), \
+            mock.patch('atlas.sync.ftp.ftp_bytes', server.fetch), \
             mock.patch.object(sync_ftp, 'parse_bill_xml', fake_parse), \
             mock.patch('builtins.print'):
         snapshot, stats = sync_ftp.synchronize(object(), prior, 25000, histories, state,
@@ -218,7 +218,7 @@ class Incremental(unittest.TestCase):
 
         with mock.patch.object(sync_ftp, 'list_xml', bad), \
                 mock.patch.object(sync_ftp, 'enumerate_xml', lambda conn: sorted(server.contents)), \
-                mock.patch.object(sync_ftp, 'ftp_bytes', server.fetch), \
+                mock.patch('atlas.sync.ftp.ftp_bytes', server.fetch), \
                 mock.patch.object(sync_ftp, 'parse_bill_xml', fake_parse), \
                 mock.patch('builtins.print'):
             server.fetched = []
@@ -352,7 +352,7 @@ class TextChecks(unittest.TestCase):
             reads.append(path)
             return (body or self.HTML).encode()
 
-        with mock.patch.object(sync_ftp, 'ftp_bytes', fetch), mock.patch('builtins.print'):
+        with mock.patch('atlas.sync.ftp.ftp_bytes', fetch), mock.patch('builtins.print'):
             counts = sync_ftp.sync_texts(conn, bills, Path(tmp) / 'text', 400, Path(tmp) / 'pending.json',
                                          turn=self.OFF_TURN if turn is None else turn)
         return counts, reads
