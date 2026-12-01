@@ -20,19 +20,13 @@ RETRY_NOTE = ("\nRETRY {attempt}: an earlier review of this bill was cut off or 
               "character, from the span it cites.")
 
 
-def load_policy_tags(path: Path = ROOT / "src/taxonomy.js") -> list[str]:
-    source = path.read_text("utf-8")
-    try:
-        declaration = source.split("export const POLICY_AREAS = [", 1)[1].split("\n];", 1)[0]
-    except IndexError as error:
-        raise ValueError("Policy declaration changed; update the vocabulary reader") from error
-    lines = [line.strip() for line in declaration.splitlines() if line.strip()]
+def load_policy_tags(path: Path = detailed.TAXONOMY_LISTS) -> list[str]:
     tags = []
-    for line in lines:
-        match = re.fullmatch(r"\{name:'([^']+)', pattern:/.*/i\},?", line)
-        if match is None:
-            raise ValueError("Policy declaration changed; update the vocabulary reader")
-        tags.append(match[1])
+    for area in detailed.load_taxonomy_lists(path)["policy_areas"]:
+        if not (isinstance(area, dict) and isinstance(area.get("name"), str) and area["name"]
+                and isinstance(area.get("pattern"), str)):
+            raise ValueError("Invalid policy area")
+        tags.append(area["name"])
     if not tags or len(set(tags)) != len(tags):
         raise ValueError("Missing or duplicate policy tags")
     return tags

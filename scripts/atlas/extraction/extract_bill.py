@@ -3,7 +3,6 @@
 Never writes the shared bill dataset; provider calls go only through the run's flex_boundary.FlexBoundary."""
 from __future__ import annotations
 
-import ast
 import datetime as dt
 import hashlib
 import json
@@ -38,19 +37,35 @@ def check_cache_location(path: Path) -> None:
         raise ValueError("The extraction cache must be outside the checkout/web root")
 
 
-def load_registry(path: Path = ROOT / "src/taxonomy.js") -> list[dict]:
-    """Read the app's literal agency pairs without adding Node or a duplicate registry."""
-    source = path.read_text("utf-8")
+TAXONOMY_LISTS = ROOT / "src/taxonomy_lists.js"
+
+
+def load_taxonomy_lists(path: Path = TAXONOMY_LISTS) -> dict:
+    """The app's agency register and policy areas. src/taxonomy_lists.js is `export default <JSON>;`, so the browser
+    imports it as an ordinary module and Python reads the same JSON."""
+    source = path.read_text("utf-8").replace("\r\n", "\n")
+    prefix, suffix = "export default ", ";\n"
+    if not (source.startswith(prefix) and source.endswith(suffix)):
+        raise ValueError(f"{path.name} must be `export default <JSON>;`")
     try:
-        pairs = source.split("export const AGENCIES = ", 1)[1].split("].filter", 1)[0] + "]"
-        pairs = ast.literal_eval(re.sub(r"(?m)^\s*//[^\n]*", "", pairs))
-    except (IndexError, SyntaxError, ValueError) as error:
-        raise ValueError("Agency declaration changed; update the registry reader") from error
+        lists = json.loads(source[len(prefix):-len(suffix)])
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path.name} is not strict JSON after `export default`") from error
+    if not (isinstance(lists, dict) and isinstance(lists.get("agencies"), list)
+            and isinstance(lists.get("policy_areas"), list)):
+        raise ValueError(f"{path.name} needs `agencies` and `policy_areas` lists")
+    return lists
+
+
+def load_registry(path: Path = TAXONOMY_LISTS) -> list[dict]:
+    """The app's agency register, in its order, from the file the browser imports."""
     registry = {}
-    for pair in pairs:
+    for pair in load_taxonomy_lists(path)["agencies"]:
         if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(x, str) and x for x in pair):
             raise ValueError("Invalid agency pair")
-        registry.setdefault(pair[0], {"id": pair[0], "name": pair[1]})
+        if pair[0] in registry:
+            raise ValueError(f"Duplicate agency id {pair[0]}")
+        registry[pair[0]] = {"id": pair[0], "name": pair[1]}
     if "all-state-agencies" not in registry or len(registry) < 2:
         raise ValueError("Registry is missing scope or agency entries")
     return list(registry.values())

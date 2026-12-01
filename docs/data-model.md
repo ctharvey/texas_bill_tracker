@@ -20,7 +20,7 @@ Each bill (`bills[]`):
 | `source_path`, `source_record`, `source_updated` | Which FTP file the record came from and when TLC last changed it |
 | `topics`, `agencies`, `impacts`, `constituencies`, `source_verified` | Hand-reviewed tags, present on a few bills only; they survive refreshes |
 
-Topics, agencies and the rest for other bills come from caption rules in `src/taxonomy.js` or from Luna's published
+Topics, agencies and the rest for other bills come from caption rules in `src/taxonomy.js` (the policy areas and agency register themselves are in `src/taxonomy_lists.js`, which the Python extraction reads too) or from Luna's published
 review (`live/luna/tags.json`), never from the snapshot itself.
 
 CSV import accepts columns such as `id`, `title`, `caption`, `author`, `status`, `filed_at`, `topics` and `agencies`
