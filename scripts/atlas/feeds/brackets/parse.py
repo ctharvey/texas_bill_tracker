@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import re
 
-# Statute helpers still live in build_feeds.py; it imports this package lazily, so this import is not circular.
-from build_feeds import parse_clause, plain_text
+# Statute helpers this package reads.
+from atlas.feeds.statutes.parse import parse_clause, plain_text
 
 _WORD_NUMBER = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 _POP_NUM = (r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?: million)?"
