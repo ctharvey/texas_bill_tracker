@@ -77,7 +77,7 @@ def input_hash(bundle: dict) -> str:
 
 def bill_text(bundle: dict) -> str:
     """The text as the review saw it, <ins>/<del> kept (see review_audit.marked_text)."""
-    import review_audit
+    from atlas.review import audit as review_audit
     return review_audit.marked_text(bundle["document"])
 
 
@@ -95,7 +95,7 @@ def _alnum(text: str) -> str:
 
 def current_text(document: dict) -> str:
     """The bill text as it would read if passed: deleted text dropped, inserted text kept."""
-    import review_audit
+    from atlas.review import audit as review_audit
     current = re.sub(r"<del>.*?</del>", " ", review_audit.marked_text(document), flags=re.S)
     return re.sub(r"</?ins>", "", current)
 

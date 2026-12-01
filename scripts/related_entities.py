@@ -12,7 +12,7 @@ import re
 
 from atlas.extraction import classify_bill
 from atlas.extraction import extract_bill as detailed
-from review_audit import bill_text, marked_text
+from atlas.review.audit import bill_text, marked_text
 from atlas.common import canonical_json as _canonical
 
 ROOT = detailed.ROOT

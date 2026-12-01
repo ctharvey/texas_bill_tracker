@@ -114,7 +114,7 @@ def audit_reviews(args, queue: dict, budget, deadline: float) -> int:
 
 
 def audit_jobs(args, queue: dict, budget):
-    import review_audit
+    from atlas.review import audit as review_audit
     import review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)

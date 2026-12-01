@@ -12,7 +12,7 @@ from test_review_stages_pipeline import (CLASSIFY, FISCAL_QUOTE, StagesCase, bod
                                          pipeline, sha)
 from test_text_rebinding import BILLS, rerender, reword  # noqa: E402
 from test_flex_worker_loop import Err  # noqa: E402
-import review_audit  # noqa: E402
+from atlas.review import audit as review_audit  # noqa: E402
 
 AUDIT = 'texas_bill_review_audit_v1'
 

@@ -12,7 +12,7 @@ from test_review_stages_pipeline import body  # noqa: E402
 from test_flex_boundary import Err  # noqa: E402
 
 import related_bills  # noqa: E402
-import review_audit  # noqa: E402
+from atlas.review import audit as review_audit  # noqa: E402
 import topic_suggestions  # noqa: E402
 
 AUDIT = 'texas_bill_review_audit_v1'
