@@ -205,7 +205,7 @@ class PublicStatusTests(WorkerLoopTests):
         super().setUp()
         self.tags = Path(self.temp.name) / 'live' / 'luna' / 'tags.json'; self.tags.parent.mkdir(parents=True)
         self.status = self.tags.parent / 'status.json'
-        p = patch.object(pipeline, 'publish_tags', return_value=0); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.publish.tags.publish_tags', return_value=0); p.start(); self.addCleanup(p.stop)
 
     def read(self):
         return json.loads(self.status.read_text('utf-8'))
