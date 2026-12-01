@@ -24,6 +24,7 @@ import time
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from atlas.common import bill_order
+from atlas.paths import SCRIPTS_DIR
 
 
 HOST = "ftp.legis.state.tx.us"
@@ -1285,8 +1286,12 @@ def choose_generated_at(previous: dict | None, new_payload: dict, now: dt.dateti
 
 
 STATE_FORMAT = "texas-bill-ftp-state-v1"
-# A history read by a different version of this file is re-read: parser changes reach every bill without a manual bump.
-PARSER_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+# A history read by a different version of the sync code is re-read: parser changes reach every bill without a manual
+# bump. The version covers this script, the shared helpers it imports and the atlas/sync modules it is split into.
+PARSER_VERSION = hashlib.sha256(b"".join(
+    p.relative_to(SCRIPTS_DIR).as_posix().encode() + b"\0" + p.read_bytes()
+    for p in [SCRIPTS_DIR / "sync_ftp.py", SCRIPTS_DIR / "atlas" / "common.py",
+              *sorted((SCRIPTS_DIR / "atlas" / "sync").glob("*.py"))])).hexdigest()[:16]
 # Unchanged files are still re-read about once a day (1/24 per hourly run): the safety net for LIST stamps, which
 # have minute precision, and the check that they can be trusted (stats 'recheck_drift').
 RECHECK_RUNS = 24
