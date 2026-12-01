@@ -96,7 +96,7 @@ class RestartOnUpdateRunTests(unittest.TestCase):
     def run_until_update(self, n, *extra):
         out = []
         with patch.object(pipeline, 'CodeUpdate', StopsAt(n)), \
-                patch.object(pipeline, 'suggest_topics', side_effect=AssertionError('second pass after an update')), \
+                patch('atlas.review.second_pass.suggest_topics', side_effect=AssertionError('second pass after an update')), \
                 patch('builtins.print', side_effect=lambda *a, **k: out.append(' '.join(map(str, a)))):
             queue = self.run_main(lambda b, r: {'bill_id': b}, lambda doc, *a, **k: bundle(doc['bill_id']),
                                   '--restart-on-update', '--suggest-topics', *extra)

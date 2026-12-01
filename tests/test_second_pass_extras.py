@@ -40,7 +40,7 @@ class ExtrasTests(SuggestionCase):
         bundle = json.loads(review.read_text('utf-8'))
         bundle['result']['summary']['text'] = 'A different summary MARKER-HB1.'
         review.write_text(json.dumps(bundle), 'utf-8')
-        with patch.object(pipeline, 'suggest_topics', lambda *a, **k: 0), \
+        with patch('atlas.review.second_pass.suggest_topics', lambda *a, **k: 0), \
                 patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):  # publish only
             self.run_once()
         self.assertNotIn('HB1', self.extras()['bills'])
@@ -118,7 +118,7 @@ class AuditTests(SuggestionCase):
         self.put('HB1', 'I', '# changed text MARKER-HB1\n\nSomething else entirely.\n')
         mark = len(self.sdk.requests)
         with patch.object(review_audit, 'SAMPLE_PER_MILLE', 1000), \
-                patch.object(pipeline, 'suggest_topics', lambda *a, **k: 0), \
+                patch('atlas.review.second_pass.suggest_topics', lambda *a, **k: 0), \
                 patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
             self.run_audit()
         self.assertEqual(self.count(AUDIT, mark), 0)

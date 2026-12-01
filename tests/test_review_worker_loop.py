@@ -267,8 +267,8 @@ class PublicStatusTests(WorkerLoopTests):
         def run(*a):
             during(self.read())
             return 1
-        return patch.object(pipeline, 'topic_jobs', side_effect=fake_jobs), \
-            patch.object(pipeline, 'suggest_topics', side_effect=run)
+        return patch('atlas.review.second_pass.topic_jobs', side_effect=fake_jobs), \
+            patch('atlas.review.second_pass.suggest_topics', side_effect=run)
 
     def test_status_stays_running_through_a_second_pass_and_counts_it(self):
         # Counterexample for the old status: the first pass's end published running=false while topics ran.

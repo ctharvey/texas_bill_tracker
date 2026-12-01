@@ -35,7 +35,7 @@ class ScopeTests(SuggestionCase):
         return self.run_once()
 
     def publish_only(self):
-        with patch.object(pipeline, 'suggest_topics', lambda *a, **k: 0), \
+        with patch('atlas.review.second_pass.suggest_topics', lambda *a, **k: 0), \
                 patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
             return self.run_once()
 

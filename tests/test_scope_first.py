@@ -117,12 +117,12 @@ class ScopeFirst(SlotCase):
             seen['deadline'], seen['kw'] = deadline, kw
             return 0
         now = time.monotonic()
-        with patch.object(pipeline, 'suggest_topics', side_effect=capture):
+        with patch('atlas.review.second_pass.suggest_topics', side_effect=capture):
             pipeline.scope_votes(None, {}, None, now + 100)
         self.assertLessEqual(seen['deadline'], time.monotonic() + 50)
         self.assertGreater(seen['deadline'], now + 49)
         self.assertEqual(seen['kw'], {'label': 'All-agencies votes', 'only_candidates': True})
-        with patch.object(pipeline, 'suggest_topics', side_effect=capture):
+        with patch('atlas.review.second_pass.suggest_topics', side_effect=capture):
             pipeline.scope_votes(None, {}, None, now - 5)  # already past the run limit: no extra time
         self.assertLessEqual(seen['deadline'], now - 5)
 

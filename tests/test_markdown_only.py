@@ -26,7 +26,7 @@ class LiveMarkdownTests(SuggestionCase):
     def publish_only(self):
         # A later run that reviews nothing (so the changed text is not re-reviewed) and only publishes.
         with patch.object(pipeline, 'queue_candidates', lambda *a, **k: []), \
-                patch.object(pipeline, 'suggest_topics', lambda *a, **k: 0):
+                patch('atlas.review.second_pass.suggest_topics', lambda *a, **k: 0):
             return self.run_once()
 
     def test_a_review_whose_live_text_changed_is_withheld_from_every_output(self):
