@@ -81,7 +81,7 @@ class Backfill(unittest.TestCase):
         self.assertEqual(counts['skipped_bills'], 2)
 
     def test_each_run_fingerprints_at_most_its_share(self):
-        with mock.patch.object(sync_ftp, 'SOURCE_BACKFILL_PER_RUN', 1):
+        with mock.patch('atlas.sync.texts.SOURCE_BACKFILL_PER_RUN', 1):
             counts, reads = self.sync()
             self.assertEqual((counts['fingerprinted'], len(reads)), (1, 1))
             self.assertEqual(counts['skipped_bills'], 1)  # waits its turn without an MDTM call
