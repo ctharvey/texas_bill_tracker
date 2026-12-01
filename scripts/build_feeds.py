@@ -25,90 +25,9 @@ from atlas.feeds.site import (
     BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
 )  # noqa: F401
 from atlas.feeds.write import _PAGE_VERSION, _page_version, _write_page, write_if_changed  # noqa: F401
-
-
-def rfc822(day: str | None) -> str | None:
-    try:
-        moment = dt.datetime.fromisoformat(str(day)[:10]).replace(hour=12, tzinfo=dt.timezone.utc)
-    except (TypeError, ValueError):
-        return None
-    return moment.strftime("%a, %d %b %Y %H:%M:%S +0000")
-
-
-def bill_items(bill: dict) -> list[dict]:
-    actions = [a for a in bill.get("actions") or [] if isinstance(a, str) and a.strip()]
-    dates = bill.get("action_dates") if isinstance(bill.get("action_dates"), list) else []
-    if len(dates) != len(actions):
-        # Older snapshots: only the most recent action has a known date.
-        dates = [None] * (len(actions) - 1) + [bill.get("last_action_date")] if actions else []
-    seen, items = {}, []
-    for text, day in zip(actions, dates):
-        base = f"{bill['id']}|{day or ''}|{text}"
-        seen[base] = seen.get(base, 0) + 1  # The same text can recur on one day; keep each distinct.
-        digest = hashlib.sha256(f"{base}|{seen[base]}".encode("utf-8")).hexdigest()[:16]
-        items.append({"bill": bill["id"], "text": text, "date": day, "guid": f"{bill['id']}-{digest}",
-                      "caption": bill.get("caption") or bill.get("title") or ""})
-    items.reverse()  # Newest first.
-    return items
-
-
-def review_items(bill: dict, review: dict | None) -> list[dict]:
-    """One item per published Luna full-text review; a re-review (new reviewed_at or text version) is a new item."""
-    if not isinstance(review, dict) or not review.get("reviewed_at"):
-        return []
-    stamp, version = str(review["reviewed_at"]), str(review.get("text_version") or "")
-    digest = hashlib.sha256(f"{bill['id']}|review|{stamp}|{version}".encode("utf-8")).hexdigest()[:16]
-    topics = [t.get("tag") if isinstance(t, dict) else t for t in review.get("policy_tags") or []]
-    summary = str(review.get("summary") or "").strip()
-    detail = " ".join(filter(None, [summary, f"Topics: {', '.join(str(t) for t in topics if t)}." if topics else "",
-                                    "Automated tags from the bill's full text; confirm on Texas Legislature Online."]))
-    return [{"bill": bill["id"], "text": f"Full-text review published{f' ({version} text)' if version else ''}",
-             "date": stamp[:10], "guid": f"{bill['id']}-review-{digest}", "caption": detail}]
-
-
-def load_reviews(path: Path | None) -> dict:
-    """Published Luna tags keyed by bill id; missing or malformed files mean no review items, never an error."""
-    if path is None:
-        return {}
-    try:
-        data = json.loads(path.read_text("utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(data, dict) or data.get("format") != "texas-bill-luna-tags-v1" or not isinstance(data.get("bills"), dict):
-        return {}
-    return {k: v for k, v in data["bills"].items() if isinstance(v, dict)}
-
-
-def all_items(bill: dict, review: dict | None = None) -> list[dict]:
-    items = bill_items(bill) + review_items(bill, review)
-    items.sort(key=lambda i: i["date"] or "", reverse=True)  # Stable: same-day actions keep their order.
-    return items
-
-
-def render_rss(title: str, link: str, description: str, items: list[dict], site: str = SITE) -> str:
-    newest =max(items, key=lambda i: i["date"] or "", default=None)
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0">', "<channel>",
-             f"<title>{escape(title)}</title>", f"<link>{escape(link)}</link>",
-             f"<description>{escape(description)}</description>", "<language>en-us</language>",
-             "<ttl>60</ttl>"]
-    if newest and rfc822(newest["date"]):
-        lines.append(f"<lastBuildDate>{rfc822(newest['date'])}</lastBuildDate>")
-    for item in items:
-        lines += ["<item>", f"<title>{escape(item['bill'] + ': ' + item['text'])}</title>",
-                  f"<link>{escape(site + 'bill/' + item['bill'])}</link>",
-                  f"<description>{escape(item['caption'])}</description>",
-                  f'<guid isPermaLink="false">{escape(item["guid"])}</guid>']
-        if rfc822(item["date"]):
-            lines.append(f"<pubDate>{rfc822(item['date'])}</pubDate>")
-        lines.append("</item>")
-    lines += ["</channel>", "</rss>", ""]
-    return "\n".join(lines)
-
-
-def bill_feed(bill: dict, site: str = SITE, review: dict | None = None) -> str:
-    return render_rss(f"{bill['id']} · Texas Bill Atlas", f"{site}bill/{bill['id']}",
-                      (bill.get("caption") or bill.get("title") or "")[:500]
-                      + " Unofficial; confirm on Texas Legislature Online.", all_items(bill, review), site)
+from atlas.feeds.rss import (
+    all_items, bill_feed, bill_items, load_reviews, render_rss, review_items, rfc822, write_feeds
+)  # noqa: F401
 
 
 # Same join as the site (taxonomy.attachMembers): authors and coauthors serve in the bill's chamber, sponsors and
@@ -552,20 +471,6 @@ def write_view_pages(data: dict | None, share_dir: Path, site: str = SITE, shell
         if entry["view"] != "home":
             written.append(entry["view"])
     return written
-
-
-def write_feeds(snapshot: dict, out_dir: Path, site: str = SITE, reviews: dict | None = None) -> tuple[int, int]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written = unchanged = 0
-    reviews = reviews or {}
-    for bill in snapshot.get("bills") or []:
-        if not isinstance(bill, dict) or not BILL_ID.fullmatch(str(bill.get("id", ""))):
-            continue  # Never build a file name from an unexpected id.
-        if write_if_changed(out_dir / f"{bill['id']}.xml", bill_feed(bill, site, reviews.get(bill["id"]))):
-            written += 1
-        else:
-            unchanged += 1
-    return written, unchanged
 
 
 # Sitemaps: live/sitemap.xml is an index of live/sitemaps/<name>.xml (SEO chunk 7). Every lastmod comes from data.
