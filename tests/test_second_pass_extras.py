@@ -173,7 +173,7 @@ class RelatedTests(SuggestionCase):
     def setUp(self):
         super().setUp()
         self.embedder = FakeEmbedder()
-        p = patch.object(pipeline, 'RELATED_EMBEDDER', self.embedder); p.start(); self.addCleanup(p.stop)
+        p = patch('atlas.review.publish.luna.RELATED_EMBEDDER', self.embedder); p.start(); self.addCleanup(p.stop)
 
     def seed_snapshot(self, bills):
         self.seed([b['id'] for b in bills])

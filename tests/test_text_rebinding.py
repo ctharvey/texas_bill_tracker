@@ -122,7 +122,7 @@ class RebindingTests(StagesCase):
             live = real(cache_dir, served)
             (served / 'HB1' / 'I.md').write_text('# swapped mid-publish\n\nOther text.\n', 'utf-8')
             return live
-        with patch.object(pipeline, 'live_reviews', swap_after_check), \
+        with patch('atlas.review.publish.luna.live_reviews', swap_after_check), \
                 patch.object(pipeline, 'queue_candidates', lambda *a, **k: []):
             self.run_main(stages=False)
         self.assertIn('HB1', self.published())
