@@ -15,7 +15,7 @@ import sync_ftp
 
 FIXTURE = ROOT / 'tests' / 'fixtures' / 'HB01001I.HTM'
 TAGS = re.compile(r"</?(?:ins|del)>")
-NOTE = (ROOT / 'scripts/markdown_input_note.txt').read_text('utf-8')
+NOTE = (ROOT / 'scripts/atlas/extraction/prompts/markdown_input_note.txt').read_text('utf-8')
 
 HAND = ("# H.B. No. 1 - Introduced\n\n### SECTION 1.\n\n"
         "Section 1.01, Water Code, is amended to read as follows: <del>The \\(old\\) board</del> "

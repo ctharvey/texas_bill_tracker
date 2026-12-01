@@ -16,7 +16,7 @@ from atlas.llm.extraction_cache import ResponseCache, UnresolvedCall
 
 HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
 HAS_OPENAI = importlib.util.find_spec("openai") is not None
-SCHEMA = json.loads((ROOT / "scripts/extraction_schema.json").read_text("utf-8"))
+SCHEMA = json.loads((ROOT / "scripts/atlas/extraction/schemas/extraction_schema.json").read_text("utf-8"))
 
 
 def result():

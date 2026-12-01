@@ -63,13 +63,13 @@ def load_statutory_context(document: dict, path: Path = ROOT / "scripts/statutor
 
 def build_request(document: dict, registry: list[dict], attempt: int = 0) -> dict:
     """`attempt` 0 is the normal first pass; 1..MAX_FIRST_PASS_RETRIES are retries (see RETRY_NOTE)."""
-    schema = json.loads((ROOT / "scripts/classification_schema.json").read_text("utf-8"))
+    schema = json.loads((ROOT / "scripts/atlas/extraction/schemas/classification_schema.json").read_text("utf-8"))
     tags = load_policy_tags()
     schema["properties"]["policy_tags"]["items"]["properties"]["tag"]["enum"] = tags
-    instructions = (ROOT / "scripts/classification_prompt.txt").read_text("utf-8")
+    instructions = (ROOT / "scripts/atlas/extraction/prompts/classification_prompt.txt").read_text("utf-8")
     instructions += "\nCANONICAL POLICY TAGS:\n" + json.dumps(tags, ensure_ascii=False)
     if document.get("input_format") == "markdown":
-        instructions += "\n" + (ROOT / "scripts/markdown_input_note.txt").read_text("utf-8")
+        instructions += "\n" + (ROOT / "scripts/atlas/extraction/prompts/markdown_input_note.txt").read_text("utf-8")
     request = detailed.build_request(document, registry, schema=schema, instructions=instructions)
     request.update(model=MODEL, max_output_tokens=FIRST_PASS_TOKENS * (1 + attempt))
     request["text"]["format"]["name"] = "texas_bill_classification_v1"

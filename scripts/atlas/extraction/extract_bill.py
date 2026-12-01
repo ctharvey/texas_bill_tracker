@@ -182,9 +182,9 @@ def read_pdf(path: Path, bill_id: str, session: str, version: str) -> dict:
 def build_request(document: dict, registry: list[dict], *, schema: dict | None = None,
                   instructions: str | None = None) -> dict:
     if schema is None:
-        schema = json.loads((ROOT / "scripts/extraction_schema.json").read_text("utf-8"))
+        schema = json.loads((ROOT / "scripts/atlas/extraction/schemas/extraction_schema.json").read_text("utf-8"))
     if instructions is None:
-        instructions = (ROOT / "scripts/extraction_prompt.txt").read_text("utf-8")
+        instructions = (ROOT / "scripts/atlas/extraction/prompts/extraction_prompt.txt").read_text("utf-8")
     agencies = [a for a in registry if a["id"] != "all-state-agencies"]
     scope = [a for a in registry if a["id"] == "all-state-agencies"]
     vocabulary = json.dumps({"agencies": agencies, "scope_markers": scope}, ensure_ascii=False,
