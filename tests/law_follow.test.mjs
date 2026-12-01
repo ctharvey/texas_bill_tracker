@@ -90,9 +90,9 @@ test('only section keys of known codes are follows, so a search like "PM 2.5" st
 });
 
 test('the code names match the build script, and an unknown code still labels', () => {
-  const py = readFileSync(new URL('../scripts/build_feeds.py', import.meta.url), 'utf8');
+  const py = readFileSync(new URL('../scripts/atlas/feeds/statutes/parse.py', import.meta.url), 'utf8');
   const block = /CODE_ABBR = \{([\s\S]*?)\n\}/.exec(py);
-  assert.ok(block, 'CODE_ABBR in build_feeds.py');
+  assert.ok(block, 'CODE_ABBR in atlas/feeds/statutes/parse.py');
   const pyNames = Object.fromEntries([...block[1].matchAll(/"([^"]+)":\s*"([A-Z]{2})"/g)].map(m => [m[2], m[1]]));
   // The parser's 27 codes, plus the Texas Constitution, which has pages but its own clause wording (#20).
   assert.deepEqual({...pyNames, CN: 'Texas Constitution'}, LAW_CODE_NAMES);

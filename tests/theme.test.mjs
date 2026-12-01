@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {THEMES, BASE_THEME, DEFAULT_THEME, cleanTheme, withTheme, MODES, DEFAULT_MODE, cleanMode, shownMode, withMode, fliesAcross, skyTop} from '../src/features/theme/model.js';
 
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -37,9 +37,11 @@ test('the first-paint browser-bar colour is the default theme’s sidebar colour
   const nav = block?.[1].match(/--nav-bg:(#[0-9a-f]{6})/i)?.[1];
   assert.ok(nav, `no light --nav-bg for ${DEFAULT_THEME}`);
   assert.ok(read('index.html').includes(`<meta name="theme-color" content="${nav}">`));
-  // The share and redirect pages built by build_feeds.py use the same colour.
-  assert.ok(read('scripts/build_feeds.py').includes(`THEME_COLOR = "${nav}"`));
-  assert.ok(!read('scripts/build_feeds.py').includes('name="theme-color" content="#'));
+  // The share and redirect pages built by build_feeds.py (modules in scripts/atlas/feeds/) use the same colour.
+  assert.ok(read('scripts/atlas/feeds/site.py').includes(`THEME_COLOR = "${nav}"`));
+  const feeds = ['scripts/build_feeds.py', ...readdirSync(new URL('../scripts/atlas/feeds/', import.meta.url), {recursive: true})
+    .filter(f => f.endsWith('.py')).map(f => `scripts/atlas/feeds/${f.replaceAll('\\', '/')}`)];
+  for (const f of feeds) assert.ok(!read(f).includes('name="theme-color" content="#'), f);
 });
 
 test('styles.css has a palette for every non-default theme and none for removed ones', () => {
