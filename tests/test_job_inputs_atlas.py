@@ -43,11 +43,43 @@ def atlas_imports(entry: Path) -> set[str]:
     return found
 
 
+def script_imports(entry: Path) -> set[str]:
+    """Repository paths of every scripts module (top level or atlas) reachable from entry, entry included."""
+    seen, todo = set(), [entry]
+    while todo:
+        path = todo.pop()
+        if path in seen or not path.exists():
+            continue
+        seen.add(path)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            for name in names:
+                parts = name.split(".")
+                for i in range(1, len(parts) + 1):
+                    for target in (SCRIPTS.joinpath(*parts[:i]).with_suffix(".py"),
+                                   SCRIPTS.joinpath(*parts[:i], "__init__.py")):
+                        if target.exists():
+                            todo.append(target)
+    return {p.relative_to(ROOT).as_posix() for p in seen}
+
+
 class JobInputsCoverAtlasTest(unittest.TestCase):
     def test_every_imported_atlas_module_reruns_its_job(self):
         for job, entries in ENTRIES.items():
             for entry in entries:
                 for module in sorted(atlas_imports(SCRIPTS / entry)):
+                    with self.subTest(job=job, module=module):
+                        self.assertIn(job, deploy.jobs_for([module]))
+
+    def test_every_imported_scripts_module_reruns_its_job(self):
+        # Not only atlas: the data job also loads pages.py, page_head.py and law_context.py, which JOB_INPUTS missed.
+        for job, entries in ENTRIES.items():
+            for entry in entries:
+                for module in sorted(script_imports(SCRIPTS / entry)):
                     with self.subTest(job=job, module=module):
                         self.assertIn(job, deploy.jobs_for([module]))
 

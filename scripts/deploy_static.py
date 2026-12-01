@@ -122,11 +122,12 @@ def carry_previous_assets(current: Path, staging: Path, digest: str) -> None:
 # leaves a marker file named after the job in STATE/refresh; texas-bill-refresh.path (root) sees it and
 # refresh_jobs.sh starts that job once, in this order. A prefix ending in '/' matches a whole folder.
 JOB_INPUTS = {
-    'members': ('scripts/sync_members.py', 'scripts/atlas/members.py', 'scripts/atlas/paths.py',
-                'data/members_elect_2026.json'),
+    'members': ('scripts/sync_members.py', 'scripts/atlas/__init__.py', 'scripts/atlas/members.py',
+                'scripts/atlas/paths.py', 'data/members_elect_2026.json'),
     'law': ('scripts/sync_law.py',),
-    'data': ('scripts/sync_ftp.py', 'scripts/build_feeds.py', 'scripts/api/', 'scripts/atlas/', 'scripts/og_art/',
-             'scripts/og_art_alt.json', 'data/census/'),
+    'data': ('scripts/sync_ftp.py', 'scripts/build_feeds.py', 'scripts/pages.py', 'scripts/page_head.py',
+             'scripts/law_context.py', 'scripts/api/', 'scripts/atlas/', 'scripts/og_art/', 'scripts/og_art_alt.json',
+             'data/census/'),
     # All of src/: build_agent.mjs renders the static home and Today pages with the site's own views, so a change to
     # any module they import leaves those pages stale until the job reruns (tests/test_deploy_refresh.py).
     'agent': ('scripts/build_agent.mjs', 'src/', 'data/geo/districts.json'),
