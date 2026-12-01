@@ -484,7 +484,7 @@ class SecondPassFailureTests(unittest.TestCase):
 
     def test_repeated_errors_end_the_pass_not_the_run(self):
         errors = {b: KeyError('bug') for b in ('HB1', 'HB2', 'HB3')}
-        with patch.object(pipeline, 'OUTAGE_LIMIT', 2):
+        with patch('atlas.review.queue.OUTAGE_LIMIT', 2):
             self.assertEqual(self.run_pass(errors), (0, []))
 
 
