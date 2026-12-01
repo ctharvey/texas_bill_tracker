@@ -74,7 +74,7 @@ class HistoryWriteTests(unittest.TestCase):
             self.assertEqual(data['format'], 'texas-bill-history-v1')
             self.assertEqual(data['bill'], 'HB2')
             self.assertEqual(len(data['events']), 151)
-            with mock.patch.object(sync_ftp, '_atomic_write') as writer:
+            with mock.patch('atlas.sync.files._atomic_write') as writer:
                 second = sync_history(histories, history_dir)
             writer.assert_not_called()
             self.assertEqual(second['unchanged'], 1)
@@ -84,7 +84,7 @@ class HistoryWriteTests(unittest.TestCase):
         histories = {'../x': {'events': [{'code': 'H1', 'date': '', 'text': 'a'}], 'documents': []},
                      'HB2': {'events': [{'code': 'H1', 'date': '', 'text': 'a'}], 'documents': []}}
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(sync_ftp, '_atomic_write', side_effect=OSError('disk full')):
+            with mock.patch('atlas.sync.files._atomic_write', side_effect=OSError('disk full')):
                 counts = sync_history(histories, Path(tmp))
             self.assertEqual(counts['failed'], 1)
             self.assertEqual(counts['bills'], 1)

@@ -26,6 +26,8 @@ import xml.etree.ElementTree as ET
 from atlas.common import bill_order
 from atlas.paths import SCRIPTS_DIR
 from atlas.sync.ftp import BILL_RE, FOLDERS, HOST, ROOT, XML_SIZE_LIMIT, enumerate_xml, ftp_bytes, ftp_names  # noqa: F401
+from atlas.sync.files import _atomic_write, _load_json, _write_if_changed  # noqa: F401
+from atlas.sync import files as _files
 from atlas.sync import ftp as _ftp
 
 
@@ -598,12 +600,6 @@ BILL_DIR_RE = re.compile(r"^[A-Z]{2,4}\d{1,5}$")
 CODE_RE = re.compile(r"^[A-Za-z0-9]{1,8}$")
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_bytes(data)
-    os.replace(temp, path)
-
-
 def _decode_html(raw: bytes) -> str:
     try:
         return raw.decode("utf-8")
@@ -758,7 +754,7 @@ def sync_texts(conn, bills: list[dict], text_dir: Path, max_texts: int, pending_
                 html = _decode_html(raw)
                 data = bill_text_markdown(html, str(bill.get("number") or bill_id), str(version.get("name", code))).encode("utf-8")
                 bill_dir.mkdir(parents=True, exist_ok=True)
-                _atomic_write(md_path, data)
+                _files._atomic_write(md_path, data)
             except (*ftplib.all_errors, ValueError) as exc:
                 # A placeholder is not a failure: nothing is written, and the next run checks again (or, with an
                 # MDTM to recognise it by, once TLC replaces it).
@@ -784,7 +780,7 @@ def sync_texts(conn, bills: list[dict], text_dir: Path, max_texts: int, pending_
                 # Rewriting an identical index would still change its mtime, and with it the ETag readers revalidate.
                 if not (index_path.is_file() and index_path.read_bytes() == data):
                     bill_dir.mkdir(parents=True, exist_ok=True)
-                    _atomic_write(index_path, data)
+                    _files._atomic_write(index_path, data)
             except OSError as exc:
                 counts["failed"] += 1
                 print(f"text {bill_id}/index.json: {exc}", file=sys.stderr)
@@ -827,7 +823,7 @@ def sync_history(histories: dict[str, dict], history_dir: Path) -> dict:
                 counts["unchanged"] += 1
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            _atomic_write(path, data)
+            _files._atomic_write(path, data)
             counts["written"] += 1
         except OSError as exc:
             counts["failed"] += 1
@@ -1007,24 +1003,6 @@ def _mdtm(conn, path: str) -> str | None:
         return None
 
 
-def _load_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _write_if_changed(path: Path, payload: dict) -> bool:
-    """Write canonical JSON atomically; True only when the file was created or its content changed."""
-    data = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    if path.is_file() and path.read_bytes() == data:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write(path, data)
-    return True
-
-
 def sync_documents(conn, histories: dict, out_dir: Path, max_docs: int) -> dict:
     """Write out_dir/<BILL>/<type>-<code>.md and documents.json for fiscal notes and analyses."""
     counts = {"bills": 0, "documents": 0, "downloaded": 0, "unchanged": 0, "deferred": 0, "failed": 0, "written": 0}
@@ -1068,7 +1046,7 @@ def sync_documents(conn, histories: dict, out_dir: Path, max_docs: int) -> dict:
                     html = _decode_html(_ftp.ftp_bytes(conn, path))
                     data = document_markdown(html, kind, number, name).encode("utf-8")
                     bill_dir.mkdir(parents=True, exist_ok=True)
-                    _atomic_write(md_path, data)
+                    _files._atomic_write(md_path, data)
                 except Exception as exc:
                     counts["failed"] += 1
                     print(f"document {bill_id}/{filename}: {exc}", file=sys.stderr)
@@ -1326,7 +1304,7 @@ def commit_state(state: dict, path: Path) -> None:
     state["paths"] = paths
     payload = {"format": STATE_FORMAT, "parser": PARSER_VERSION, "paths": paths}
     path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write(path, (json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"))
+    _files._atomic_write(path, (json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"))
 
 
 def load_stored_histories(bills: list[dict], histories: dict, history_dir: Path) -> int:

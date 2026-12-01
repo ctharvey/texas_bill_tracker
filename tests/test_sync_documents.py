@@ -109,7 +109,7 @@ class SyncDocumentsTests(unittest.TestCase):
             self.assertEqual(index['format'], 'texas-bill-documents-v1')
             self.assertEqual({d['path'] for d in index['documents']}, {'fiscal_note-H.md', 'analysis-H.md'})
             self.assertTrue((Path(tmp) / 'HB2' / 'analysis-H.md').is_file())
-            with mock.patch.object(sync_ftp, '_atomic_write') as writer:
+            with mock.patch('atlas.sync.files._atomic_write') as writer:
                 counts, patched = self.run_sync(tmp)
             writer.assert_not_called()
             patched.assert_not_called()
