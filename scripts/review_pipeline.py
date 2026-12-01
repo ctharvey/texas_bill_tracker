@@ -33,6 +33,11 @@ from atlas.llm.extraction_cache import (
 )
 from atlas.common import plain_paragraphs
 
+# The code is in atlas/review/. A patch on this module does not reach a lookup there: patch the name in the
+# module that looks it up.
+from atlas.review.files import RUN_TROUBLE, _read_json, utc_stamp  # noqa: F401
+
+
 ROOT = detailed.ROOT
 CONDITIONS = re.compile(r"\b(when|unless|except|only if|provided that|subject to)\b", re.I)
 OBLIGATION = re.compile(r"\b(must|shall|require\w*|would|have to)\b", re.I)
@@ -1245,11 +1250,6 @@ def publish_fiscal(cache_dir: Path, out_dir: Path, live: set[str] | None = None)
     return _publish_dir(out_dir, payloads)
 
 
-def utc_stamp(seconds_from_now: float = 0) -> str:
-    moment = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=seconds_from_now)
-    return moment.isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
 def publish_status(out: Path, queue: dict, *, current: str | None, upcoming: list[str], running: bool,
                    waiting_until: str | None = None, in_progress: list[str] | None = None,
                    run_started_at: str | None = None, pass_name: str | None = None,
@@ -1775,13 +1775,6 @@ def single_job_units(jobs):
         yield bill_id, iter([(call, save)])
 
 
-def _read_json(path: Path):
-    try:
-        return json.loads(path.read_text("utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 TAG_SHARDS = 32  # ~27 KB gzipped each at 1,500 bills; an hourly change of a few bills refetches a few shards
 
 
@@ -1809,9 +1802,6 @@ def same_but_stamp(previous, payload: dict, stamp: str = "generated_at") -> bool
 IDLE_MARKER = "idle.json"
 IDLE_MAX_S = 30 * 60  # longest a timer start waits on an idle marker; bounds any delay the marker can cause
 IDLE_POLL_S = 60
-# Set by anything that makes a $0 run not idle: a capacity refusal (work deferred), a publish error (output kept
-# unchanged by failure, not by having nothing to say).
-RUN_TROUBLE = threading.Event()
 
 
 def _stat_entries(paths) -> list:
