@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import luna_shards
 import review_pipeline
-import topic_suggestions
+from atlas.review import topic_suggestions
 
 
 def payload(n=200, stamp="2026-11-15T00:00:00Z"):

@@ -13,7 +13,7 @@ from test_later_pass_slots import FALSE, TRUE, SlotCase  # noqa: E402
 from test_second_pass_scope import AGENCY_LINE, with_line  # noqa: E402
 from test_review_stages_pipeline import md_i, pipeline  # noqa: E402
 
-import topic_suggestions  # noqa: E402  (scripts/ is on the path via test_review_stages_pipeline)
+from atlas.review import topic_suggestions  # noqa: E402  (scripts/ is on the path via test_review_stages_pipeline)
 
 TEXTS = {
     'HB1': md_i('HB1'),                                                # no agency wording

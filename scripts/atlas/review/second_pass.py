@@ -37,7 +37,7 @@ def scope_votes(args, queue: dict, budget, deadline: float) -> int:
 
 def topic_jobs(args, queue: dict, budget, refused: "RefusedBills", per_bill: bool = False,
                only_candidates: bool = False):
-    import topic_suggestions
+    from atlas.review import topic_suggestions
     topics, registry = classification.load_policy_tags(), detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "suggestions"

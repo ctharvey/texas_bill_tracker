@@ -128,7 +128,7 @@ def live_reviews(cache_dir: Path, served: Path) -> tuple[dict[str, str], list[st
 def publish_tags(cache_dir: Path, out: Path, registry: list[dict], live: set[str] | None = None) -> int:
     """`live`: when given, only these bills are published (see live_reviews)."""
     from atlas.review import related_entities
-    import topic_suggestions
+    from atlas.review import topic_suggestions
     bills = {}
     for path in sorted((cache_dir / "reviews").glob("*.json")):
         if live is not None and path.stem not in live:

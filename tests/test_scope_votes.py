@@ -12,7 +12,7 @@ from test_second_pass_scope import AGENCY_LINE, with_line  # noqa: E402
 from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
 from test_review_stages_pipeline import body, md_i, pipeline  # noqa: E402
 from test_flex_boundary import Err  # noqa: E402
-import topic_suggestions  # noqa: E402
+from atlas.review import topic_suggestions  # noqa: E402
 
 TRUE = {'applies': True, 'explanation': 'Every state agency must adopt a policy.', 'quotes': [AGENCY_LINE]}
 FALSE = {'applies': False, 'explanation': '', 'quotes': []}

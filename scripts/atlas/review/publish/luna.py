@@ -15,7 +15,7 @@ from atlas.review import rebinding as _rebinding
 def publish_related(args, live: set[str] | None = None) -> None:
     """Related bills from embeddings (not Flex: no Luna ledger). Any failure keeps the previous file."""
     from atlas.review import related_bills
-    import topic_suggestions
+    from atlas.review import topic_suggestions
     snapshot = json.loads(args.snapshot.read_text("utf-8"))
     summaries = {bill_id: topic_suggestions.review_input(bundle)["summary"]
                  for bill_id, bundle, _ in _current_reviews(args.cache_dir, live)}
