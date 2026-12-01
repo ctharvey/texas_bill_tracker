@@ -10,8 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
-import review_pipeline as pipeline
-import sync_ftp
+from atlas.sync import texts as sync_texts
+from atlas import common
+from atlas.review import documents as review_documents
+from atlas.review import queue as review_queue
+from atlas.review import worker as review_worker
+from atlas.review import questions as review_questions
 
 FIXTURE = ROOT / 'tests' / 'fixtures' / 'HB01001I.HTM'
 TAGS = re.compile(r"</?(?:ins|del)>")
@@ -25,18 +29,18 @@ HAND = ("# H.B. No. 1 - Introduced\n\n### SECTION 1.\n\n"
 
 
 def fixture_markdown():
-    html = sync_ftp._decode_html(FIXTURE.read_bytes())
-    return sync_ftp.bill_text_markdown(html, "H.B. No. 1001", "Introduced")
+    html = sync_texts._decode_html(FIXTURE.read_bytes())
+    return sync_texts.bill_text_markdown(html, "H.B. No. 1001", "Introduced")
 
 
 class MarkdownDocumentTests(unittest.TestCase):
     def test_plain_projection_matches_pipeline(self):
         for markdown in (fixture_markdown(), HAND):
-            self.assertEqual(detailed.plain_paragraphs(markdown), pipeline.plain_paragraphs(markdown))
+            self.assertEqual(detailed.plain_paragraphs(markdown), common.plain_paragraphs(markdown))
 
     def check_document(self, markdown):
         doc = detailed.document_from_markdown("HB1001", "90R", "introduced", markdown)
-        plain = pipeline.plain_paragraphs(markdown)
+        plain = common.plain_paragraphs(markdown)
         self.assertEqual(doc["pages"], plain)
         self.assertEqual(doc["input_format"], "markdown")
         for span_id, span in doc["spans"].items():
@@ -110,7 +114,7 @@ class MarkdownDocumentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.write_text(root)
-            doc = pipeline.load_markdown_document("HB1", root)
+            doc = review_documents.load_markdown_document("HB1", root)
             self.assertEqual(doc["input_format"], "markdown")
             self.assertEqual(doc["version"], "introduced")
 
@@ -118,24 +122,24 @@ class MarkdownDocumentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.write_text(root, sha="0" * 64)
-            with self.assertRaises(pipeline.DOWNLOAD_ERRORS):
-                pipeline.load_markdown_document("HB1", root)
-            with self.assertRaises(pipeline.DOWNLOAD_ERRORS):
-                pipeline.load_markdown_document("HB1", root, version="E")
-            with self.assertRaises(pipeline.DOWNLOAD_ERRORS):
-                pipeline.load_markdown_document("HB2", root)
+            with self.assertRaises(review_queue.DOWNLOAD_ERRORS):
+                review_documents.load_markdown_document("HB1", root)
+            with self.assertRaises(review_queue.DOWNLOAD_ERRORS):
+                review_documents.load_markdown_document("HB1", root, version="E")
+            with self.assertRaises(review_queue.DOWNLOAD_ERRORS):
+                review_documents.load_markdown_document("HB2", root)
 
     def test_cli_defaults(self):
-        args = pipeline.build_parser().parse_args(["--cache-dir", "x"])
+        args = review_worker.build_parser().parse_args(["--cache-dir", "x"])
         self.assertEqual((args.input, args.text_dir, args.question_effort), ("pdf", None, "medium"))
 
     def test_question_effort(self):
         doc = detailed.document_from_pages("HB1", "90R", "introduced", ["The commission shall publish maps."])
         question = {"id": "q", "question": "?", "affected_claims": ["summary"], "span_ids": ["P001S001"]}
         result = {"summary": {"text": "x", "evidence": []}}
-        self.assertEqual(pipeline.resolution_request(question, result, doc, [], "medium")["reasoning"],
+        self.assertEqual(review_questions.resolution_request(question, result, doc, [], "medium")["reasoning"],
                          {"effort": "medium"})
-        self.assertEqual(pipeline.resolution_request(question, result, doc, [])["reasoning"], {"effort": "high"})
+        self.assertEqual(review_questions.resolution_request(question, result, doc, [])["reasoning"], {"effort": "high"})
         first = classification.build_request(doc, detailed.load_registry())
         self.assertEqual(first["reasoning"], {"effort": "high"})
 

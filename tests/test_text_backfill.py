@@ -10,7 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import sync_ftp
+from atlas.sync import texts as sync_texts
 
 TLC = 'ftp://ftp.legis.state.tx.us/bills/90R/billtext/HTML/house_bills/HB01000_HB01099/'
 HTML = '<html><body><table><tr><td>&#xA0;</td><td>&#xA0;&#xA0;SECTION&#xA0;1.&#xA0;&#xA0;Text.</td></tr></table></body></html>'
@@ -31,7 +31,7 @@ def bill(number):
             'text_versions': [{'code': 'I', 'name': 'Introduced', 'html': f'{TLC}HB0{number}I.HTM'}]}
 
 
-OFF_TURN = next(t for t in range(24) if not any(sync_ftp.text_recheck_due(f'HB{n}', t) for n in (1001, 1002)))
+OFF_TURN = next(t for t in range(24) if not any(sync_texts.text_recheck_due(f'HB{n}', t) for n in (1001, 1002)))
 
 
 class Backfill(unittest.TestCase):
@@ -58,7 +58,7 @@ class Backfill(unittest.TestCase):
             return HTML.encode()
 
         with mock.patch('atlas.sync.ftp.ftp_bytes', fetch), mock.patch('builtins.print'):
-            counts = sync_ftp.sync_texts(self.conn, self.bills, self.text, 400, turn=OFF_TURN)
+            counts = sync_texts.sync_texts(self.conn, self.bills, self.text, 400, turn=OFF_TURN)
         return counts, reads
 
     def test_an_unfingerprinted_text_gains_the_official_hash_and_nothing_else_changes(self):

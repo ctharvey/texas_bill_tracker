@@ -9,9 +9,10 @@ from unittest import mock
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-import sync_ftp
-from sync_ftp import parse_bill_xml, parse_bill_number, infer_status, normalize_date, synchronize, choose_generated_at
-from sync_ftp import bill_text_markdown, plain_paragraphs, sync_texts
+from atlas.sync import texts as sync_texts_module
+from atlas.sync.parse import parse_bill_xml, parse_bill_number, infer_status, normalize_date
+from atlas.sync.snapshot import synchronize, choose_generated_at
+from atlas.sync.texts import bill_text_markdown, plain_paragraphs, sync_texts
 
 
 class BillParserTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class BillParserTests(unittest.TestCase):
         self.assertNotIn('companions', bill)
 
     def test_bill_order_compares_numbers(self):
-        from sync_ftp import bill_order
+        from atlas.common import bill_order
         self.assertEqual(sorted(['HB100', 'HB99', 'SB2', 'HB9', 'HJR10'], key=bill_order), ['HB9', 'HB99', 'HB100', 'HJR10', 'SB2'])
 
     def test_official_subjects_parsed_without_codes(self):
@@ -339,7 +340,7 @@ class SyncTextsTests(unittest.TestCase):
                  'soon. In the meantime, please see the PDF for the content of this bill.</span></p></div></body></html>')
 
     def test_placeholder_is_not_posted_not_failed(self):
-        with self.assertRaises(sync_ftp.TextNotPosted):
+        with self.assertRaises(sync_texts_module.TextNotPosted):
             bill_text_markdown(self.PLACEHOLDER,'HB 1','X')
         with tempfile.TemporaryDirectory() as tmp:
             counts,_=self.run_sync(tmp,self.bills(codes=('I',)),side_effect=lambda conn,path:self.PLACEHOLDER.encode('cp1252'))

@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import sync_ftp
+from atlas.sync import snapshot as sync_snapshot
 
 PATHS = [f'/x/HB{i:05}.xml' for i in range(1, 10)]
 BREAK_AT = 6  # the first connection serves PATHS[:6], then goes out of step for good
@@ -112,8 +113,8 @@ class Reconnect(unittest.TestCase):
 
         first = Conn()
         _, stats = run(first, breaks_midway(first), reconnect)  # every new connection is out of step too
-        self.assertEqual(len(made), sync_ftp.MAX_RECONNECTS)
-        self.assertEqual(stats['reconnects'], sync_ftp.MAX_RECONNECTS)
+        self.assertEqual(len(made), sync_snapshot.MAX_RECONNECTS)
+        self.assertEqual(stats['reconnects'], sync_snapshot.MAX_RECONNECTS)
         self.assertEqual(stats['transfer_errors'], 3)
         self.assertTrue(stats['incomplete'])
 
@@ -142,7 +143,7 @@ class Status(unittest.TestCase):
         snapshot = {'generated_at': '2026-11-19T08:18:56Z', 'bills': []}
         stats = {'listed': 1651, 'transfer_errors': 0, 'incomplete': False, 'reconnects': 1}
         argv = ['sync_ftp.py', '--out', str(out)]
-        with mock.patch.object(sys, 'argv', argv), mock.patch.object(sync_ftp.ftplib, 'FTP'), \
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(ftplib, 'FTP'), \
                 mock.patch.object(sync_ftp, 'synchronize', lambda *a: (snapshot, stats)), \
                 mock.patch.object(sync_ftp, 'sync_history', lambda *a: {}), \
                 mock.patch.object(sync_ftp, 'sync_texts', lambda *a: {}), \
@@ -158,7 +159,7 @@ class Status(unittest.TestCase):
 
     def test_status_stays_outside_the_purged_paths(self):
         import purge_cache
-        self.assertFalse(any(sync_ftp.STATUS_NAME.startswith(p) for p in purge_cache.PATHS))
+        self.assertFalse(any(sync_snapshot.STATUS_NAME.startswith(p) for p in purge_cache.PATHS))
 
 
 if __name__ == '__main__':

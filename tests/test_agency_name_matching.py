@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from atlas.extraction import extract_bill as detailed  # noqa: E402
-import review_pipeline as pipeline  # noqa: E402
+from atlas.review.publish import agencies as review_publish_agencies  # noqa: E402
 
 NAMES = {a["id"]: a["name"] for a in detailed.load_registry() if a["id"] != "all-state-agencies"}
 
@@ -15,12 +15,12 @@ def agency(name, registry_id=None, impact="direct"):
 
 
 def named(name, registry_id=None, names=NAMES):
-    return pipeline.agency_id_for(agency(name, registry_id), {}, names)
+    return review_publish_agencies.agency_id_for(agency(name, registry_id), {}, names)
 
 
 class NameKeyTests(unittest.TestCase):
     def test_case_accents_punctuation_and_texas_are_ignored(self):
-        key = pipeline.agency_name_key
+        key = review_publish_agencies.agency_name_key
         self.assertEqual(key("Railroad Commission of Texas"), "railroad commission")
         self.assertEqual(key("the Texas Railroad Commission"), "railroad commission")
         self.assertEqual(key("TEXAS A&M UNIVERSITY"), key("Texas A and M University"))
@@ -29,7 +29,7 @@ class NameKeyTests(unittest.TestCase):
         self.assertEqual(key(""), "")
 
     def test_listed_names_do_not_collide(self):
-        keys = [pipeline.agency_name_key(n) for n in NAMES.values()]
+        keys = [review_publish_agencies.agency_name_key(n) for n in NAMES.values()]
         self.assertEqual(len(keys), len(set(keys)))
 
 
@@ -65,7 +65,7 @@ class UnmappedNameTests(unittest.TestCase):
         self.assertIsNone(named("Example Board", names=names))
 
     def test_no_registry_means_no_mapping(self):
-        self.assertIsNone(pipeline.agency_id_for(agency("Texas Education Agency"), {}, None))
+        self.assertIsNone(review_publish_agencies.agency_id_for(agency("Texas Education Agency"), {}, None))
 
 
 class MappedNameTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class MappedNameTests(unittest.TestCase):
 
 class PublicAgenciesTests(unittest.TestCase):
     def publish(self, *agencies):
-        return [(a["id"], a["name"]) for a in pipeline.public_agencies(list(agencies), {}, NAMES)]
+        return [(a["id"], a["name"]) for a in review_publish_agencies.public_agencies(list(agencies), {}, NAMES)]
 
     def test_matched_labels_take_the_listed_name(self):
         self.assertEqual(self.publish(agency("state auditor")), [("sao", NAMES["sao"])])

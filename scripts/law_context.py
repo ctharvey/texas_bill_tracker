@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-import build_feeds
+from atlas.feeds.statutes import parse as feeds_statutes_parse
 
 FORMAT = "texas-bill-law-context-v1"
 SECTION_TEXT_MAX = 2000   # Characters of one section's current text.
@@ -104,15 +104,15 @@ def build(markdown: str, law_dir: Path) -> list[dict]:
     the sections of each repealed chapter, while the text budget lasts."""
     law = LawCopy(law_dir)
     names = (law.top.get("codes") or {})
-    sections, _ = build_feeds.bill_statutes(markdown)
-    chapters = build_feeds.bill_chapters(markdown)
+    sections, _ = feeds_statutes_parse.bill_statutes(markdown)
+    chapters = feeds_statutes_parse.bill_chapters(markdown)
     wanted_sections = [(key, entry["kind"]) for key, entry in sections.items() if entry["kind"] in ("amend", "repeal")]
     for key, _ in wanted_sections:  # The chapter of every changed section gets its heading too.
         code, number = key.split(" ")
         found = law.section_chapter(code, number)
         if found and f"{code} {found[0].upper()}" not in chapters:
             chapters[f"{code} {found[0].upper()}"] = "contains_changed_section"
-    rank = dict(build_feeds.CHAPTER_RANK, contains_changed_section=0)
+    rank = dict(feeds_statutes_parse.CHAPTER_RANK, contains_changed_section=0)
     headings, texts = [], []
     for key, action in sorted(chapters.items(), key=lambda kv: (-rank[kv[1]], kv[0])):
         code, number = key.split(" ")
@@ -120,7 +120,7 @@ def build(markdown: str, law_dir: Path) -> list[dict]:
         if not found:
             continue  # A new chapter, or one not in current law.
         chapter, entry = found
-        name = (names.get(code) or {}).get("name") or build_feeds.CODE_NAME.get(code, code)
+        name = (names.get(code) or {}).get("name") or feeds_statutes_parse.CODE_NAME.get(code, code)
         text = entry.get("heading") or f"CHAPTER {chapter}"
         if action == "repeal":
             listed = [s[1] for s in entry.get("sections", [])]
@@ -150,7 +150,7 @@ def build(markdown: str, law_dir: Path) -> list[dict]:
         if used + len(text) > BILL_TEXT_MAX:
             continue
         used += len(text)
-        name = (names.get(code) or {}).get("name") or build_feeds.CODE_NAME.get(code, code)
+        name = (names.get(code) or {}).get("name") or feeds_statutes_parse.CODE_NAME.get(code, code)
         items.append({"kind": "section", "code": code, "chapter": found[0], "action": action,
                       "section": f"{name} Section {number}", "text": text, "trimmed": trimmed,
                       "source_url": OFFICIAL_CHAPTER.format(code=code, chapter=found[0]),

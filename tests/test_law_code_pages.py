@@ -11,7 +11,11 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds.law import codes as feeds_law_codes
+from atlas.feeds.law import chapters as feeds_law_chapters
+from atlas.feeds.law import pages as feeds_law_pages
+from atlas.feeds import sitemaps as feeds_sitemaps
+from atlas.feeds.statutes import index as feeds_statutes_index
 import check_pages
 import deploy_static as deploy
 
@@ -44,7 +48,7 @@ class CodePages(unittest.TestCase):
         (self.law / 'index.json').write_text(json.dumps(LAW), 'utf-8')
         self.share = self.tmp / 'share' / 'law'
         self.changed = []
-        self.paths = bf.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL, changed=self.changed)
+        self.paths = feeds_law_codes.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL, changed=self.changed)
         self.read = lambda rel: (self.share / rel).read_text('utf-8')
 
     def test_writes_the_index_and_one_page_per_tracked_code_with_chapters(self):
@@ -98,21 +102,21 @@ class CodePages(unittest.TestCase):
 
     def test_unchanged_pages_are_not_reported_again(self):
         changed = []
-        bf.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL, changed=changed)
+        feeds_law_codes.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL, changed=changed)
         self.assertEqual(changed, [])
 
     def test_nothing_without_the_shell_or_the_law_copy(self):
         out = self.tmp / 'other'
-        self.assertEqual(bf.write_law_code_pages(INDEX, out, law_dir=self.law, shell=None), [])
-        self.assertEqual(bf.write_law_code_pages(INDEX, out, law_dir=self.tmp / 'missing', shell=SHELL), [])
-        self.assertEqual(bf.write_law_code_pages(INDEX, out, law_dir=None, shell=SHELL), [])
+        self.assertEqual(feeds_law_codes.write_law_code_pages(INDEX, out, law_dir=self.law, shell=None), [])
+        self.assertEqual(feeds_law_codes.write_law_code_pages(INDEX, out, law_dir=self.tmp / 'missing', shell=SHELL), [])
+        self.assertEqual(feeds_law_codes.write_law_code_pages(INDEX, out, law_dir=None, shell=SHELL), [])
         self.assertFalse(out.exists())
 
     def test_existing_section_and_chapter_pages_are_left_alone(self):
         (self.share / 'PE').mkdir()
         (self.share / 'PE' / '46.html').write_text('chapter', 'utf-8')
-        bf.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL)
-        bf.write_law_chapter_pages(INDEX, self.share, law_dir=self.law, shell=SHELL)
+        feeds_law_codes.write_law_code_pages(INDEX, self.share, law_dir=self.law, shell=SHELL)
+        feeds_law_chapters.write_law_chapter_pages(INDEX, self.share, law_dir=self.law, shell=SHELL)
         self.assertTrue((self.share / 'PE.html').is_file())
         self.assertTrue((self.share / 'index.html').is_file())
 
@@ -126,9 +130,9 @@ class CodeBreadcrumbs(unittest.TestCase):
 
     def test_section_and_chapter_pages_name_their_code_page(self):
         site = 'https://billatlas.org/'
-        chapter = bf.law_chapter_page('PE 46', bf.chapter_groups(INDEX)['PE 46'], 'WEAPONS', shell=SHELL)
+        chapter = feeds_law_chapters.law_chapter_page('PE 46', feeds_statutes_index.chapter_groups(INDEX)['PE 46'], 'WEAPONS', shell=SHELL)
         self.assertEqual(self.crumbs(chapter), [site, f'{site}law', f'{site}law/PE', f'{site}law/PE/46'])
-        section = bf.law_page('PE 46.02', INDEX['sections']['PE 46.02'], 'Penal Code', None, shell=SHELL)
+        section = feeds_law_pages.law_page('PE 46.02', INDEX['sections']['PE 46.02'], 'Penal Code', None, shell=SHELL)
         self.assertEqual(self.crumbs(section), [site, f'{site}law', f'{site}law/PE', f'{site}law/PE/46',
                                                 f'{site}law/PE/46.02'])
 
@@ -136,7 +140,7 @@ class CodeBreadcrumbs(unittest.TestCase):
 class CodeSitemap(unittest.TestCase):
     def test_code_paths_go_in_the_laws_sitemap_with_their_newest_day(self):
         copied = {'PE': '2026-11-01', 'HS': '2026-11-02'}
-        rows = bf.sitemap_entries({'bills': []}, paths=['law', 'law/PE', 'law/HS', 'today'], index=INDEX, copied=copied)
+        rows = feeds_sitemaps.sitemap_entries({'bills': []}, paths=['law', 'law/PE', 'law/HS', 'today'], index=INDEX, copied=copied)
         laws = dict(rows['laws'])
         self.assertEqual(laws['https://billatlas.org/law/PE'], '2026-11-10')
         self.assertEqual(laws['https://billatlas.org/law/HS'], '2026-11-12')

@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tests'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds.law import pages as feeds_law_pages
+from atlas.feeds.law import chapters as feeds_law_chapters
 import deploy_static as deploy
 from test_law_chapters import INDEX
 
@@ -32,9 +33,9 @@ def content(page: str) -> str:
 
 class LawPagesInShell(unittest.TestCase):
     def setUp(self):
-        self.section = bf.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT, shell=SHELL)
+        self.section = feeds_law_pages.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT, shell=SHELL)
         with tempfile.TemporaryDirectory() as tmp:
-            bf.write_law_chapter_pages(INDEX, Path(tmp), shell=SHELL)
+            feeds_law_chapters.write_law_chapter_pages(INDEX, Path(tmp), shell=SHELL)
             self.chapter = (Path(tmp) / 'PE' / '46.html').read_text('utf-8')
 
     def test_each_is_the_site_page_tagged_with_its_static_view(self):
@@ -87,12 +88,12 @@ class LawPagesInShell(unittest.TestCase):
         version = re.compile(r'<meta name="page-version" content="([0-9a-f]+)">')
         other_shell = SHELL.replace('<footer', '<footer data-x="1"', 1)
         self.assertNotEqual(other_shell, SHELL)
-        again = bf.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT, shell=other_shell)
+        again = feeds_law_pages.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT, shell=other_shell)
         self.assertNotEqual(again, self.section)
         self.assertEqual(version.search(again).group(1), version.search(self.section).group(1))
 
     def test_without_a_shell_the_pages_stay_standalone(self):
-        page = bf.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT)
+        page = feeds_law_pages.law_page('PE 46.06', ENTRY, 'Penal Code', CURRENT)
         self.assertIn('location.replace("https://billatlas.org/#statute?law=PE&sec=46.06")', page)
         self.assertNotIn('data-static-view', page)
 

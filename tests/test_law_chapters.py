@@ -10,7 +10,11 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
-import build_feeds  # noqa: E402
+from atlas.feeds.statutes import index as feeds_statutes_index  # noqa: E402
+from atlas.feeds.law import chapters as feeds_law_chapters  # noqa: E402
+from atlas.feeds.law import pages as feeds_law_pages  # noqa: E402
+from atlas.feeds import sitemaps as feeds_sitemaps  # noqa: E402
+from atlas.feeds.statutes import parse as feeds_statutes_parse  # noqa: E402
 import sync_law  # noqa: E402
 from test_law_context import BILL as HB1094, write_law  # noqa: E402
 from test_statutes import write_bill  # noqa: E402
@@ -38,61 +42,61 @@ class ChapterIndexTests(unittest.TestCase):
 
     def test_whole_chapter_repeal_is_indexed_with_heading_and_first_seen_pair(self):
         law = write_law(self.root)
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10", law)
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10", law)
         chapters = self.index()["chapters"]
         self.assertEqual(chapters["GV 2271"], {"h": "PROHIBITION ON CONTRACTS WITH COMPANIES BOYCOTTING ISRAEL",
                                                "b": [["HB1094", "r"]]})
         self.assertEqual(chapters["GV 2274"], {"h": "", "b": [["HB1094", "r"]]})  # not in the law copy
         self.assertEqual(chapters["GV 403"]["b"], [["HB1094", "m"]])  # Subchapter T only: an amendment
-        self.assertEqual(build_feeds.CHAPTER_KEY.pattern, r"[A-Z]{2} \d+[A-Z]?")
+        self.assertEqual(feeds_statutes_parse.CHAPTER_KEY.pattern, r"[A-Z]{2} \d+[A-Z]?")
         history = json.loads((self.out / "first-seen.json").read_text("utf-8"))
         self.assertEqual(history["pairs"]["GV 2271"], {"HB1094": None})
 
     def test_cited_chapters_and_other_keys_stay_out_and_sections_are_unchanged(self):
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
         index = self.index()
         for cited in ("GV 808", "GV 809", "GV 2270", "GV 2275"):
             self.assertNotIn(cited, index["chapters"])
-        self.assertTrue(all(build_feeds.CHAPTER_KEY.fullmatch(k) and k[:2] in build_feeds.CODE_NAME for k in index["chapters"]))
+        self.assertTrue(all(feeds_statutes_parse.CHAPTER_KEY.fullmatch(k) and k[:2] in feeds_statutes_parse.CODE_NAME for k in index["chapters"]))
         self.assertEqual(sorted(index["sections"]), ["GV 2271.002", "GV 403.606"])
         self.assertEqual(index["sections"]["GV 403.606"], {"h": "CERTAIN PERSONS INELIGIBLE", "b": [["HB1094", "m"]]})
-        sections, _ = build_feeds.build_statutes({"bills": [{"id": "HB1094"}]}, self.text)
+        sections, _ = feeds_statutes_index.build_statutes({"bills": [{"id": "HB1094"}]}, self.text)
         self.assertEqual(json.dumps(sections["sections"], sort_keys=True), json.dumps(index["sections"], sort_keys=True))
 
     def test_chapter_bills_sort_like_section_bills_and_a_later_bill_is_new(self):
         write_bill(self.text, "SB5", [("I", "Introduced")], "### SECTION 1.\n\nChapter 2271, Government Code, is repealed.\n")
         write_bill(self.text, "HB2", [("I", "Introduced")], "### SECTION 1.\n\nChapter 2271, Government Code, is repealed.\n")
         both = {"bills": [{"id": "HB1094"}, {"id": "SB5"}]}
-        build_feeds.write_statutes(both, self.text, self.out, "2026-11-10")
+        feeds_statutes_index.write_statutes(both, self.text, self.out, "2026-11-10")
         self.assertEqual(self.index()["chapters"]["GV 2271"]["b"], [["HB1094", "r"], ["SB5", "r"]])
         self.assertNotIn("f", self.index()["chapters"]["GV 2271"])  # all baseline
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}, {"id": "SB5"}, {"id": "HB2"}]}, self.text, self.out, "2026-11-12")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}, {"id": "SB5"}, {"id": "HB2"}]}, self.text, self.out, "2026-11-12")
         entry = self.index()["chapters"]["GV 2271"]
         self.assertEqual(entry["b"], [["HB2", "r"], ["HB1094", "r"], ["SB5", "r"]])
         self.assertEqual(entry["f"], {"HB2": "2026-11-12"})
 
     def test_history_keeps_chapter_pairs_when_a_later_run_finds_none(self):
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
         shutil.rmtree(self.text / "HB1094")
         write_bill(self.text, "HB1094", [("I", "Introduced")],
                    "### SECTION 1.\n\nSection 403.606, Government Code, is amended to read as follows:\n\n"
                    "Sec. 403.606. CERTAIN PERSONS INELIGIBLE. Words.\n")
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-11")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-11")
         self.assertEqual(self.index()["chapters"], {})
         history = json.loads((self.out / "first-seen.json").read_text("utf-8"))
         self.assertEqual(history["pairs"]["GV 2271"], {"HB1094": None})
         shutil.rmtree(self.text / "HB1094")
         write_bill(self.text, "HB1094", [("I", "Introduced")], HB1094)
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-12")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-12")
         self.assertNotIn("f", self.index()["chapters"]["GV 2271"])  # the pair returns with its old day, not today
 
     def test_a_history_from_before_chapters_does_not_flood_and_chapter_keys_never_meet_section_keys(self):
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-10")
         old = json.loads((self.out / "first-seen.json").read_text("utf-8"))
         del old["chapters_from"]
         old["pairs"] = {k: v for k, v in old["pairs"].items() if "." in k}
         (self.out / "first-seen.json").write_text(json.dumps(old), "utf-8")
-        build_feeds.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-12")
+        feeds_statutes_index.write_statutes({"bills": [{"id": "HB1094"}]}, self.text, self.out, "2026-11-12")
         self.assertNotIn("f", self.index()["chapters"]["GV 2271"])
         self.assertEqual(json.loads((self.out / "first-seen.json").read_text("utf-8"))["chapters_from"], "2026-11-12")
 
@@ -116,8 +120,8 @@ class ChapterFeedAndPageTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_feed_combines_whole_chapter_and_section_bills_and_is_emptied_never_removed(self):
-        self.assertEqual(build_feeds.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds), (3, 0))
-        self.assertEqual(build_feeds.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds), (0, 3))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds), (3, 0))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds), (0, 3))
         root = ET.fromstring((self.feeds / "PE-46.xml").read_text("utf-8"))
         self.assertEqual(root.findtext("channel/title"), "Penal Code chapter 46 (Weapons) · Texas Bill Atlas")
         self.assertEqual(root.findtext("channel/link"), "https://billatlas.org/law/PE/46")
@@ -130,25 +134,25 @@ class ChapterFeedAndPageTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.feeds.iterdir()), ["ED-12A.xml", "PE-12.xml", "PE-46.xml"])
         # PE 46 loses everything: still there, empty.
         smaller = {"chapters": {}, "sections": {"PE 12.01": INDEX["sections"]["PE 12.01"]}}
-        build_feeds.write_law_chapter_feeds(SNAPSHOT, smaller, self.feeds)
+        feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, smaller, self.feeds)
         self.assertEqual(ET.fromstring((self.feeds / "PE-46.xml").read_text("utf-8")).findall("channel/item"), [])
         self.assertEqual(ET.fromstring((self.feeds / "ED-12A.xml").read_text("utf-8")).findall("channel/item"), [])
         # An index with no chapters writes nothing.
         before = {p.name: p.read_text("utf-8") for p in self.feeds.iterdir()}
-        self.assertEqual(build_feeds.write_law_chapter_feeds(SNAPSHOT, {"sections": {}}, self.feeds), (0, 0))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, {"sections": {}}, self.feeds), (0, 0))
         self.assertEqual(before, {p.name: p.read_text("utf-8") for p in self.feeds.iterdir()})
 
     def test_section_feeds_and_chapter_feeds_do_not_touch_each_other(self):
-        build_feeds.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds)
-        build_feeds.write_law_feeds(SNAPSHOT, INDEX, self.feeds)
+        feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, INDEX, self.feeds)
+        feeds_law_pages.write_law_feeds(SNAPSHOT, INDEX, self.feeds)
         self.assertEqual(sorted(p.name for p in self.feeds.iterdir()),
                          ["ED-12A.xml", "PE-12.01.xml", "PE-12.xml", "PE-46.06.xml", "PE-46.xml"])
-        build_feeds.write_law_chapter_feeds(SNAPSHOT, {"sections": {"PE 12.01": INDEX["sections"]["PE 12.01"]}}, self.feeds)
+        feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, {"sections": {"PE 12.01": INDEX["sections"]["PE 12.01"]}}, self.feeds)
         self.assertTrue((self.feeds / "PE-46.06.xml").exists())
 
     def test_pages_are_app_addressed_skip_unchanged_and_remove_only_stale_chapter_pages(self):
-        self.assertEqual(build_feeds.write_law_chapter_pages(INDEX, self.pages), (3, 0, 0))
-        self.assertEqual(build_feeds.write_law_chapter_pages(INDEX, self.pages), (0, 3, 0))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_pages(INDEX, self.pages), (3, 0, 0))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_pages(INDEX, self.pages), (0, 3, 0))
         page = (self.pages / "PE" / "46.html").read_text("utf-8")
         self.assertIn("<title>Penal Code Chapter 46: Weapons · Texas Bill Atlas</title>", page)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/PE/46">', page)
@@ -158,21 +162,21 @@ class ChapterFeedAndPageTests(unittest.TestCase):
         self.assertIn('location.replace("https://billatlas.org/#chapter?law=PE&ch=46")', page)
         self.assertIn("Follow it", page)
         # A section page lives in the same folder; only the stale chapter page goes.
-        build_feeds.write_law_pages(INDEX, self.pages)
+        feeds_law_pages.write_law_pages(INDEX, self.pages)
         self.assertTrue((self.pages / "PE" / "46.06.html").exists())
         smaller = {"chapters": {}, "sections": {"PE 12.01": INDEX["sections"]["PE 12.01"]}}
-        self.assertEqual(build_feeds.write_law_chapter_pages(smaller, self.pages), (0, 1, 2))  # PE 12 stays; PE 46, ED 12A go
+        self.assertEqual(feeds_law_chapters.write_law_chapter_pages(smaller, self.pages), (0, 1, 2))  # PE 12 stays; PE 46, ED 12A go
         self.assertFalse((self.pages / "PE" / "46.html").exists())
         self.assertTrue((self.pages / "PE" / "46.06.html").exists())
         self.assertTrue((self.pages / "PE" / "12.01.html").exists())
         # The section pass never removes a chapter page either.
-        build_feeds.write_law_pages(smaller, self.pages)
+        feeds_law_pages.write_law_pages(smaller, self.pages)
         self.assertTrue((self.pages / "PE" / "12.html").exists())
-        self.assertEqual(build_feeds.write_law_chapter_pages({"sections": {}}, self.pages), (0, 0, 0))
+        self.assertEqual(feeds_law_chapters.write_law_chapter_pages({"sections": {}}, self.pages), (0, 0, 0))
         self.assertTrue((self.pages / "PE" / "12.html").exists())
 
     def test_chapter_pages_are_in_the_sitemap(self):
-        entries = build_feeds.sitemap_entries({"bills": []}, law_keys=list(INDEX["sections"]) + list(INDEX["chapters"]),
+        entries = feeds_sitemaps.sitemap_entries({"bills": []}, law_keys=list(INDEX["sections"]) + list(INDEX["chapters"]),
                                               index=INDEX)
         self.assertEqual([loc for loc, _ in entries["laws"]],
                          ["https://billatlas.org/law/ED/12A", "https://billatlas.org/law/PE/12", "https://billatlas.org/law/PE/12.01",
@@ -181,10 +185,10 @@ class ChapterFeedAndPageTests(unittest.TestCase):
     def test_heading_comes_from_the_law_copy_when_the_index_has_none(self):
         law = write_law(self.root)
         index = {"sections": {"GV 403.606": {"h": "CERTAIN PERSONS INELIGIBLE", "b": [["HB1094", "m"]]}}}
-        build_feeds.write_law_chapter_pages(index, self.pages, law_dir=law)
+        feeds_law_chapters.write_law_chapter_pages(index, self.pages, law_dir=law)
         self.assertIn("Government Code Chapter 403: Comptroller of Public Accounts",
                       (self.pages / "GV" / "403.html").read_text("utf-8"))
-        build_feeds.write_law_chapter_feeds(SNAPSHOT, index, self.feeds, law_dir=law)
+        feeds_law_chapters.write_law_chapter_feeds(SNAPSHOT, index, self.feeds, law_dir=law)
         self.assertIn("Government Code chapter 403 (Comptroller of Public Accounts)",
                       (self.feeds / "GV-403.xml").read_text("utf-8"))
 
@@ -211,7 +215,7 @@ class SearchShardTests(unittest.TestCase):
         return json.loads((self.out / "search" / f"{prefix}.json").read_text("utf-8"))
 
     def test_tracked_codes_match_the_site_list(self):
-        self.assertEqual(set(sync_law.SEARCH_CODES), set(build_feeds.LAW_NAME))  # The 27 codes and CN (#20).
+        self.assertEqual(set(sync_law.SEARCH_CODES), set(feeds_statutes_parse.LAW_NAME))  # The 27 codes and CN (#20).
         self.assertEqual(len(sync_law.SEARCH_CODES), 28)
 
     def test_entry_is_in_each_word_prefix_shard_and_not_in_stop_word_shards(self):

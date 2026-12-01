@@ -10,7 +10,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds import share as feeds_share
+from atlas.feeds import write as feeds_write
 import deploy_static as deploy
 import pages
 
@@ -30,7 +31,7 @@ def content(page: str) -> str:
 
 class BillPageInShell(unittest.TestCase):
     def setUp(self):
-        self.page = bf.share_page(BILL, headline='Lets drivers keep roadkill.', shell=SHELL)
+        self.page = feeds_share.share_page(BILL, headline='Lets drivers keep roadkill.', shell=SHELL)
 
     def test_is_the_site_page_with_the_bill_in_the_content_area(self):
         self.assertIn('class="app-shell"', self.page)
@@ -74,16 +75,16 @@ class BillPageInShell(unittest.TestCase):
 
     def test_page_version_covers_the_bill_not_the_shell(self):
         other_shell = SHELL.replace('<html lang="en">', '<html lang="en" data-shell="2">')
-        moved = bf.share_page(BILL, headline='Lets drivers keep roadkill.', shell=other_shell)
+        moved = feeds_share.share_page(BILL, headline='Lets drivers keep roadkill.', shell=other_shell)
         self.assertNotEqual(moved, self.page)
-        self.assertEqual(bf._page_version(moved), bf._page_version(self.page))
-        self.assertNotEqual(bf._page_version(bf.share_page(BILL, headline='Another line.', shell=SHELL)),
-                            bf._page_version(self.page))
+        self.assertEqual(feeds_write._page_version(moved), feeds_write._page_version(self.page))
+        self.assertNotEqual(feeds_write._page_version(feeds_share.share_page(BILL, headline='Another line.', shell=SHELL)),
+                            feeds_write._page_version(self.page))
 
     def test_without_a_shell_the_standalone_page_is_unchanged(self):
-        page = bf.share_page(BILL)
+        page = feeds_share.share_page(BILL)
         self.assertIn('location.replace("https://billatlas.org/#bill?id=HB486")', page)
-        self.assertIsNone(bf._page_version(page))
+        self.assertIsNone(feeds_write._page_version(page))
 
 
 class WriteSharePagesWithShell(unittest.TestCase):
@@ -92,18 +93,18 @@ class WriteSharePagesWithShell(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             changed = []
-            bf.write_share_pages(snap, out, changed=changed)  # standalone pages, as before the shell is deployed
+            feeds_share.write_share_pages(snap, out, changed=changed)  # standalone pages, as before the shell is deployed
             self.assertEqual(changed, ['bill/HB486', 'bill/HB1'])
             changed = []
-            self.assertEqual(bf.write_share_pages(snap, out, changed=changed, shell=SHELL), (2, 0, 0))
+            self.assertEqual(feeds_share.write_share_pages(snap, out, changed=changed, shell=SHELL), (2, 0, 0))
             self.assertEqual(changed, ['bill/HB486', 'bill/HB1'])  # Moving into the shell is a real change, once.
             changed = []
-            self.assertEqual(bf.write_share_pages(snap, out, changed=changed, shell=SHELL), (0, 2, 0))
+            self.assertEqual(feeds_share.write_share_pages(snap, out, changed=changed, shell=SHELL), (0, 2, 0))
             other_shell = SHELL.replace('<html lang="en">', '<html lang="en" data-shell="2">')
-            self.assertEqual(bf.write_share_pages(snap, out, changed=changed, shell=other_shell), (2, 0, 0))
+            self.assertEqual(feeds_share.write_share_pages(snap, out, changed=changed, shell=other_shell), (2, 0, 0))
             self.assertEqual(changed, [])
             edited = {'bills': [dict(BILL, status='Referred'), {'id': 'HB1', 'caption': 'A.'}]}
-            bf.write_share_pages(edited, out, changed=changed, shell=other_shell)
+            feeds_share.write_share_pages(edited, out, changed=changed, shell=other_shell)
             self.assertEqual(changed, ['bill/HB486'])
             self.assertIn('data-shell="2"', (out / 'HB1.html').read_text('utf-8'))
 

@@ -18,7 +18,10 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline  # noqa: E402
+from atlas.review import queue as review_queue  # noqa: E402
+from atlas.review import questions as review_questions  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
+from atlas.llm import extraction_cache as llm_extraction_cache  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
 import cth_flex  # noqa: E402
 from atlas.extraction import classify_bill as classification  # noqa: E402
@@ -79,7 +82,7 @@ class FlexLoopCase(unittest.TestCase):
         self.ids = ['HB1', 'HB2', 'HB3', 'HB4', 'HB5', 'HB6', 'HB7', 'HB8']
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': i} for i in self.ids]}), 'utf-8')
         p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
-        p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
+        p = patch.object(extraction, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.sdk, self.factory, self.sleeps, self.default_factory = BillSDK(), None, [], False
         self.clock = [0.0]
         self.boundary_args = []
@@ -91,7 +94,7 @@ class FlexLoopCase(unittest.TestCase):
             self.sleeps.append(seconds); self.clock[0] += seconds
         wall = lambda: BASE_TIME + self.clock[0]
         for name, fake in (('sleep', sleep), ('monotonic', lambda: self.clock[0]), ('time', wall)):
-            p = patch.object(pipeline.time, name, side_effect=fake); p.start(); self.addCleanup(p.stop)
+            p = patch.object(time, name, side_effect=fake); p.start(); self.addCleanup(p.stop)
         # FlexClient binds time.time at import, so give it the fake wall clock explicitly.
         p = patch.object(flex_boundary, 'FlexClient',
                          side_effect=lambda *a, **k: REAL_CLIENT(*a, clock=wall, **k)); p.start(); self.addCleanup(p.stop)
@@ -111,7 +114,7 @@ class FlexLoopCase(unittest.TestCase):
         with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document',
                                                            side_effect=download or default_download), \
                 patch.object(flex_boundary, 'FlexBoundary', side_effect=self.make_boundary):
-            pipeline.main()
+            review_worker.main()
         path = self.cache / 'queue.json'
         return json.loads(path.read_text('utf-8')) if path.exists() else {}
 
@@ -127,7 +130,7 @@ class OutageTests(FlexLoopCase):
         def download(bill_id, root):
             calls.append(bill_id); raise OSError('connection refused')
         queue = self.run_main(download)
-        self.assertEqual(len(calls), pipeline.OUTAGE_LIMIT)
+        self.assertEqual(len(calls), review_queue.OUTAGE_LIMIT)
         self.assertEqual(queue['seen'], [])
         self.assertEqual(self.sdk.calls, [])
 
@@ -145,17 +148,17 @@ class OutageTests(FlexLoopCase):
     def test_repeated_provider_rejections_stop_the_run(self):
         self.sdk = BillSDK(lambda bill, n: Err(400, 'invalid_request_error'))
         queue = self.run_main()
-        self.assertEqual(len(self.sdk.calls), pipeline.OUTAGE_LIMIT)  # one send each, never retried
+        self.assertEqual(len(self.sdk.calls), review_queue.OUTAGE_LIMIT)  # one send each, never retried
         self.assertEqual(queue['seen'], [])
-        self.assertEqual(set(queue['failed']), set(self.ids[:pipeline.OUTAGE_LIMIT]))
+        self.assertEqual(set(queue['failed']), set(self.ids[:review_queue.OUTAGE_LIMIT]))
         self.assertEqual({k: v for k, v in queue['failed']['HB1'].items() if k != 'at'},
                          {'count': 1, 'stage': 'processing', 'reason': 'ApiRejected'})
         self.assertNotIn('pending', [r['state'] for r in self.ledger_rows()])
         # The next run (two minutes later under the continuous timer) does not send the rejected bills again.
         self.sdk.handler = lambda bill, n: OK
         queue = self.run_main()
-        self.assertEqual(self.sdk.calls[pipeline.OUTAGE_LIMIT:], self.ids[pipeline.OUTAGE_LIMIT:])
-        self.assertEqual(set(queue['failed']), set(self.ids[:pipeline.OUTAGE_LIMIT]))
+        self.assertEqual(self.sdk.calls[review_queue.OUTAGE_LIMIT:], self.ids[review_queue.OUTAGE_LIMIT:])
+        self.assertEqual(set(queue['failed']), set(self.ids[:review_queue.OUTAGE_LIMIT]))
 
     def test_successful_first_pass_marks_every_bill_seen(self):
         queue = self.run_main()
@@ -270,7 +273,7 @@ class FirstPassStatusTests(unittest.TestCase):
     def run_with(self, execute=True, daily=None, run=None, factory=None, doc=None, **_):
         boundary = REAL_BOUNDARY(self.cache, daily, run, openai_factory=factory or (lambda: self.sdk),
                                  sleep=lambda s: None, log=lambda t: None)
-        out = pipeline.run_document(doc or self.doc, [], self.cache, boundary, execute)
+        out = review_questions.run_document(doc or self.doc, [], self.cache, boundary, execute)
         self.assertEqual(self.sdk.calls, [])  # none of these obstacles may reach the provider
         return out
 
@@ -384,7 +387,7 @@ class LedgerDayTests(unittest.TestCase):
         self.path.write_text(json.dumps({'2026-11-10': {'old': {'state': 'returned', 'cost': 0.999, 'reserved': 0}}}))
         b = self.boundary()
         with patch.object(b.spend, 'day', return_value='2026-11-10'):
-            with self.assertRaises(pipeline.BudgetExceeded):
+            with self.assertRaises(llm_extraction_cache.BudgetExceeded):
                 self.go(b)
         self.assertEqual(self.sdk.calls, [])
 
@@ -395,7 +398,7 @@ class LedgerDayTests(unittest.TestCase):
 
     def test_oversized_request_is_a_long_context_not_submitted(self):
         big = {**self.request, 'input': 'x' * 300000}
-        with self.assertRaises(pipeline.LongContext) as caught:
+        with self.assertRaises(llm_extraction_cache.LongContext) as caught:
             self.go(self.boundary(), big)
         self.assertIsInstance(caught.exception, NotSubmitted)
         self.assertEqual(self.sdk.calls, [])

@@ -15,7 +15,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline  # noqa: E402
+from atlas.review.publish import status as review_publish_status  # noqa: E402
+from atlas.extraction import extract_bill as extraction_extract_bill  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
+from atlas.review import documents as review_documents  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
 from atlas.extraction import classify_bill as classification  # noqa: E402
 
@@ -101,7 +104,7 @@ class StagesCase(unittest.TestCase):
         self.versions, self.docs = {}, {}
         self.overrides = {}  # (name) -> callable(bill, text) -> body | exception, replaces the default reply
         self.changes, self.update_uncertainties, self.first_uncertainties = GOOD_CHANGES, [], []
-        p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
+        p = patch.object(extraction_extract_bill, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.sdk = FakeSDK(self)
 
     # ---- fixtures ----
@@ -166,7 +169,7 @@ class StagesCase(unittest.TestCase):
         out = io.StringIO()
         with patch.object(sys, 'argv', argv + list(extra)), patch.object(flex_boundary, 'FlexBoundary', side_effect=make), \
                 contextlib.redirect_stdout(out):
-            pipeline.main()
+            review_worker.main()
         return out.getvalue()
 
     def sent_since(self, mark):
@@ -254,7 +257,7 @@ class StageTwoTests(StagesCase):
         self.run_main()
         self.assertEqual(self.sent_since(mark), [('HB1', UPDATE)])  # no question request from the I document
         review = self.review()
-        h_spans = set(pipeline.load_markdown_document('HB1', self.text, 'H')['spans'])
+        h_spans = set(review_documents.load_markdown_document('HB1', self.text, 'H')['spans'])
         self.assertNotIn(old_span, h_spans)
         ids = [s for q in review['pending_questions'] for s in q['span_ids']]
         self.assertTrue(ids and set(ids) <= h_spans, ids)
@@ -401,7 +404,7 @@ class ReviewLeftCountTests(StagesCase):
         super().setUp()
         self.seed(['HB1', 'HB2', 'HB3'])
         self.dues = []
-        publish = pipeline.try_publish_status
+        publish = review_publish_status.try_publish_status
 
         def record(out, queue, **kwargs):
             review = (kwargs.get('passes') or {}).get('review')
@@ -460,7 +463,7 @@ class ParserTests(unittest.TestCase):
             argv = ['review_pipeline.py', '--cache-dir', str(Path(tmp) / 'cache'), '--stages']
             err = io.StringIO()
             with patch.object(sys, 'argv', argv), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
-                pipeline.main()
+                review_worker.main()
             self.assertEqual(caught.exception.code, 2)
             self.assertIn('--stages needs --input markdown', err.getvalue())
 

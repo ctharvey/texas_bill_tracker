@@ -10,7 +10,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_flex_worker_loop import BillSDK, FlexLoopCase, OK, capacity  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
-import review_pipeline as pipeline  # noqa: E402
+from atlas.review import queue as review_queue  # noqa: E402
+from atlas.review import questions as review_questions  # noqa: E402
+from atlas.extraction import classify_bill as extraction_classify_bill  # noqa: E402
+from atlas.review import worker as review_worker  # noqa: E402
 from atlas.llm.extraction_cache import CacheBusy  # noqa: E402
 
 TIMEOUT = 10
@@ -55,7 +58,7 @@ class ConcurrentWorkerTests(FlexLoopCase):
         # The next run, whatever its worker count, never resends HB1 and keeps it held. (OK carries no output, so
         # the other bills' first passes fail validation; their bounded retries are tested elsewhere.)
         self.sdk.handler = lambda bill, n: self.fail('Must not resend a held call')
-        with patch.object(pipeline.classification, 'MAX_FIRST_PASS_RETRIES', 0):
+        with patch.object(extraction_classify_bill, 'MAX_FIRST_PASS_RETRIES', 0):
             queue = self.run_workers(workers=3)
         self.assertEqual(sorted(self.sdk.calls), sorted(self.ids))
         self.assertEqual(queue['failed']['HB1']['stage'], 'held')
@@ -107,13 +110,13 @@ class ConcurrentWorkerTests(FlexLoopCase):
         self.assertEqual(self.sdk.calls.count('HB1'), 1)
         self.assertEqual(queue['failed']['HB1']['stage'], 'held')
         self.assertEqual(sorted(queue['seen']), sorted(self.ids[1:]))
-        self.assertNotIn('HB1', pipeline.queue_candidates(self.ids, queue))  # parked: not visited for six hours
-        later = queue['failed']['HB1']['at'] + pipeline.PARK_RETRY_S
-        self.assertEqual(pipeline.queue_candidates(self.ids, queue, now=later)[-1], 'HB1')  # then after all others
+        self.assertNotIn('HB1', review_queue.queue_candidates(self.ids, queue))  # parked: not visited for six hours
+        later = queue['failed']['HB1']['at'] + review_queue.PARK_RETRY_S
+        self.assertEqual(review_queue.queue_candidates(self.ids, queue, now=later)[-1], 'HB1')  # then after all others
         # The operator checks the usage log and releases the call: HB1's next visit sends it once more.
         [(_, key, _row)] = flex_boundary.FlexBoundary(self.cache, None, None).held()
         flex_boundary.FlexBoundary(self.cache, None, None).release_held(key)
-        queue['failed']['HB1']['at'] -= pipeline.PARK_RETRY_S
+        queue['failed']['HB1']['at'] -= review_queue.PARK_RETRY_S
         (self.cache / 'queue.json').write_text(json.dumps(queue), 'utf-8')
         self.sdk.handler = lambda bill, n: OK
         queue = self.run_workers(workers=1)
@@ -145,7 +148,7 @@ class ConcurrentWorkerTests(FlexLoopCase):
         self.assertNotIn('pending', [r['state'] for r in self.ledger_rows()])
 
     def test_same_request_in_flight_on_another_worker_is_deferred_not_fatal(self):
-        real = pipeline.run_document
+        real = review_questions.run_document
 
         def run_document(document, *args, **kwargs):
             if document['bill_id'] == 'HB3':
@@ -159,7 +162,7 @@ class ConcurrentWorkerTests(FlexLoopCase):
     def test_more_than_one_worker_needs_the_flex_transport(self):
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--workers', '2']
         with patch.object(sys, 'argv', argv), self.assertRaises(SystemExit) as refused:
-            pipeline.main()
+            review_worker.main()
         self.assertEqual(refused.exception.code, 2)
         self.assertFalse((self.cache / 'budget.json').exists())
 

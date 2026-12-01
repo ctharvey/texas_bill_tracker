@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import daily_check as dc  # noqa: E402
-import sync_ftp  # noqa: E402
+from atlas.sync import snapshot as sync_snapshot  # noqa: E402
 
 NOW = datetime(2026, 11, 19, 16, 7, tzinfo=timezone.utc)
 QUIET_DATA = "2026-11-19T08:18:56Z"  # 7.8 h before NOW
@@ -18,7 +18,7 @@ def status(checked_at, **extra):
 
 
 def test_heartbeat_matches_the_sync_job():
-    assert dc.SYNC_HEARTBEAT_HOURS == sync_ftp.HEARTBEAT.total_seconds() / 3600
+    assert dc.SYNC_HEARTBEAT_HOURS == sync_snapshot.HEARTBEAT.total_seconds() / 3600
 
 
 def test_quiet_data_with_a_recent_run_passes():

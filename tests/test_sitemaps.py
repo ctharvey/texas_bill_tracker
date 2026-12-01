@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import build_feeds as bf  # noqa: E402
+from atlas.feeds import sitemaps as feeds_sitemaps  # noqa: E402
+from atlas.feeds.statutes import index as feeds_statutes_index  # noqa: E402
 
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 SITE = "https://billatlas.org/"
@@ -30,41 +31,41 @@ def locs(rows):
 
 class Lastmod(unittest.TestCase):
     def test_bill_is_newest_of_last_action_and_review(self):
-        self.assertEqual(bf.bill_lastmod({"last_action_date": "2026-11-10T09:00"}), "2026-11-10")
-        self.assertEqual(bf.bill_lastmod({"last_action_date": "2026-11-10"}, {"reviewed_at": "2026-11-15T01:00:00Z"}), "2026-11-15")
-        self.assertEqual(bf.bill_lastmod({"last_action_date": "2026-11-10"}, {"reviewed_at": "2026-11-01"}), "2026-11-10")
-        self.assertIsNone(bf.bill_lastmod({"last_action_date": "soon"}, {"reviewed_at": "x"}))
-        self.assertIsNone(bf.bill_lastmod({}))
+        self.assertEqual(feeds_sitemaps.bill_lastmod({"last_action_date": "2026-11-10T09:00"}), "2026-11-10")
+        self.assertEqual(feeds_sitemaps.bill_lastmod({"last_action_date": "2026-11-10"}, {"reviewed_at": "2026-11-15T01:00:00Z"}), "2026-11-15")
+        self.assertEqual(feeds_sitemaps.bill_lastmod({"last_action_date": "2026-11-10"}, {"reviewed_at": "2026-11-01"}), "2026-11-10")
+        self.assertIsNone(feeds_sitemaps.bill_lastmod({"last_action_date": "soon"}, {"reviewed_at": "x"}))
+        self.assertIsNone(feeds_sitemaps.bill_lastmod({}))
 
     def test_section_is_newest_of_first_seen_days_and_copy_day(self):
-        self.assertEqual(bf.section_lastmod({"f": {"A": "2026-11-08", "B": "2026-11-02"}}, "PE", {}), "2026-11-08")
-        self.assertEqual(bf.section_lastmod({"f": {"A": "2026-11-08"}}, "PE", {"PE": "2026-11-20"}), "2026-11-20")
-        self.assertEqual(bf.section_lastmod({}, "PE", {"PE": "2026-11-20"}), "2026-11-20")
-        self.assertIsNone(bf.section_lastmod({}, "PE", {}))
-        self.assertIsNone(bf.section_lastmod(None, "PE", {}))
+        self.assertEqual(feeds_sitemaps.section_lastmod({"f": {"A": "2026-11-08", "B": "2026-11-02"}}, "PE", {}), "2026-11-08")
+        self.assertEqual(feeds_sitemaps.section_lastmod({"f": {"A": "2026-11-08"}}, "PE", {"PE": "2026-11-20"}), "2026-11-20")
+        self.assertEqual(feeds_sitemaps.section_lastmod({}, "PE", {"PE": "2026-11-20"}), "2026-11-20")
+        self.assertIsNone(feeds_sitemaps.section_lastmod({}, "PE", {}))
+        self.assertIsNone(feeds_sitemaps.section_lastmod(None, "PE", {}))
 
     def test_chapter_is_newest_over_itself_its_sections_and_the_copy(self):
-        g = bf.chapter_groups(INDEX)["PE 46"]
-        self.assertEqual(bf.chapter_lastmod(g, "PE", {}), "2026-11-08")
-        self.assertEqual(bf.chapter_lastmod(g, "PE", {"PE": "2026-11-09"}), "2026-11-09")
-        self.assertEqual(bf.chapter_lastmod({"since": {"X": "2026-11-12"}, "sections": {}}, "PE", {}), "2026-11-12")
+        g = feeds_statutes_index.chapter_groups(INDEX)["PE 46"]
+        self.assertEqual(feeds_sitemaps.chapter_lastmod(g, "PE", {}), "2026-11-08")
+        self.assertEqual(feeds_sitemaps.chapter_lastmod(g, "PE", {"PE": "2026-11-09"}), "2026-11-09")
+        self.assertEqual(feeds_sitemaps.chapter_lastmod({"since": {"X": "2026-11-12"}, "sections": {}}, "PE", {}), "2026-11-12")
 
     def test_copied_days_are_read_defensively(self):
         with tempfile.TemporaryDirectory() as tmp:
             law = Path(tmp)
-            self.assertEqual(bf.law_copied_days(law), {})
-            self.assertEqual(bf.law_copied_days(None), {})
+            self.assertEqual(feeds_sitemaps.law_copied_days(law), {})
+            self.assertEqual(feeds_sitemaps.law_copied_days(None), {})
             (law / "index.json").write_text("{", "utf-8")
-            self.assertEqual(bf.law_copied_days(law), {})
+            self.assertEqual(feeds_sitemaps.law_copied_days(law), {})
             (law / "index.json").write_text(json.dumps({"codes": {"PE": {"copied_at": "2026-11-18T10:00:00+00:00"},
                                                                   "GV": {"copied_at": "never"}, "ED": 5}}), "utf-8")
-            self.assertEqual(bf.law_copied_days(law), {"PE": "2026-11-18"})
+            self.assertEqual(feeds_sitemaps.law_copied_days(law), {"PE": "2026-11-18"})
             (law / "index.json").write_text("[]", "utf-8")
-            self.assertEqual(bf.law_copied_days(law), {})
+            self.assertEqual(feeds_sitemaps.law_copied_days(law), {})
 
     def test_entries_by_type(self):
         reviews = {"HB1": {"reviewed_at": "2026-11-14T00:00:00Z"}}
-        e = bf.sitemap_entries(BILLS, law_keys=list(INDEX["sections"]), members=[MEMBER, {"code": "x"}],
+        e = feeds_sitemaps.sitemap_entries(BILLS, law_keys=list(INDEX["sections"]), members=[MEMBER, {"code": "x"}],
                                paths=["topic/water", "agency/txdot", "today", "about/method"], reviews=reviews,
                                index=INDEX, copied={"PE": "2026-11-01"}, roster=ROSTER, pages_data=PAGES)
         self.assertEqual(locs(e["bills"]), {SITE + "bill/HB1": "2026-11-14", SITE + "bill/HB2": "2026-11-12",
@@ -78,8 +79,8 @@ class Lastmod(unittest.TestCase):
             self.assertEqual(rows, sorted(rows))
 
     def test_member_without_bills_or_roster_has_no_lastmod(self):
-        self.assertEqual(bf.sitemap_entries(BILLS, members=[MEMBER])["members"], [(SITE + "member/A4395/daniel-alders", None)])
-        self.assertEqual(bf.sitemap_entries({"bills": []}, members=[MEMBER], roster=ROSTER)["members"][0][1], None)
+        self.assertEqual(feeds_sitemaps.sitemap_entries(BILLS, members=[MEMBER])["members"], [(SITE + "member/A4395/daniel-alders", None)])
+        self.assertEqual(feeds_sitemaps.sitemap_entries({"bills": []}, members=[MEMBER], roster=ROSTER)["members"][0][1], None)
 
 
 class Files(unittest.TestCase):
@@ -95,7 +96,7 @@ class Files(unittest.TestCase):
         return sorted(p.name for p in (self.root / "sitemaps").iterdir()) if (self.root / "sitemaps").exists() else []
 
     def test_index_shape_and_child_lastmod(self):
-        bf.write_sitemaps(self.path, BILLS, SITE, ["PE 46.06"], [MEMBER], ["topic/water"], index=INDEX, roster=ROSTER,
+        feeds_sitemaps.write_sitemaps(self.path, BILLS, SITE, ["PE 46.06"], [MEMBER], ["topic/water"], index=INDEX, roster=ROSTER,
                           pages_data=PAGES)
         root = ET.fromstring(self.path.read_text("utf-8"))
         self.assertEqual(root.tag, "{%s}sitemapindex" % NS["s"])
@@ -112,7 +113,7 @@ class Files(unittest.TestCase):
                          ["2026-11-10", "2026-11-12", None])
 
     def test_index_omits_lastmod_when_a_child_has_none_and_lists_only_existing_children(self):
-        bf.write_sitemaps(self.path, {"bills": [{"id": "HB1"}]}, SITE)
+        feeds_sitemaps.write_sitemaps(self.path, {"bills": [{"id": "HB1"}]}, SITE)
         root = ET.fromstring(self.path.read_text("utf-8"))
         entries = root.findall("s:sitemap", NS)
         self.assertEqual([e.findtext("s:loc", namespaces=NS) for e in entries],
@@ -125,21 +126,21 @@ class Files(unittest.TestCase):
         folder.mkdir()
         (folder / "members.xml").write_text("old", "utf-8")
         (folder / "other.xml").write_text("keep", "utf-8")
-        bf.write_sitemaps(self.path, BILLS, SITE)
+        feeds_sitemaps.write_sitemaps(self.path, BILLS, SITE)
         self.assertEqual(self.children(), ["bills.xml", "other.xml", "pages.xml"])
         self.assertNotIn("members.xml", self.path.read_text("utf-8"))
 
     def test_unchanged_run_rewrites_nothing(self):
-        bf.write_sitemaps(self.path, BILLS, SITE)
+        feeds_sitemaps.write_sitemaps(self.path, BILLS, SITE)
         before = {p: p.stat().st_mtime_ns for p in [self.path, *(self.root / "sitemaps").iterdir()]}
-        bf.write_sitemaps(self.path, BILLS, SITE)
+        feeds_sitemaps.write_sitemaps(self.path, BILLS, SITE)
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in before})
 
     def test_a_child_over_the_url_limit_is_refused(self):
-        rows = [(f"{SITE}bill/HB{i}", None) for i in range(bf.SITEMAP_MAX_URLS)]
-        self.assertIn("</urlset>", bf.render_urlset(rows))
+        rows = [(f"{SITE}bill/HB{i}", None) for i in range(feeds_sitemaps.SITEMAP_MAX_URLS)]
+        self.assertIn("</urlset>", feeds_sitemaps.render_urlset(rows))
         with self.assertRaises(ValueError):
-            bf.render_urlset(rows + [(SITE + "bill/HB0", None)])
+            feeds_sitemaps.render_urlset(rows + [(SITE + "bill/HB0", None)])
 
 
 if __name__ == "__main__":

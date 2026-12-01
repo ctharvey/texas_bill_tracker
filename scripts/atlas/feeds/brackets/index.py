@@ -7,8 +7,8 @@ import re
 
 from atlas.feeds.brackets.parse import bill_brackets
 from atlas.paths import REPO_ROOT, SCRIPTS_DIR
-# Statute helpers still live in build_feeds.py; it imports this package lazily, so this import is not circular.
-from build_feeds import _latest_text, write_if_changed
+from atlas.feeds.statutes.parse import _latest_text
+from atlas.feeds.write import write_if_changed
 
 # Population brackets: "a county with a population of more than four million" resolved to the places that meet the
 # population test under the 2020 census. Extra conditions ("adjacent to ...") are flagged, never resolved.

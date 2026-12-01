@@ -12,7 +12,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds import members as feeds_members
+from atlas.feeds import sitemaps as feeds_sitemaps
 import deploy_static as deploy
 
 SHELL = deploy.shell_page((ROOT / 'index.html').read_text(encoding='utf-8').encode()).decode()
@@ -43,7 +44,7 @@ class MemberPages(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.counts = bf.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=SHELL)
+        self.counts = feeds_members.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=SHELL)
         self.alders = (self.tmp / 'A4395.html').read_text('utf-8')
 
     def test_one_page_per_member_bills_or_not(self):
@@ -78,26 +79,26 @@ class MemberPages(unittest.TestCase):
         self.assertIn('https://billatlas.org/live/feeds/members/A4395.xml', body)
 
     def test_no_bills_says_so(self):
-        bf.write_member_pages({'bills': []}, ROSTER, self.tmp, shell=SHELL)
+        feeds_members.write_member_pages({'bills': []}, ROSTER, self.tmp, shell=SHELL)
         self.assertIn('No bills by this member in this snapshot yet.', (self.tmp / 'A4395.html').read_text('utf-8'))
 
     def test_rewrites_only_changes_and_removes_departed_members(self):
         (self.tmp / 'A9999.html').write_text('old', 'utf-8')
         (self.tmp / 'notes.txt').write_text('keep', 'utf-8')
-        self.assertEqual(bf.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=SHELL), (0, 2, 1))
+        self.assertEqual(feeds_members.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=SHELL), (0, 2, 1))
         self.assertFalse((self.tmp / 'A9999.html').exists())
         self.assertTrue((self.tmp / 'notes.txt').exists())
 
     def test_without_a_shell_or_a_roster_nothing_changes(self):
-        self.assertEqual(bf.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=None), (0, 0, 0))
-        self.assertEqual(bf.write_member_pages(SNAPSHOT, {}, self.tmp, shell=SHELL), (0, 0, 0))
+        self.assertEqual(feeds_members.write_member_pages(SNAPSHOT, ROSTER, self.tmp, shell=None), (0, 0, 0))
+        self.assertEqual(feeds_members.write_member_pages(SNAPSHOT, {}, self.tmp, shell=SHELL), (0, 0, 0))
         self.assertTrue((self.tmp / 'A4395.html').exists())
 
     def test_sitemap_lists_member_addresses(self):
-        locs = [loc for loc, _ in bf.sitemap_entries(SNAPSHOT, members=list(ROSTER.values()) + [{'code': 'x'}])['members']]
+        locs = [loc for loc, _ in feeds_sitemaps.sitemap_entries(SNAPSHOT, members=list(ROSTER.values()) + [{'code': 'x'}])['members']]
         self.assertEqual(locs, ['https://billatlas.org/member/A2150/rafael-anchia',
                                 'https://billatlas.org/member/A4395/daniel-alders'])
-        self.assertEqual(bf.sitemap_entries(SNAPSHOT)['members'], [])
+        self.assertEqual(feeds_sitemaps.sitemap_entries(SNAPSHOT)['members'], [])
 
 
 class SlugMatchesTheApp(unittest.TestCase):
@@ -105,8 +106,8 @@ class SlugMatchesTheApp(unittest.TestCase):
              "D'Wayne Example, Jr.", '  ', '', 'x' * 70, 'A ' * 40]
 
     def test_known_slugs(self):
-        self.assertEqual(bf.slugify('Rafael Anchía'), 'rafael-anchia')
-        self.assertEqual(bf.member_path({'code': 'A1', 'full_name': '  '}), 'member/A1')
+        self.assertEqual(feeds_members.slugify('Rafael Anchía'), 'rafael-anchia')
+        self.assertEqual(feeds_members.member_path({'code': 'A1', 'full_name': '  '}), 'member/A1')
 
     def test_same_as_routes_js_for_every_roster_name(self):
         node = shutil.which('node')
@@ -119,7 +120,7 @@ class SlugMatchesTheApp(unittest.TestCase):
                   "process.stdout.write(JSON.stringify(JSON.parse(s).map(slugify))));")
         done = subprocess.run([node, '--input-type=module', '-e', script], input=json.dumps(names), cwd=ROOT,
                               capture_output=True, text=True, encoding='utf-8', check=True)
-        self.assertEqual(json.loads(done.stdout), [bf.slugify(n) for n in names])
+        self.assertEqual(json.loads(done.stdout), [feeds_members.slugify(n) for n in names])
 
 
 if __name__ == '__main__':

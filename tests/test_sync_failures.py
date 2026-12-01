@@ -54,7 +54,7 @@ class FailuresFile(unittest.TestCase):
             return {}
 
         argv = ['sync_ftp.py', '--out', str(out), '--failures-file', str(failures)]
-        with mock.patch.object(sys, 'argv', argv), mock.patch.object(sync_ftp.ftplib, 'FTP'), \
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(ftplib, 'FTP'), \
                 mock.patch.object(sync_ftp, 'synchronize', lambda *a: (snapshot, stats)), \
                 mock.patch.object(sync_ftp, 'sync_history', history), \
                 mock.patch.object(sync_ftp, 'sync_texts', lambda *a: {}), \

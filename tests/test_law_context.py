@@ -9,10 +9,12 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import build_feeds  # noqa: E402
+from atlas.feeds.statutes import parse as feeds_statutes_parse  # noqa: E402
 from atlas.extraction import classify_bill as classification  # noqa: E402
 from atlas.extraction import extract_bill as detailed  # noqa: E402
 import law_context  # noqa: E402
+from atlas.review import queue as review_queue  # noqa: E402
+from atlas.review import rebinding as review_rebinding  # noqa: E402
 
 # Shapes taken from real 89R/90R bills: HB1094 (repealer list, unqualified chapters in an amended section),
 # HB829 (subchapter repeal citing a session-law chapter), HB1093 (subchapter named after the chapter),
@@ -55,7 +57,7 @@ The following provisions are repealed:
 
 class BillChapterTests(unittest.TestCase):
     def test_whole_chapter_repeals_parts_and_references(self):
-        found = build_feeds.bill_chapters(BILL)
+        found = feeds_statutes_parse.bill_chapters(BILL)
         self.assertEqual({k: v for k, v in found.items() if v == "repeal"},
                          {"GV 2271": "repeal", "GV 2274": "repeal", "GV 2276": "repeal", "OC 802": "repeal"})
         self.assertEqual(found["GV 808"], "cited")   # unqualified chapter in a Government Code section
@@ -66,7 +68,7 @@ class BillChapterTests(unittest.TestCase):
         self.assertNotIn("GV 377", found)            # a session-law chapter, not a code chapter
 
     def test_section_index_is_unchanged_by_chapter_parsing(self):
-        sections, _ = build_feeds.bill_statutes(BILL)
+        sections, _ = feeds_statutes_parse.bill_statutes(BILL)
         self.assertEqual({k: v["kind"] for k, v in sections.items()}, {"GV 403.606": "amend", "GV 2271.002": "repeal"})
 
 
@@ -179,8 +181,6 @@ class ValidationTests(unittest.TestCase):
 
 class PipelineAttachTests(unittest.TestCase):
     def setUp(self):
-        import review_pipeline
-        self.rp = review_pipeline
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.law = write_law(root)
@@ -196,23 +196,23 @@ class PipelineAttachTests(unittest.TestCase):
         return {"document": document, "result": {}}
 
     def test_new_text_with_flag_gets_fresh_items(self):
-        self.rp.attach_law_context(self.doc, None, self.md, self.law)
+        review_queue.attach_law_context(self.doc, None, self.md, self.law)
         self.assertTrue(self.doc["law_context"])
         other = detailed.document_from_pages("HB1", "90R", "introduced", ["text"])
-        self.rp.attach_law_context(other, self.stored("old-text"), self.md, self.law)
+        review_queue.attach_law_context(other, self.stored("old-text"), self.md, self.law)
         self.assertEqual(other["law_context"], self.doc["law_context"])
 
     def test_without_flag_nothing_is_attached(self):
-        self.rp.attach_law_context(self.doc, None, self.md, None)
+        review_queue.attach_law_context(self.doc, None, self.md, None)
         self.assertNotIn("law_context", self.doc)
 
     def test_reviewed_text_keeps_exactly_what_it_was_sent(self):
         sent = [{"id": "L_1", "section": "s", "action": "repeal", "text": "law as it was", "source_url": "u"}]
         missing = Path(self.tmp.name) / "no-law-here"  # a changed or missing law copy is never read
-        self.rp.attach_law_context(self.doc, self.stored(self.doc["text_hash"], sent), self.md, missing)
+        review_queue.attach_law_context(self.doc, self.stored(self.doc["text_hash"], sent), self.md, missing)
         self.assertEqual(self.doc["law_context"], sent)
         plain = detailed.document_from_pages("HB1", "90R", "introduced", ["text"])
-        self.rp.attach_law_context(plain, self.stored(plain["text_hash"]), self.md, self.law)
+        review_queue.attach_law_context(plain, self.stored(plain["text_hash"]), self.md, self.law)
         self.assertNotIn("law_context", plain)  # reviewed without law: its cached request stays as answered
 
     def test_quiet_and_progress_checks_rebuild_the_answered_request(self):
@@ -220,7 +220,7 @@ class PipelineAttachTests(unittest.TestCase):
         registry = detailed.load_registry()
         answered = classification.build_request({**self.doc, "law_context": sent}, registry)
         fresh = detailed.document_from_pages("HB1", "90R", "introduced", ["text"])
-        self.assertTrue(self.rp.reuse_law_context(fresh, self.stored(fresh["text_hash"], sent)))
+        self.assertTrue(review_queue.reuse_law_context(fresh, self.stored(fresh["text_hash"], sent)))
         self.assertEqual(classification.build_request(fresh, registry), answered)
 
     @unittest.skipUnless(importlib.util.find_spec("jsonschema"), "Optional schema dependency")
@@ -246,13 +246,13 @@ class PipelineAttachTests(unittest.TestCase):
         (cache / "reviews" / "HB1.json").write_text(json.dumps({
             "bill_id": "HB1", "document": donor_doc, "result": result, "validation": validation,
             "first_pass_request_key": "f" * 64, "status": "ready_for_review"}), "utf-8")
-        reused = self.rp.reuse_companion_review("HB2", mine, [{"id": "HB1", "relation": "Identical"}], cache, registry)
+        reused = review_rebinding.reuse_companion_review("HB2", mine, [{"id": "HB1", "relation": "Identical"}], cache, registry)
         self.assertIsNotNone(reused)
         self.assertEqual(reused["document"]["law_context"], law)
         self.assertNotIn("law_context", mine)  # the caller's document is not changed
 
     def test_unreadable_law_copy_reviews_without_context(self):
-        self.rp.attach_law_context(self.doc, None, self.md, Path(self.tmp.name) / "absent")
+        review_queue.attach_law_context(self.doc, None, self.md, Path(self.tmp.name) / "absent")
         self.assertNotIn("law_context", self.doc)
 
 

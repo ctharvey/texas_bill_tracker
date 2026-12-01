@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_feeds as bf
+from atlas.feeds.statutes import index as feeds_statutes_index
 
 UTC = dt.timezone.utc
 real_import = builtins.__import__
@@ -24,7 +24,7 @@ def no_zoneinfo(name, *args, **kwargs):
 class ChicagoTodayFallback(unittest.TestCase):
     def fallback(self, when: dt.datetime) -> str:
         with mock.patch('builtins.__import__', no_zoneinfo):
-            return bf.chicago_today(when)
+            return feeds_statutes_index.chicago_today(when)
 
     def test_the_cdt_hour_that_fixed_utc_minus_6_got_wrong(self):
         # 2026-07-01 05:30 UTC is 00:30 CDT on July 1 (fixed UTC-6 said June 30).

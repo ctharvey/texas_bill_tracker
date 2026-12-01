@@ -14,14 +14,18 @@ from pathlib import Path
 import re
 import threading
 
-import build_feeds
+from atlas.feeds import site as feeds_site
+from atlas.feeds.statutes import parse as feeds_statutes_parse
+from atlas.feeds.statutes import index as feeds_statutes_index
+from atlas.feeds.law import pages as feeds_law_pages
+from atlas.feeds.law import chapters as feeds_law_chapters
 import pages
 from law_context import LawCopy
 
 ROBOTS = "noindex, follow"
 PATH = re.compile(r"/law/([A-Za-z]{2})/([0-9]+[A-Za-z]?(?:\.[0-9]+[A-Za-z]?)*)/?")
 # The Constitution (#20): /law/CN/<article>/<section> ("/law/CN/8/1-b"), or the key's own form "/law/CN/8.1-b".
-CN_PATH = re.compile(r"/law/([Cc][Nn])/(" + build_feeds.CN_ARTICLE + r")[./](" + build_feeds.CN_SECTION + r")/?")
+CN_PATH = re.compile(r"/law/([Cc][Nn])/(" + feeds_statutes_parse.CN_ARTICLE + r")[./](" + feeds_statutes_parse.CN_SECTION + r")/?")
 KEY_MAX = 16  # The app's longest section key (src/prefs.js).
 HTML = "text/html; charset=utf-8"
 PAGE_HEADERS = {"Content-Type": HTML, "Cache-Control": "no-cache", "X-Robots-Tag": ROBOTS}
@@ -59,10 +63,10 @@ def _load_statutes(path: Path) -> tuple[dict, dict]:
     index = json.loads(path.read_text("utf-8"))
     if not isinstance(index, dict):
         raise ValueError("statute index is not an object")
-    return index.get("sections") if isinstance(index.get("sections"), dict) else {}, build_feeds.chapter_groups(index)
+    return index.get("sections") if isinstance(index.get("sections"), dict) else {}, feeds_statutes_index.chapter_groups(index)
 
 
-def not_found_page(site: str = build_feeds.SITE) -> str:
+def not_found_page(site: str = feeds_site.SITE) -> str:
     a = lambda value: escape(value, quote=True)
     return f"""<!doctype html>
 <html lang="en">
@@ -84,7 +88,7 @@ The Texas Constitution's sections are numbered within each article: <a href="{a(
 
 
 class LawPages:
-    def __init__(self, law_dir: Path, statutes: Path | None, shell: Path, site: str = build_feeds.SITE):
+    def __init__(self, law_dir: Path, statutes: Path | None, shell: Path, site: str = feeds_site.SITE):
         self.site, self.shell_path = site, shell
         # A new LawCopy whenever the copy's top index changes (sync_law.py rewrites it with each refresh). Chapter texts
         # are read per request, never kept: the copy is 171 MB.
@@ -99,7 +103,7 @@ class LawPages:
             code, key = "CN", f"{cn[2]}.{cn[3]}"
         else:
             code, key = (match[1].upper(), match[2].upper()) if match else ("", "")
-        if not match or code not in build_feeds.LAW_NAME or len(key) > KEY_MAX:
+        if not match or code not in feeds_statutes_parse.LAW_NAME or len(key) > KEY_MAX:
             return self.not_found()
         law, shell = self.law.get(), pages.load_shell(self.shell_path)
         if law is None or shell is None:
@@ -114,7 +118,7 @@ class LawPages:
         if found is None:
             return self.not_found()
         page, key = found
-        canonical = "/" + build_feeds.law_path(code, key)
+        canonical = "/" + feeds_statutes_parse.law_path(code, key)
         if path != canonical:
             return 301, {"Location": canonical, "Content-Type": HTML, "Cache-Control": "no-cache"}, b""
         return 200, dict(PAGE_HEADERS), page.encode("utf-8")
@@ -135,8 +139,8 @@ class LawPages:
         own_chapter = number.split(".")[0]
         # The chapter's page always exists now (static or on request), so the section always links it.
         chapters = {f"{code} {own_chapter}"} if law.chapter(code, own_chapter) else set()
-        return build_feeds.law_page(f"{code} {number}", index_entry if isinstance(index_entry, dict) else {},
-                                    build_feeds.LAW_NAME[code], current, self.site, shell, chapters,
+        return feeds_law_pages.law_page(f"{code} {number}", index_entry if isinstance(index_entry, dict) else {},
+                                    feeds_statutes_parse.LAW_NAME[code], current, self.site, shell, chapters,
                                     robots=ROBOTS), number
 
     def chapter(self, law: LawCopy, shell: str, groups: dict, code: str, number: str) -> tuple[str, str] | None:
@@ -145,8 +149,8 @@ class LawPages:
             return None
         _stored, entry = found
         g = groups.get(f"{code} {number}") or {"h": "", "whole": [], "since": {}, "sections": {}}
-        heading = g["h"] or build_feeds.chapter_title(entry.get("heading") or "")
-        return build_feeds.law_chapter_page(f"{code} {number}", g, heading, self.site, shell, robots=ROBOTS,
+        heading = g["h"] or feeds_statutes_parse.chapter_title(entry.get("heading") or "")
+        return feeds_law_chapters.law_chapter_page(f"{code} {number}", g, heading, self.site, shell, robots=ROBOTS,
                                             all_sections=entry.get("sections") or []), number
 
     def not_found(self) -> tuple[int, dict, bytes]:

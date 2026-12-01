@@ -10,7 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused here.
 import page_head as ph  # noqa: E402
-import build_feeds as bf  # noqa: E402
+from atlas.feeds.law import chapters as feeds_law_chapters  # noqa: E402
+from atlas.feeds import share as feeds_share  # noqa: E402
+from atlas.feeds import members as feeds_members  # noqa: E402
+from atlas.feeds import site_pages as feeds_site_pages  # noqa: E402
+from atlas.feeds.law import pages as feeds_law_pages  # noqa: E402
 import deploy_static as deploy  # noqa: E402
 import html  # noqa: E402
 
@@ -112,16 +116,16 @@ class SharedFixture(unittest.TestCase):
     def built(self, c):
         k = c['kind']
         if k == 'bill':
-            return bf.share_page({'id': c['id'], 'caption': c['caption']}, headline=c['headline'])
+            return feeds_share.share_page({'id': c['id'], 'caption': c['caption']}, headline=c['headline'])
         shell = deploy.shell_page((ROOT / 'index.html').read_bytes()).decode()
         if k == 'member':
-            return bf.member_page({'code': c['code'], 'chamber': c['chamber'], 'full_name': c['full_name'], 'district': '6'},
+            return feeds_members.member_page({'code': c['code'], 'chamber': c['chamber'], 'full_name': c['full_name'], 'district': '6'},
                                   [], shell)
         if k in ('topic', 'agency'):
-            return bf.group_page(k, c['key'], c['name'], [], {}, shell)
+            return feeds_site_pages.group_page(k, c['key'], c['name'], [], {}, shell)
         if k == 'law':
-            return bf.law_page(f"{c['code']} {c['number']}", {'h': c['h'], 'b': [['HB1', 'a']]}, c['code_name'], None)
-        return bf.law_chapter_page(f"{c['code']} {c['chapter']}", {'whole': [], 'sections': {}}, c['h'])
+            return feeds_law_pages.law_page(f"{c['code']} {c['number']}", {'h': c['h'], 'b': [['HB1', 'a']]}, c['code_name'], None)
+        return feeds_law_chapters.law_chapter_page(f"{c['code']} {c['chapter']}", {'whole': [], 'sections': {}}, c['h'])
 
     def test_static_pages_match_the_fixture(self):
         for c in FIXTURE['cases']:

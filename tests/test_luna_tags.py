@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline
+from atlas.review.publish import tags as review_publish_tags
 
 
 def review(bill_id='HB273', resolved=(), failed=(), scope=None, **result):
@@ -33,7 +33,7 @@ ALL = ['summary', 'policy_tags:0', 'policy_tags:1', 'agencies:0', 'affected_grou
 
 class PublicEntryTests(unittest.TestCase):
     def test_fully_verified_review_publishes_every_field(self):
-        entry = pipeline.public_entry(review(resolved=ALL), '2026-11-10T04:37:00Z')
+        entry = review_publish_tags.public_entry(review(resolved=ALL), '2026-11-10T04:37:00Z')
         self.assertEqual([t['tag'] for t in entry['policy_tags']], ['Healthcare', 'Technology & privacy'])
         self.assertEqual(entry['agencies'], [{'id': 'hhsc', 'name': 'Health and Human Services Commission',
                                               'impact': 'direct', 'explanation': 'e'}])
@@ -44,26 +44,26 @@ class PublicEntryTests(unittest.TestCase):
         self.assertNotIn('evidence', json.dumps(entry))
 
     def test_unverified_claim_is_dropped_but_verified_siblings_stay(self):
-        entry = pipeline.public_entry(review(resolved=[c for c in ALL if c != 'policy_tags:1'],
+        entry = review_publish_tags.public_entry(review(resolved=[c for c in ALL if c != 'policy_tags:1'],
                                              failed=['policy_tags:1']), 'now')
         self.assertEqual([t['tag'] for t in entry['policy_tags']], ['Healthcare'])
         self.assertEqual(entry['unverified_omitted'], 1)
 
     def test_field_with_no_verified_claims_is_omitted_for_caption_fallback(self):
-        entry = pipeline.public_entry(review(resolved=[c for c in ALL if c != 'agencies:0']), 'now')
+        entry = review_publish_tags.public_entry(review(resolved=[c for c in ALL if c != 'agencies:0']), 'now')
         self.assertNotIn('agencies', entry)
-        self.assertNotIn('summary', pipeline.public_entry(review(resolved=ALL[1:]), 'now'))
+        self.assertNotIn('summary', review_publish_tags.public_entry(review(resolved=ALL[1:]), 'now'))
 
     def test_the_first_pass_marker_is_never_published_only_the_second_pass_one(self):
         scope = {'applies': True, 'basis': 'direct', 'explanation': 'all agencies'}
-        entry = pipeline.public_entry(review(resolved=ALL + ['all_state_agencies_scope'], scope=scope), 'now')
+        entry = review_publish_tags.public_entry(review(resolved=ALL + ['all_state_agencies_scope'], scope=scope), 'now')
         self.assertNotIn('all_state_agencies', entry)
         second = {'applies': True, 'explanation': 'Each agency must report.', 'quotes': ['q']}
-        entry = pipeline.public_entry(review(resolved=ALL), 'now', second)
+        entry = review_publish_tags.public_entry(review(resolved=ALL), 'now', second)
         self.assertEqual(entry['all_state_agencies'], {'applies': True, 'explanation': 'Each agency must report.'})
 
     def test_bundle_without_result_is_skipped(self):
-        self.assertIsNone(pipeline.public_entry({'bill_id': 'HB1', 'status': 'deferred'}, 'now'))
+        self.assertIsNone(review_publish_tags.public_entry({'bill_id': 'HB1', 'status': 'deferred'}, 'now'))
 
 
 class PublishTagsTests(unittest.TestCase):
@@ -75,7 +75,7 @@ class PublishTagsTests(unittest.TestCase):
             (cache / 'reviews' / 'HB2.json').write_text(json.dumps(review('HB9', resolved=ALL)), 'utf-8')  # Mismatched id.
             (cache / 'reviews' / 'HB3.json').write_text('{broken', 'utf-8')
             out = Path(temp) / 'live' / 'luna' / 'tags.json'
-            count = pipeline.publish_tags(cache, out, [{'id': 'hhsc', 'name': 'HHSC'}])
+            count = review_publish_tags.publish_tags(cache, out, [{'id': 'hhsc', 'name': 'HHSC'}])
             data = json.loads(out.read_text('utf-8'))
             self.assertEqual(count, 1)
             self.assertEqual(data['format'], 'texas-bill-luna-tags-v1')

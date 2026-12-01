@@ -21,8 +21,11 @@ EXPECTED = Path(__file__).resolve().parent / "expected"
 sys.path.insert(0, str(REPO / "scripts"))
 from atlas.extraction import classify_bill  # noqa: E402
 from atlas.extraction import extract_bill  # noqa: E402
-import search_bills  # noqa: E402
-import sync_ftp  # noqa: E402
+from atlas import search as search_bills  # noqa: E402
+from atlas.sync import parse as sync_parse  # noqa: E402
+from atlas.sync import texts as sync_texts  # noqa: E402
+from atlas.sync import witnesses as sync_witnesses  # noqa: E402
+from atlas.sync import documents as sync_documents  # noqa: E402
 from atlas import service as svc  # noqa: E402
 
 UPDATE = os.environ.get("TBA_GOLDEN_UPDATE") == "1"
@@ -136,11 +139,11 @@ def test_model_requests_are_byte_identical():
 
 def test_sync_ftp_parsers():
     xml = (FIXTURES / "89R-HB2.xml").read_bytes()
-    record = sync_ftp.parse_bill_xml(xml, "bills/89R/billhistory/house_bills/HB00001_HB00099/HB 2.xml")
-    text = sync_ftp.bill_text_markdown(fixture("HB01001I.HTM"), "HB 1001", "Introduced")
-    docs = {kind: sync_ftp.document_markdown(fixture(f"89R-HB2-{part}-H.htm"), kind, "HB 2", "House")
+    record = sync_parse.parse_bill_xml(xml, "bills/89R/billhistory/house_bills/HB00001_HB00099/HB 2.xml")
+    text = sync_texts.bill_text_markdown(fixture("HB01001I.HTM"), "HB 1001", "Introduced")
+    docs = {kind: sync_documents.document_markdown(fixture(f"89R-HB2-{part}-H.htm"), kind, "HB 2", "House")
             for kind, part in (("analysis", "analysis"), ("fiscal_note", "fiscal"))}
-    witnesses = sync_ftp.parse_witness_list(fixture("89R-HB2-witnesses-H.htm"))
+    witnesses = sync_witnesses.parse_witness_list(fixture("89R-HB2-witnesses-H.htm"))
     golden("sync_ftp", {"record": record, "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
                         "text_head": text[:2000], "docs_sha256": {k: hashlib.sha256(v.encode()).hexdigest() for k, v in docs.items()},
                         "witnesses": witnesses})

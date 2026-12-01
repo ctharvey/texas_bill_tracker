@@ -7,11 +7,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import build_feeds as b  # noqa: E402
+from atlas.feeds.statutes import parse as feeds_statutes_parse  # noqa: E402
+from atlas.feeds.statutes import index as feeds_statutes_index  # noqa: E402
 
 
 def clause(text):
-    r = b.parse_clause(text)
+    r = feeds_statutes_parse.parse_clause(text)
     return r["kind"], r["code"], r["targets"], r["subsections"]
 
 
@@ -58,9 +59,9 @@ class ParseClauseTests(unittest.TestCase):
         self.assertEqual(clause("Subchapter A, Chapter 21, Education Code, is amended by adding Section 21.0045 to read as follows:"),
                          ("add", "ED", ["21.0045"], []))
         self.assertEqual(clause("Section 12.061, Utilities Code, is added to read as follows:"), ("add", "UT", ["12.061"], []))
-        chapter = b.parse_clause("Subtitle D, Title 2, Labor Code, is amended by adding Chapter 83 to read as follows: CHAPTER 83.")
+        chapter = feeds_statutes_parse.parse_clause("Subtitle D, Title 2, Labor Code, is amended by adding Chapter 83 to read as follows: CHAPTER 83.")
         self.assertEqual((chapter["kind"], chapter["code"], chapter["from_body"]), ("add", "LA", True))
-        amp = b.parse_clause("Subtitle A, Title 16, Business &amp; Commerce Code, is amended by adding Chapter 722".replace("&amp;", "&"))
+        amp = feeds_statutes_parse.parse_clause("Subtitle A, Title 16, Business &amp; Commerce Code, is amended by adding Chapter 722".replace("&amp;", "&"))
         self.assertEqual((amp["kind"], amp["code"]), ("add", "BC"))
 
     def test_effective_date_and_transfers(self):
@@ -149,7 +150,7 @@ This Act takes effect September 1, 2027.
 
 class BillStatutesTests(unittest.TestCase):
     def setUp(self):
-        self.sections, self.unparsed = b.bill_statutes(BILL)
+        self.sections, self.unparsed = feeds_statutes_parse.bill_statutes(BILL)
 
     def test_keys(self):
         self.assertEqual(sorted(self.sections), ["CR 2.33", "CR 2.34", "ED 29.153", "ED 29.154", "ED 29.155",
@@ -180,25 +181,25 @@ class BillStatutesTests(unittest.TestCase):
                          {"ED 29.153": "repeal", "ED 29.155": "repeal", "EL 11.01": "repeal"})
 
     def test_partial_when_only_subsections_are_quoted(self):
-        sections, _ = b.bill_statutes("### SECTION 1.\n\nSection 9.01(b), Penal Code, is amended to read as follows:\n\n(b) New.\n")
+        sections, _ = feeds_statutes_parse.bill_statutes("### SECTION 1.\n\nSection 9.01(b), Penal Code, is amended to read as follows:\n\n(b) New.\n")
         self.assertTrue(sections["PE 9.01"]["partial"])
         self.assertEqual(sections["PE 9.01"]["subsections"], ["b"])
 
     def test_heading_is_the_proposed_wording(self):
-        self.assertEqual(b.section_heading(self.sections["EL 1.02"]["paragraphs"]), "SECOND")
-        self.assertEqual(b.section_heading(["(a) No heading here."]), "")
+        self.assertEqual(feeds_statutes_parse.section_heading(self.sections["EL 1.02"]["paragraphs"]), "SECOND")
+        self.assertEqual(feeds_statutes_parse.section_heading(["(a) No heading here."]), "")
 
     def test_section_heading_never_comes_from_an_unrelated_new_section(self):
         e = lambda bill, kind, head: {"bill": bill, "kind": kind, "paragraphs": [f"Sec. 28.0022. {head}. (a) Text."] if head else []}
         # ED 28.0022: HB 441 adds an unrelated section under a number HB 1100 amends; the amended heading wins.
-        self.assertEqual(b.section_headings([e("HB441", "add", "ARTIFICIAL INTELLIGENCE"), e("HB1100", "amend", "INSTRUCTION")]),
+        self.assertEqual(feeds_statutes_parse.section_headings([e("HB441", "add", "ARTIFICIAL INTELLIGENCE"), e("HB1100", "amend", "INSTRUCTION")]),
                          ("INSTRUCTION", {"HB441": "ARTIFICIAL INTELLIGENCE"}))
         # Only adds with different headings (TN 545.4575): no section heading, each bill keeps its own.
-        self.assertEqual(b.section_headings([e("HB487", "add", "EMERGENCY"), e("HB1250", "add", "COLLISION DATA")]),
+        self.assertEqual(feeds_statutes_parse.section_headings([e("HB487", "add", "EMERGENCY"), e("HB1250", "add", "COLLISION DATA")]),
                          ("", {"HB487": "EMERGENCY", "HB1250": "COLLISION DATA"}))
-        self.assertEqual(b.section_headings([e("HB1", "add", "SAME"), e("SB2", "add", "SAME")]), ("SAME", {}))
+        self.assertEqual(feeds_statutes_parse.section_headings([e("HB1", "add", "SAME"), e("SB2", "add", "SAME")]), ("SAME", {}))
         # Repeal only: no quoted heading, and an add never stands in for the existing section's.
-        self.assertEqual(b.section_headings([e("HB2", "add", "NEW THING"), e("SB9", "repeal", "")]), ("", {"HB2": "NEW THING"}))
+        self.assertEqual(feeds_statutes_parse.section_headings([e("HB2", "add", "NEW THING"), e("SB9", "repeal", "")]), ("", {"HB2": "NEW THING"}))
 
 
 def write_bill(text_dir, bill_id, versions, body):
@@ -220,7 +221,7 @@ class WriteStatutesTests(unittest.TestCase):
             (text / "SB3").mkdir()  # A bill whose text is not posted yet.
             snapshot = {"bills": [{"id": "HB9"}, {"id": "SB2"}, {"id": "SB3"}, {"id": "../etc"}]}
             out = root / "statutes"
-            written, unchanged, removed = b.write_statutes(snapshot, text, out)
+            written, unchanged, removed = feeds_statutes_index.write_statutes(snapshot, text, out)
             self.assertEqual((written, unchanged, removed), (10, 0, 0))
             index = json.loads((out / "index.json").read_text("utf-8"))
             self.assertEqual(index["format"], "texas-bill-statutes-v1")
@@ -234,10 +235,10 @@ class WriteStatutesTests(unittest.TestCase):
             self.assertEqual(doc["format"], "texas-bill-statute-section-v1")
             self.assertEqual([(e["bill"], e["version"], e["version_name"]) for e in doc["entries"]],
                              [("HB9", "E", "Engrossed"), ("SB2", "I", "Introduced")])
-            self.assertEqual(b.write_statutes(snapshot, text, out), (0, 10, 0))
+            self.assertEqual(feeds_statutes_index.write_statutes(snapshot, text, out), (0, 10, 0))
             (out / "sections" / "notes.txt").write_text("keep", "utf-8")
             # HB9 left: its nine sections go, and EL 1.01 is rewritten with SB2 alone; other files are left alone.
-            self.assertEqual(b.write_statutes({"bills": [{"id": "SB2"}]}, text, out), (1, 0, 9))
+            self.assertEqual(feeds_statutes_index.write_statutes({"bills": [{"id": "SB2"}]}, text, out), (1, 0, 9))
             self.assertEqual(sorted(p.name for p in (out / "sections").iterdir()), ["EL-1.01.json", "notes.txt"])
 
     def test_unsafe_version_codes_and_missing_text(self):
@@ -246,19 +247,19 @@ class WriteStatutesTests(unittest.TestCase):
             d = text / "HB1"
             d.mkdir(parents=True)
             (d / "index.json").write_text(json.dumps({"bill_id": "HB1", "versions": [{"code": "../../x"}]}), "utf-8")
-            index, files = b.build_statutes({"bills": [{"id": "HB1"}]}, text)
+            index, files = feeds_statutes_index.build_statutes({"bills": [{"id": "HB1"}]}, text)
             self.assertEqual((index["bills"], files), ({}, {}))
-            self.assertEqual(b.write_statutes({"bills": []}, Path(temp) / "missing", Path(temp) / "out"), (0, 0, 0))
+            self.assertEqual(feeds_statutes_index.write_statutes({"bills": []}, Path(temp) / "missing", Path(temp) / "out"), (0, 0, 0))
             self.assertFalse((Path(temp) / "out").exists())
 
     def test_keys_never_become_unsafe_file_names(self):
-        sections, _ = b.bill_statutes("### SECTION 1.\n\nSection 1.01/../x, Penal Code, is amended to read as follows:\n\nx\n")
-        self.assertTrue(all(b.STATUTE_KEY.fullmatch(k) for k in sections))
-        long_number, _ = b.bill_statutes("### SECTION 1.\n\nSection 12345678.123456789, Penal Code, is amended to read as follows:\n\nx\n")
+        sections, _ = feeds_statutes_parse.bill_statutes("### SECTION 1.\n\nSection 1.01/../x, Penal Code, is amended to read as follows:\n\nx\n")
+        self.assertTrue(all(feeds_statutes_parse.STATUTE_KEY.fullmatch(k) for k in sections))
+        long_number, _ = feeds_statutes_parse.bill_statutes("### SECTION 1.\n\nSection 12345678.123456789, Penal Code, is amended to read as follows:\n\nx\n")
         self.assertEqual(long_number, {})
 
     def test_a_header_for_another_section_stays_with_the_named_one(self):
-        sections, _ = b.bill_statutes("### SECTION 1.\n\nSection 1.01, Election Code, is amended to read as follows:\n\n"
+        sections, _ = feeds_statutes_parse.bill_statutes("### SECTION 1.\n\nSection 1.01, Election Code, is amended to read as follows:\n\n"
                                       "Sec. 1.01. X. Text.\n\nSec. 2.02. Quoted inside 1.01.\n")
         self.assertEqual(list(sections), ["EL 1.01"])
         self.assertEqual(len(sections["EL 1.01"]["paragraphs"]), 2)
@@ -270,7 +271,7 @@ class WriteStatutesTests(unittest.TestCase):
             (text / "HB1" / "index.json").write_text(json.dumps({"bill_id": "HB1", "versions": [{"code": "../../x"}]}), "utf-8")
             # The file that path would reach exists and would parse; it must still not be read.
             (Path(temp) / "x.md").write_text("### SECTION 1.\n\nSection 1.01, Penal Code, is amended to read as follows:\n\nx\n", "utf-8")
-            index, files = b.build_statutes({"bills": [{"id": "HB1"}]}, text)
+            index, files = feeds_statutes_index.build_statutes({"bills": [{"id": "HB1"}]}, text)
             self.assertEqual((index["bills"], files), ({}, {}))
 
 

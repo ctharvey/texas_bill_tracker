@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from sync_ftp import parse_bill_xml, infer_status, hearing_stage  # noqa: E402
+from atlas.sync.parse import parse_bill_xml, infer_status, hearing_stage  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 

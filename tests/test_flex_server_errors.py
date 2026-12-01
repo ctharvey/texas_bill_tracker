@@ -4,7 +4,7 @@ No network and no paid calls (the fake SDK from test_flex_boundary)."""
 import unittest
 
 from test_flex_boundary import OK, BoundaryCase, Err, ec, fb  # noqa: F401 - shared fakes
-import review_pipeline as rp
+from atlas.review import outcomes as review_outcomes
 
 
 class ServerErrors(BoundaryCase):
@@ -23,7 +23,7 @@ class ServerErrors(BoundaryCase):
                 b = self.boundary([Err(status, "server_error")] * 3)
                 with self.assertRaises(ec.ApiRejected) as caught:
                     self.run_once(b)
-                self.assertIsInstance(caught.exception, rp.PER_BILL_ERRORS)  # parked as before, now after 3 sends
+                self.assertIsInstance(caught.exception, review_outcomes.PER_BILL_ERRORS)  # parked as before, now after 3 sends
                 self.assertEqual(len(self.sdk.calls), 3)
                 self.assertEqual(self.sleeps, [30, 60])
                 self.assertEqual(self.entry()["state"], "not_submitted")

@@ -7,16 +7,16 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import sync_ftp
-from sync_ftp import (document_markdown, parse_witness_list, sync_documents, sync_witnesses,
-                      witness_list_path)
+from atlas.sync import texts as sync_texts
+from atlas.sync.documents import document_markdown, sync_documents
+from atlas.sync.witnesses import parse_witness_list, sync_witnesses, witness_list_path
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 BASE = 'ftp://ftp.legis.state.tx.us/bills/90R/'
 
 
 def fixture_html(name: str) -> str:
-    return sync_ftp._decode_html((FIXTURES / name).read_bytes())
+    return sync_texts._decode_html((FIXTURES / name).read_bytes())
 
 
 class FakeConn:

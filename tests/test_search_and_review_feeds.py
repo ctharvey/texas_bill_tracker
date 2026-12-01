@@ -8,8 +8,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_feeds
-import search_bills
+from atlas import search as search_bills
+from atlas.feeds import rss as feeds_rss
 from atlas import service as svc
 
 
@@ -288,16 +288,16 @@ BILL = {'id': 'HB5', 'caption': 'Relating to water.', 'actions': ['Filed'], 'act
 
 class ReviewFeedTests(unittest.TestCase):
     def test_published_review_is_a_dated_feed_item(self):
-        items = ET.fromstring(build_feeds.bill_feed(BILL, review=TAGS['bills']['HB5'])).findall('./channel/item')
+        items = ET.fromstring(feeds_rss.bill_feed(BILL, review=TAGS['bills']['HB5'])).findall('./channel/item')
         self.assertEqual([i.findtext('title') for i in items],
                          ['HB5: Full-text review published (Introduced text)', 'HB5: Filed'])
         self.assertIn('Changes groundwater rules. Topics: Water.', items[0].findtext('description'))
         self.assertIn('10 Nov 2026', items[0].findtext('pubDate'))
 
     def test_re_review_is_a_new_item_and_same_review_is_stable(self):
-        first = build_feeds.review_items(BILL, TAGS['bills']['HB5'])[0]['guid']
-        self.assertEqual(first, build_feeds.review_items(BILL, dict(TAGS['bills']['HB5']))[0]['guid'])
-        again = build_feeds.review_items(BILL, {**TAGS['bills']['HB5'], 'reviewed_at': '2026-11-12T08:00:00Z'})[0]['guid']
+        first = feeds_rss.review_items(BILL, TAGS['bills']['HB5'])[0]['guid']
+        self.assertEqual(first, feeds_rss.review_items(BILL, dict(TAGS['bills']['HB5']))[0]['guid'])
+        again = feeds_rss.review_items(BILL, {**TAGS['bills']['HB5'], 'reviewed_at': '2026-11-12T08:00:00Z'})[0]['guid']
         self.assertNotEqual(first, again)
 
     def test_write_feeds_picks_up_a_new_review_and_bad_tags_are_ignored(self):
@@ -305,12 +305,12 @@ class ReviewFeedTests(unittest.TestCase):
             base = Path(temp)
             out, tags = base / 'feeds', base / 'tags.json'
             snap = {'bills': [BILL]}
-            self.assertEqual(build_feeds.write_feeds(snap, out, reviews=build_feeds.load_reviews(tags)), (1, 0))
+            self.assertEqual(feeds_rss.write_feeds(snap, out, reviews=feeds_rss.load_reviews(tags)), (1, 0))
             tags.write_text(json.dumps(TAGS), 'utf-8')
-            self.assertEqual(build_feeds.write_feeds(snap, out, reviews=build_feeds.load_reviews(tags)), (1, 0))
+            self.assertEqual(feeds_rss.write_feeds(snap, out, reviews=feeds_rss.load_reviews(tags)), (1, 0))
             self.assertIn('Full-text review published', (out / 'HB5.xml').read_text('utf-8'))
             tags.write_text('{"format": "other"}', 'utf-8')
-            self.assertEqual(build_feeds.load_reviews(tags), {})
+            self.assertEqual(feeds_rss.load_reviews(tags), {})
 
     def test_watchlist_feed_includes_reviews_as_they_publish(self):
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)

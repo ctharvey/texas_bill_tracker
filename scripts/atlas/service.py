@@ -24,9 +24,10 @@ import sqlite3
 import threading
 import time
 
-import build_feeds
+from atlas import search as search_bills
+from atlas.feeds import rss as feeds_rss
+from atlas.feeds import site as feeds_site
 import law_on_demand
-import search_bills
 from atlas.common import MEMBER_CODE
 
 SEARCH_PATHS = {"/search", "/search.md", "/search.json", "/api/search"}
@@ -84,7 +85,7 @@ def clean_data(data) -> dict:
         raise Rejected(400, f"watch must be a list of at most {MAX_BILLS} bills")
     bills = []
     for bill_id in watch:
-        if not isinstance(bill_id, str) or not build_feeds.BILL_ID.fullmatch(bill_id):
+        if not isinstance(bill_id, str) or not feeds_site.BILL_ID.fullmatch(bill_id):
             raise Rejected(400, "invalid bill id")
         if bill_id not in bills:
             bills.append(bill_id)
@@ -291,23 +292,23 @@ class Reviews:
             except OSError:
                 return self.entries
             if mtime != self.mtime:
-                self.entries, self.mtime = build_feeds.load_reviews(self.path), mtime
+                self.entries, self.mtime = feeds_rss.load_reviews(self.path), mtime
             return self.entries
 
 
 def watchlist_feed(bill_ids: list[str], bills: dict, site: str, reviews: dict | None = None) -> str:
     reviews = reviews or {}
     items = [item for bill_id in bill_ids if bill_id in bills
-             for item in build_feeds.all_items(bills[bill_id], reviews.get(bill_id))]
+             for item in feeds_rss.all_items(bills[bill_id], reviews.get(bill_id))]
     items.sort(key=lambda i: i["date"] or "", reverse=True)
-    return build_feeds.render_rss("Watchlist · Texas Bill Atlas", site + "#watchlist",
+    return feeds_rss.render_rss("Watchlist · Texas Bill Atlas", site + "#watchlist",
                                   f"Latest actions on {len(bill_ids)} watched bills. Unofficial; confirm on "
                                   "Texas Legislature Online.", items[:FEED_ITEMS], site)
 
 
 class App:
     def __init__(self, store: Store, snapshot: Snapshot, *, trust_proxy=False,
-                 allowed_origins=ALLOWED_ORIGINS, site=build_feeds.SITE, clock=time.time,
+                 allowed_origins=ALLOWED_ORIGINS, site=feeds_site.SITE, clock=time.time,
                  search: search_bills.Index | None = None, reviews: Reviews | None = None,
                  law_pages: law_on_demand.LawPages | None = None):
         self.store, self.snapshot, self.trust_proxy = store, snapshot, trust_proxy

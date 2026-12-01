@@ -8,8 +8,10 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import sync_ftp
-from sync_ftp import parse_bill_xml, parse_documents, parse_events, sync_history, synchronize
+from atlas.sync import history as sync_history_module
+from atlas.sync.parse import parse_bill_xml, parse_documents, parse_events
+from atlas.sync.history import sync_history
+from atlas.sync.snapshot import synchronize
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / '89R-HB2.xml'
 PATH = '/bills/90r/billhistory/house_bills/00001_00099/HB00002.xml'
@@ -102,7 +104,7 @@ class HistoryWriteTests(unittest.TestCase):
 
 
 def sync_sync_pop(bills):
-    return sync_ftp.pop_history(bills)
+    return sync_history_module.pop_history(bills)
 
 
 if __name__ == '__main__':

@@ -13,7 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import luna_shards
-import review_pipeline
+from atlas.review.publish import tags as review_publish_tags
+from atlas.review import files as review_files
 from atlas.review import topic_suggestions
 
 
@@ -157,11 +158,11 @@ class PublishersWriteShards(unittest.TestCase):
 
     def test_tags_shards_match_tags_file_and_heal_when_missing(self):
         out = self.root / "luna" / "tags.json"
-        review_pipeline.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])
+        review_publish_tags.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])
         single = json.loads(out.read_text("utf-8"))
         self.assertEqual(resolve(out.parent, current(out.parent)), single)
         (out.parent / "tags-index.json").unlink()
-        review_pipeline.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])  # unchanged map
+        review_publish_tags.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])  # unchanged map
         self.assertEqual(resolve(out.parent, current(out.parent)), single)
 
     def test_extras_shards_match_extras_file(self):
@@ -176,15 +177,15 @@ class PublishersWriteShards(unittest.TestCase):
     def test_failed_tags_shards_withdraw_the_index(self):
         # Old index + old shards agree with each other; left in place they would outrank the newer tags.json.
         out = self.root / "luna" / "tags.json"
-        review_pipeline.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])
+        review_publish_tags.publish_tags(self.cache, out, [{"id": "A1", "name": "Agency"}])
         self.assertTrue((out.parent / "tags-index.json").is_file())
-        review_pipeline.RUN_TROUBLE.clear()
+        review_files.RUN_TROUBLE.clear()
         with mock.patch("luna_shards.publish", side_effect=OSError("disk full")):
-            review_pipeline.publish_tags(self.cache, out, [{"id": "A1", "name": "Renamed"}])
+            review_publish_tags.publish_tags(self.cache, out, [{"id": "A1", "name": "Renamed"}])
         self.assertEqual(json.loads(out.read_text("utf-8"))["agencies"], {"A1": "Renamed"})
         self.assertFalse((out.parent / "tags-index.json").exists())
-        self.assertTrue(review_pipeline.RUN_TROUBLE.is_set())
-        review_pipeline.RUN_TROUBLE.clear()
+        self.assertTrue(review_files.RUN_TROUBLE.is_set())
+        review_files.RUN_TROUBLE.clear()
 
     def test_failed_extras_shards_withdraw_the_index_and_report(self):
         out = self.root / "luna" / "extras.json"

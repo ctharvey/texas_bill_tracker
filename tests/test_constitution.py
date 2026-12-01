@@ -11,7 +11,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds.statutes import parse as feeds_statutes_parse
+from atlas.feeds.statutes import index as feeds_statutes_index
+from atlas.feeds.law import pages as feeds_law_pages
+from atlas.feeds.law import chapters as feeds_law_chapters
+from atlas.feeds.law import codes as feeds_law_codes
+from atlas.feeds import sitemaps as feeds_sitemaps
 import check_pages
 import deploy_static as deploy
 import law_on_demand as lod
@@ -101,7 +106,7 @@ def content(page: str) -> str:
 
 class Parser(unittest.TestCase):
     def setUp(self):
-        self.sections, self.unparsed = bf.bill_statutes(RESOLUTION)
+        self.sections, self.unparsed = feeds_statutes_parse.bill_statutes(RESOLUTION)
 
     def test_each_clause_form_names_article_and_section(self):
         got = {k: (v['kind'], v['subsections']) for k, v in self.sections.items()}
@@ -118,21 +123,21 @@ class Parser(unittest.TestCase):
 
     def test_a_temporary_provision_is_not_a_section(self):
         clause = 'The following temporary provision is added to the Texas Constitution:'
-        self.assertEqual(bf.parse_clause(clause)['kind'], 'other_law')
+        self.assertEqual(feeds_statutes_parse.parse_clause(clause)['kind'], 'other_law')
 
     def test_a_code_section_that_cites_the_constitution_stays_a_code_section(self):
-        parsed = bf.parse_clause('Section 11.13(n), Tax Code, as authorized by Section 1-b, Article VIII, Texas '
+        parsed = feeds_statutes_parse.parse_clause('Section 11.13(n), Tax Code, as authorized by Section 1-b, Article VIII, Texas '
                                  'Constitution, is amended to read as follows:')
         self.assertEqual((parsed['kind'], parsed['code'], parsed['targets']), ('amend', 'TX', ['11.13']))
 
     def test_an_article_number_out_of_range_is_not_the_constitution(self):
-        self.assertIsNone(bf._roman('XX'))
-        self.assertEqual(bf._roman('XVII'), 17)
-        self.assertNotEqual(bf.parse_clause('Section 1, Article XX, Texas Constitution, is amended to read as follows:')
+        self.assertIsNone(feeds_statutes_parse._roman('XX'))
+        self.assertEqual(feeds_statutes_parse._roman('XVII'), 17)
+        self.assertNotEqual(feeds_statutes_parse.parse_clause('Section 1, Article XX, Texas Constitution, is amended to read as follows:')
                             .get('code'), 'CN')
 
     def test_chapter_words_in_a_resolution_never_mark_an_article(self):
-        chapters = bf.bill_chapters(RESOLUTION)
+        chapters = feeds_statutes_parse.bill_chapters(RESOLUTION)
         self.assertFalse([k for k in chapters if k.startswith('CN ')], chapters)
         self.assertNotIn('TX 11', chapters)  # Cited from a Constitution body: no code is the default there.
 
@@ -160,7 +165,7 @@ Article I, Texas Constitution, is amended by adding Section 3B to read as follow
 
 <ins>Sec. 3B. NEW RIGHT. Text.</ins>
 """, 'utf-8')
-        index, files = bf.build_statutes({'bills': [{'id': 'SJR9'}]}, tmp / 'text', law)
+        index, files = feeds_statutes_index.build_statutes({'bills': [{'id': 'SJR9'}]}, tmp / 'text', law)
         self.assertEqual(sorted(index['sections']), ['CN 1.3B', 'CN 1.3a'])
         self.assertEqual(index['sections']['CN 1.3a']['h'], 'EQUALITY UNDER THE LAW')
         self.assertEqual(index['codes'], {'CN': 'Texas Constitution'})
@@ -169,22 +174,22 @@ Article I, Texas Constitution, is amended by adding Section 3B to read as follow
 
 class Labels(unittest.TestCase):
     def test_keys_paths_labels_and_official_links(self):
-        self.assertTrue(bf.STATUTE_KEY.fullmatch('CN 8.1-b'))
-        self.assertTrue(bf.STATUTE_KEY.fullmatch('CN 3.49-d-14'))
-        self.assertTrue(bf.STATUTE_KEY.fullmatch('CN 1.3a'))
+        self.assertTrue(feeds_statutes_parse.STATUTE_KEY.fullmatch('CN 8.1-b'))
+        self.assertTrue(feeds_statutes_parse.STATUTE_KEY.fullmatch('CN 3.49-d-14'))
+        self.assertTrue(feeds_statutes_parse.STATUTE_KEY.fullmatch('CN 1.3a'))
         for bad in ('CN 8', 'CN 123.1', 'CN 8.1--b', 'PE 46.06-a', 'PE 1-b'):
-            self.assertFalse(bf.STATUTE_KEY.fullmatch(bad), bad)
-        self.assertEqual(bf.law_path('CN', '8.1-b'), 'law/CN/8/1-b')
-        self.assertEqual(bf.law_path('CN', '8'), 'law/CN/8')
-        self.assertEqual(bf.law_path('PE', '46.06'), 'law/PE/46.06')
-        self.assertEqual(bf.law_label('CN', '8.1-b'), 'Tex. Const. art. 8, \u00a7 1-b')
-        self.assertEqual(bf.chapter_label('CN', '8'), 'Texas Constitution, Article 8')
-        self.assertEqual(bf.official_law_url('CN', '8.1-b'),
+            self.assertFalse(feeds_statutes_parse.STATUTE_KEY.fullmatch(bad), bad)
+        self.assertEqual(feeds_statutes_parse.law_path('CN', '8.1-b'), 'law/CN/8/1-b')
+        self.assertEqual(feeds_statutes_parse.law_path('CN', '8'), 'law/CN/8')
+        self.assertEqual(feeds_statutes_parse.law_path('PE', '46.06'), 'law/PE/46.06')
+        self.assertEqual(feeds_law_pages.law_label('CN', '8.1-b'), 'Tex. Const. art. 8, \u00a7 1-b')
+        self.assertEqual(feeds_law_chapters.chapter_label('CN', '8'), 'Texas Constitution, Article 8')
+        self.assertEqual(feeds_statutes_parse.official_law_url('CN', '8.1-b'),
                          'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm#8.1-b')
-        self.assertEqual(bf.official_law_url('CN', '8'), 'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm')
-        self.assertEqual(bf.official_law_url('PE', '46.06'),
+        self.assertEqual(feeds_statutes_parse.official_law_url('CN', '8'), 'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm')
+        self.assertEqual(feeds_statutes_parse.official_law_url('PE', '46.06'),
                          'https://statutes.capitol.texas.gov/?tab=1&code=PE&chapter=PE.46&artSec=46.06')
-        self.assertEqual(bf.chapter_of('CN 8.1-b'), 'CN 8')
+        self.assertEqual(feeds_statutes_index.chapter_of('CN 8.1-b'), 'CN 8')
 
     def test_the_page_view_and_the_fixture_address_take_constitution_keys(self):
         self.assertTrue(pages.VIEW.fullmatch('law:CN 8.1-b'))
@@ -198,14 +203,14 @@ class Pages(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.law = write_constitution(self.tmp)
-        self.index = {'format': bf.STATUTE_FORMAT, 'codes': {'CN': 'Texas Constitution'},
+        self.index = {'format': feeds_statutes_parse.STATUTE_FORMAT, 'codes': {'CN': 'Texas Constitution'},
                       'sections': {'CN 8.1-b': {'h': 'HOMESTEAD EXEMPTIONS', 'b': [['HJR2', 'm']],
                                                 'f': {'HJR2': '2026-11-15'}}},
                       'chapters': {}}
 
     def test_section_page_has_its_address_label_and_article_trail(self):
         share = self.tmp / 'share' / 'law'
-        bf.write_law_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
+        feeds_law_pages.write_law_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
         page = (share / 'CN' / '8.1-b.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/CN/8/1-b">', page)
         self.assertIn('<title>Tex. Const. art. 8, \u00a7 1-b: HOMESTEAD EXEMPTIONS', page)
@@ -220,7 +225,7 @@ class Pages(unittest.TestCase):
 
     def test_article_page_lists_its_sections_at_their_addresses(self):
         share = self.tmp / 'share' / 'law'
-        bf.write_law_chapter_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
+        feeds_law_chapters.write_law_chapter_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
         page = (share / 'CN' / '8.html').read_text('utf-8')
         self.assertIn('<title>Texas Constitution, Article 8: Taxation and Revenue', page)
         self.assertIn('<a href="https://billatlas.org/law/CN/8/1-b">\u00a7 1-b</a>', content(page))
@@ -228,7 +233,7 @@ class Pages(unittest.TestCase):
 
     def test_code_page_lists_the_articles_in_order(self):
         share = self.tmp / 'share' / 'law'
-        paths = bf.write_law_code_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
+        paths = feeds_law_codes.write_law_code_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
         self.assertIn('law/CN', paths)
         page = (share / 'CN.html').read_text('utf-8')
         body = content(page)
@@ -241,11 +246,11 @@ class Pages(unittest.TestCase):
                       content((share / 'index.html').read_text('utf-8')))
 
     def test_sitemap_and_bill_links_use_the_article_address(self):
-        rows = bf.sitemap_entries({'bills': []}, law_keys=['CN 8.1-b'], index=self.index)
+        rows = feeds_sitemaps.sitemap_entries({'bills': []}, law_keys=['CN 8.1-b'], index=self.index)
         laws = dict(rows['laws'])
         self.assertIn(f'{SITE}law/CN/8/1-b', laws)
         self.assertIn(f'{SITE}law/CN/8', laws)
-        self.assertEqual(bf.bill_law_links(self.index)['HJR2'],
+        self.assertEqual(feeds_law_chapters.bill_law_links(self.index)['HJR2'],
                          [('law/CN/8/1-b', 'Tex. Const. art. 8, \u00a7 1-b', 'amends')])
 
     @staticmethod

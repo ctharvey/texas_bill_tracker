@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_feeds as bf
+from atlas.feeds import share as feeds_share
 
 
 def listing(out):
@@ -18,13 +18,13 @@ def test_copies_art_and_lists_versions_with_alt(tmp_path):
     (art / 'HB5.jpg').write_bytes(b'five')
     (art / 'SB12.jpg').write_bytes(b'twelve')
     alt.write_text(json.dumps({'HB5': '  A   raccoon ', 'SB12': '', '../x': 'bad'}), 'utf-8')
-    assert bf.write_bill_art(out, art, alt) == (2, True)
+    assert feeds_share.write_bill_art(out, art, alt) == (2, True)
     data = listing(out)
     assert data['format'] == 'texas-bill-art-v1'
-    assert data['bills'] == {'HB5': {'v': bf.art_version('HB5', art), 'alt': 'A raccoon'},
-                             'SB12': {'v': bf.art_version('SB12', art)}}
+    assert data['bills'] == {'HB5': {'v': feeds_share.art_version('HB5', art), 'alt': 'A raccoon'},
+                             'SB12': {'v': feeds_share.art_version('SB12', art)}}
     assert (out / 'art' / 'HB5.jpg').read_bytes() == b'five'
-    assert bf.write_bill_art(out, art, alt) == (2, False)
+    assert feeds_share.write_bill_art(out, art, alt) == (2, False)
 
 
 def test_skips_bad_names_and_oversized_files(tmp_path):
@@ -33,8 +33,8 @@ def test_skips_bad_names_and_oversized_files(tmp_path):
     (art / 'HB0.jpg').write_bytes(b'x')
     (art / 'notes.jpg').write_bytes(b'x')
     (art / 'HB7.png').write_bytes(b'x')
-    (art / 'HB8.jpg').write_bytes(b'x' * (bf.ART_MAX_BYTES + 1))
-    assert bf.write_bill_art(out, art, tmp_path / 'missing.json') == (0, True)
+    (art / 'HB8.jpg').write_bytes(b'x' * (feeds_share.ART_MAX_BYTES + 1))
+    assert feeds_share.write_bill_art(out, art, tmp_path / 'missing.json') == (0, True)
     assert listing(out)['bills'] == {}
     assert not (out / 'art').exists()
 
@@ -44,10 +44,10 @@ def test_replaced_art_is_rewritten_and_removed_art_is_deleted(tmp_path):
     art.mkdir()
     (art / 'HB5.jpg').write_bytes(b'one')
     (art / 'HB6.jpg').write_bytes(b'six')
-    bf.write_bill_art(out, art, tmp_path / 'none.json')
+    feeds_share.write_bill_art(out, art, tmp_path / 'none.json')
     (art / 'HB5.jpg').write_bytes(b'two')
     (art / 'HB6.jpg').unlink()
-    assert bf.write_bill_art(out, art, tmp_path / 'none.json') == (1, True)
+    assert feeds_share.write_bill_art(out, art, tmp_path / 'none.json') == (1, True)
     assert (out / 'art' / 'HB5.jpg').read_bytes() == b'two'
     assert not (out / 'art' / 'HB6.jpg').exists()
     assert set(listing(out)['bills']) == {'HB5'}
@@ -57,12 +57,12 @@ def test_replaced_art_is_rewritten_and_removed_art_is_deleted(tmp_path):
 def test_unreadable_alt_file_means_no_alt(tmp_path):
     bad = tmp_path / 'alt.json'
     bad.write_text('{nope', 'utf-8')
-    assert bf.load_art_alt(bad) == {}
+    assert feeds_share.load_art_alt(bad) == {}
     bad.write_text('["HB5"]', 'utf-8')
-    assert bf.load_art_alt(bad) == {}
+    assert feeds_share.load_art_alt(bad) == {}
 
 
 def test_repo_alt_text_names_only_bills_with_art():
-    alts = bf.load_art_alt(bf.OG_ART_ALT)
+    alts = feeds_share.load_art_alt(feeds_share.OG_ART_ALT)
     assert alts, 'scripts/og_art_alt.json should describe the shipped art'
-    assert set(alts) <= {p.stem for p in bf.OG_ART_DIR.glob('*.jpg')}
+    assert set(alts) <= {p.stem for p in feeds_share.OG_ART_DIR.glob('*.jpg')}

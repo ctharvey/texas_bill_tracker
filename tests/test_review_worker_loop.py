@@ -10,7 +10,15 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline
+from atlas.review.publish import status as review_publish_status
+from atlas.extraction import extract_bill as extraction_extract_bill
+from atlas.review import queue as review_queue
+from atlas.review import outcomes as review_outcomes
+from atlas.review import worker as review_worker
+import time
+from atlas.llm import extraction_cache as llm_extraction_cache
+from atlas.review import questions as review_questions
+from atlas.review import slots as review_slots
 from atlas.extraction import classify_bill as classification
 from atlas.llm.extraction_cache import CapacityUnavailable, NotSubmitted, UnresolvedCall
 
@@ -29,13 +37,13 @@ class WorkerLoopTests(unittest.TestCase):
         self.ids = ['HB1', 'HB2', 'HB3', 'HB4', 'HB5', 'HB6', 'HB7', 'HB8']
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': i} for i in self.ids]}), 'utf-8')
         p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
-        p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
+        p = patch.object(extraction_extract_bill, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
 
     def run_main(self, download, run_document, *extra):
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute', *extra]
         with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=download), \
                 patch('atlas.review.worker.run_document', side_effect=run_document):
-            pipeline.main()
+            review_worker.main()
         path = self.cache / 'queue.json'
         return json.loads(path.read_text('utf-8')) if path.exists() else {}
 
@@ -49,7 +57,7 @@ class WorkerLoopTests(unittest.TestCase):
         self.assertEqual(set(queue['failed']), {'HB2', 'HB3'})
         self.assertEqual(queue['failed']['HB2'], {'count': 1, 'stage': 'download', 'reason': 'error_perm'})
         queue['seen'].remove('HB8')  # A newly filed bill appears before the failing ones.
-        self.assertEqual(pipeline.queue_candidates(self.ids, queue)[:3], ['HB8', 'HB2', 'HB3'])
+        self.assertEqual(review_queue.queue_candidates(self.ids, queue)[:3], ['HB8', 'HB2', 'HB3'])
 
     def test_successful_retry_clears_failure(self):
         calls = []
@@ -68,7 +76,7 @@ class WorkerLoopTests(unittest.TestCase):
         def download(bill_id, root):
             calls.append(bill_id); raise OSError('connection refused')
         queue = self.run_main(download, lambda *a, **k: self.fail('No document was downloaded'))
-        self.assertEqual(len(calls), pipeline.OUTAGE_LIMIT)
+        self.assertEqual(len(calls), review_queue.OUTAGE_LIMIT)
         self.assertEqual(queue['seen'], [])
 
     def test_known_failures_do_not_trip_the_outage_stop(self):
@@ -107,7 +115,7 @@ class WorkerLoopTests(unittest.TestCase):
         # The first reading is the flex spend ledger's lock during the start-of-run hold_stranded (phase 5: every
         # run is flex); the rest are main's start time and its between-bill checks, as before.
         clock = iter([0, 0, 0, 10, 4000, 4000])
-        with patch.object(pipeline.time, 'monotonic', side_effect=lambda: next(clock)):
+        with patch.object(time, 'monotonic', side_effect=lambda: next(clock)):
             queue = self.run_main(lambda b, r: {'bill_id': b}, lambda doc, *a, **k: bundle(doc['bill_id']),
                                   '--max-minutes', '1')
         self.assertEqual(queue['seen'], ['HB1', 'HB2'])
@@ -137,22 +145,22 @@ class WorkerLoopTests(unittest.TestCase):
         self.assertEqual(queue['failed'], {'HB2': {'count': 1, 'stage': 'processing', 'reason': 'KeyError'}})
         self.assertEqual(queue['seen'], [b for b in self.ids if b != 'HB2'])
         queue['failed']['HB2']['at'] = at
-        self.assertNotIn('HB2', pipeline.queue_candidates(self.ids, queue))  # not visited again for six hours
+        self.assertNotIn('HB2', review_queue.queue_candidates(self.ids, queue))  # not visited again for six hours
         queue['seen'].remove('HB8')  # then after new work and every known bill
-        later = at + pipeline.PARK_RETRY_S
-        self.assertEqual(pipeline.queue_candidates(self.ids, queue, now=later)[0], 'HB8')
-        self.assertEqual(pipeline.queue_candidates(self.ids, queue, now=later)[-1], 'HB2')
+        later = at + review_queue.PARK_RETRY_S
+        self.assertEqual(review_queue.queue_candidates(self.ids, queue, now=later)[0], 'HB8')
+        self.assertEqual(review_queue.queue_candidates(self.ids, queue, now=later)[-1], 'HB2')
 
     def test_an_error_with_an_unresolved_ledger_row_still_stops(self):
         # Fails closed: an unexpected error while a call has no recorded outcome says nothing about one bill.
         budget = type('B', (), {'ledger': {'d': {'k': {'state': 'pending'}}}})()
-        self.assertTrue(pipeline.stops_run(KeyError('x'), budget))
-        self.assertTrue(pipeline.stops_run(KeyError('x'), object()))  # unreadable ledger
-        self.assertFalse(pipeline.stops_run(KeyError('x'), type('B', (), {'ledger': {}})()))
+        self.assertTrue(review_outcomes.stops_run(KeyError('x'), budget))
+        self.assertTrue(review_outcomes.stops_run(KeyError('x'), object()))  # unreadable ledger
+        self.assertFalse(review_outcomes.stops_run(KeyError('x'), type('B', (), {'ledger': {}})()))
         held = RuntimeError('x'); held.held = True
-        self.assertFalse(pipeline.stops_run(held, budget))
+        self.assertFalse(review_outcomes.stops_run(held, budget))
         quota = RuntimeError('x'); quota.code = 'insufficient_quota'
-        self.assertTrue(pipeline.stops_run(quota, type('B', (), {'ledger': {}})()))
+        self.assertTrue(review_outcomes.stops_run(quota, type('B', (), {'ledger': {}})()))
 
     def test_a_held_question_keeps_its_bill_off_the_retry_list(self):
         held = [{'id': 'q1', 'reason': 'UncertainOutcome', 'held': True},
@@ -167,7 +175,7 @@ class WorkerLoopTests(unittest.TestCase):
         import contextlib, io
         processed = []
         def run_document(doc, *a, **k):
-            processed.append(doc['bill_id']); raise pipeline.ApiStopped('insufficient_quota')
+            processed.append(doc['bill_id']); raise llm_extraction_cache.ApiStopped('insufficient_quota')
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
             self.run_main(lambda b, r: {'bill_id': b}, run_document)
         self.assertEqual((caught.exception.code, processed), (2, ['HB1']))
@@ -175,28 +183,28 @@ class WorkerLoopTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.run_main(lambda b, r: self.fail('Must not start within the backoff'), run_document)
         self.assertIn('waiting an hour between tries', out.getvalue())
-        marker = self.cache / pipeline.ACCOUNT_STOP
-        marker.write_text(json.dumps({'stopped_at': pipeline.time.time() - pipeline.ACCOUNT_BACKOFF_S - 1}), 'utf-8')
+        marker = self.cache / review_outcomes.ACCOUNT_STOP
+        marker.write_text(json.dumps({'stopped_at': time.time() - review_outcomes.ACCOUNT_BACKOFF_S - 1}), 'utf-8')
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
             self.run_main(lambda b, r: {'bill_id': b}, run_document)
         self.assertEqual(processed, ['HB1', 'HB1'])  # tried again once the hour passed
 
     def test_an_unknown_outcome_stop_prints_the_pending_key_and_the_command(self):
-        out = self.stop_output(pipeline.WorkerStopped('Unknown request outcome; worker stopped after TimeoutError. '
+        out = self.stop_output(review_outcomes.WorkerStopped('Unknown request outcome; worker stopped after TimeoutError. '
                                                       'Pending request abc; run --hold abc'))
         self.assertIn('HB1 stopped WorkerStopped - Unknown request outcome; worker stopped after TimeoutError. '
                       'Pending request abc', out)
 
     def test_held_and_deferred_lines_say_what_happens_next(self):
         held = RuntimeError('provider said sk-secret'); held.held = True; held.request_key = 'k1'
-        self.assertEqual(pipeline.next_step(held), 'request k1; check the provider usage log, then release it '
+        self.assertEqual(review_outcomes.next_step(held), 'request k1; check the provider usage log, then release it '
                          'with scripts/flex_boundary.py --cache-dir CACHE --release k1')
-        self.assertEqual(pipeline.next_step(pipeline.CacheBusy('x')), 'retried automatically in a later run')
-        self.assertIn('spending limit', pipeline.next_step(pipeline.BudgetExceeded('x')))
+        self.assertEqual(review_outcomes.next_step(llm_extraction_cache.CacheBusy('x')), 'retried automatically in a later run')
+        self.assertIn('spending limit', review_outcomes.next_step(llm_extraction_cache.BudgetExceeded('x')))
         quota = RuntimeError('sk-secret'); quota.code = 'insufficient_quota'
-        self.assertIn('provider account', pipeline.next_step(quota))
+        self.assertIn('provider account', review_outcomes.next_step(quota))
         for error in (held, quota, ValueError('sk-secret'), OSError('sk-secret')):
-            self.assertNotIn('sk-secret', pipeline.next_step(error))
+            self.assertNotIn('sk-secret', review_outcomes.next_step(error))
 
 
 class PublicStatusTests(WorkerLoopTests):
@@ -235,7 +243,7 @@ class PublicStatusTests(WorkerLoopTests):
         # Counterexample for the one-bill view: two workers hold HB1 and HB2 at once; HB2 must not finish
         # until the published status shows HB1 gone and HB2 still in progress.
         snapshots, both, hb1_gone = [], threading.Barrier(2, timeout=10), threading.Event()
-        publish = pipeline.try_publish_status
+        publish = review_publish_status.try_publish_status
 
         def record(out, queue, **kwargs):
             publish(out, queue, **kwargs)
@@ -294,7 +302,7 @@ class PublicStatusTests(WorkerLoopTests):
         self.assertEqual((self.read()['running'], self.read()['pass']), (False, None))
 
     def test_crash_still_publishes_stopped_status(self):
-        def run_document(doc, *a, **k): raise pipeline.WorkerStopped('Unknown request outcome')
+        def run_document(doc, *a, **k): raise review_outcomes.WorkerStopped('Unknown request outcome')
         with self.assertRaises(SystemExit):
             self.run_main(lambda b, r: {'bill_id': b}, run_document, '--publish-tags', str(self.tags))
         self.assertFalse(self.read()['running'])
@@ -305,7 +313,7 @@ class PublicStatusTests(WorkerLoopTests):
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--publish-tags', str(self.tags)]
         with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=lambda b, r: {'bill_id': b}), \
                 patch('atlas.review.worker.run_document', side_effect=lambda doc, *a, **k: {**bundle(doc['bill_id'], 'prepared'), 'first_pass': {}}):
-            pipeline.main()
+            review_worker.main()
         self.assertFalse(self.status.exists())
 
     def test_reverse_order_starts_at_the_bottom(self):
@@ -323,7 +331,7 @@ class CapacityBackoffTests(WorkerLoopTests):
         def sleep(seconds):
             self.sleeps.append(seconds); self.clock[0] += seconds
         for name, fake in (('sleep', sleep), ('monotonic', lambda: self.clock[0])):
-            p = patch.object(pipeline.time, name, side_effect=fake); p.start(); self.addCleanup(p.stop)
+            p = patch.object(time, name, side_effect=fake); p.start(); self.addCleanup(p.stop)
 
     def test_first_pass_capacity_sets_bill_aside_and_continues_without_waiting(self):
         processed, failures = [], {'HB2': 1}
@@ -403,12 +411,12 @@ class CapacityBackoffTests(WorkerLoopTests):
     def test_budget_stop_is_not_retried(self):
         processed = []
         def run_document(doc, *a, **k):
-            processed.append(doc['bill_id']); raise pipeline.BudgetExceeded('cap')
+            processed.append(doc['bill_id']); raise llm_extraction_cache.BudgetExceeded('cap')
         self.run_main(lambda b, r: {'bill_id': b}, run_document)
         self.assertEqual((processed, self.sleeps), (['HB1'], []))
 
     def test_unknown_outcome_during_questions_still_stops_the_worker(self):
-        def run_document(doc, *a, **k): raise pipeline.WorkerStopped('Unknown request outcome; worker stopped')
+        def run_document(doc, *a, **k): raise review_outcomes.WorkerStopped('Unknown request outcome; worker stopped')
         with self.assertRaises(SystemExit):
             self.run_main(lambda b, r: {'bill_id': b}, run_document)
         self.assertEqual(self.sleeps, [])
@@ -427,7 +435,7 @@ class HeldQuestionTests(unittest.TestCase):
                         patch('atlas.review.questions.resolve', side_effect=error) as resolve, \
                         patch.object(classification, 'build_request', return_value={'text': {'format': {'schema': {}}}}), \
                         patch.object(classification, 'validate_result', return_value={'errors': []}):
-                    out = pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
+                    out = review_questions.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
                 self.assertEqual(resolve.call_count, 1)  # the bill's later question waits with it
                 self.assertIsNone(out['stop_run'])
                 self.assertEqual([q['reason'] for q in out['pending_questions']],
@@ -440,7 +448,7 @@ class HeldQuestionTests(unittest.TestCase):
                 patch('atlas.review.questions.questions_for', return_value=[{'id': 'q1', 'question': 'a'}]), \
                 patch('atlas.review.questions.resolve', side_effect=TimeoutError('read timeout')), \
                 self.assertRaises(RuntimeError):
-            pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
+            review_questions.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
 
 
     def test_the_unknown_outcome_stop_names_the_pending_keys_and_the_error_type_only(self):
@@ -448,8 +456,8 @@ class HeldQuestionTests(unittest.TestCase):
         budget = type('Budget', (), {'ledger': {'d': {'k2': {'state': 'pending'}, 'k1': {'state': 'pending'},
                                                       'k0': {'state': 'returned'}}},
                                      'run_spent': 0.0, 'send': None})()
-        with patch.object(classification, 'classify', return_value=first),                 patch('atlas.review.questions.questions_for', return_value=[{'id': 'q1', 'question': 'a'}]),                 patch('atlas.review.questions.resolve', side_effect=TimeoutError('sk-secret read timeout')),                 self.assertRaises(pipeline.WorkerStopped) as stop:
-            pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
+        with patch.object(classification, 'classify', return_value=first),                 patch('atlas.review.questions.questions_for', return_value=[{'id': 'q1', 'question': 'a'}]),                 patch('atlas.review.questions.resolve', side_effect=TimeoutError('sk-secret read timeout')),                 self.assertRaises(review_outcomes.WorkerStopped) as stop:
+            review_questions.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, True)
         message = str(stop.exception)
         self.assertIn('after TimeoutError. Pending request k1, k2;', message)
         self.assertIn('scripts/flex_boundary.py --cache-dir CACHE --hold k1', message)
@@ -469,7 +477,7 @@ class SecondPassFailureTests(unittest.TestCase):
         args = types.SimpleNamespace(execute=True, cache_dir=Path(tempfile.mkdtemp()))
         budget = type('B', (), {'ledger': ledger or {}})()
         with contextlib.redirect_stdout(io.StringIO()):
-            count = pipeline._second_pass('Topic suggestions', iter([job(b) for b in ('HB1', 'HB2', 'HB3')]),
+            count = review_slots._second_pass('Topic suggestions', iter([job(b) for b in ('HB1', 'HB2', 'HB3')]),
                                           args, float('inf'), budget=budget)
         return count, saved
 
@@ -492,7 +500,7 @@ class FirstPassStatusTests(unittest.TestCase):
         first = {'action': 'not_submitted', 'request_key': 'k', 'reason_type': reason_type}
         with patch.object(classification, 'classify', return_value=first):
             budget = type('Budget', (), {'send': lambda self, request: self.fail()})()
-            return pipeline.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, execute)['status']
+            return review_questions.run_document({'bill_id': 'HB9'}, [], Path('.'), budget, execute)['status']
 
     def test_long_context_is_per_bill_and_does_not_stop_the_run(self):
         self.assertEqual(self.run_with('LongContext'), 'needs_review')
@@ -525,7 +533,7 @@ class EnvironmentFailureLoopTests(WorkerLoopTests):
         def run_document(doc, *a, **k):
             processed.append(doc['bill_id']); raise OSError('No space left on device')
         queue = self.run_main(lambda b, r: {'bill_id': b}, run_document)
-        self.assertEqual(len(processed), pipeline.OUTAGE_LIMIT)
+        self.assertEqual(len(processed), review_queue.OUTAGE_LIMIT)
         self.assertEqual(queue['seen'], [])
 
     def test_unexpected_download_error_stops_with_exit_2(self):

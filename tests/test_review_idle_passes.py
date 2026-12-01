@@ -6,7 +6,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import review_pipeline as rp
+from atlas.review import slots as review_slots
+from atlas.review import files as review_files
 from atlas.llm.extraction_cache import CacheCoolingDown
 
 
@@ -23,49 +24,49 @@ def job(bill, outcome):
 class LaterPassesAndIdle(unittest.TestCase):
     def setUp(self):
         self.args = argparse.Namespace(execute=True, cache_dir=Path("."))
-        rp.RUN_TROUBLE.clear()
+        review_files.RUN_TROUBLE.clear()
 
     def tearDown(self):
-        rp.RUN_TROUBLE.clear()
+        review_files.RUN_TROUBLE.clear()
 
     def second(self, jobs, deadline=float("inf")):
-        return rp._second_pass("Topic suggestions", iter(jobs), self.args, deadline)
+        return review_slots._second_pass("Topic suggestions", iter(jobs), self.args, deadline)
 
     def slot(self, jobs, deadline=float("inf")):
         units = [(bill, iter([(call, save)])) for bill, call, save in jobs]
-        return rp._slot_pass("Topic suggestions", iter(units), self.args, deadline, 2)
+        return review_slots._slot_pass("Topic suggestions", iter(units), self.args, deadline, 2)
 
     def test_all_saved_is_clean(self):
         for run in (self.second, self.slot):
-            rp.RUN_TROUBLE.clear()
+            review_files.RUN_TROUBLE.clear()
             run([job("HB1", {"action": "sent"}), job("HB2", {"action": "cached"})])
-            self.assertFalse(rp.RUN_TROUBLE.is_set(), run.__name__)
+            self.assertFalse(review_files.RUN_TROUBLE.is_set(), run.__name__)
 
     def test_per_bill_obstacle_is_clean(self):
         # A too-long bill hits LongContext every run: counting it would mean no run is ever idle.
         for run in (self.second, self.slot):
-            rp.RUN_TROUBLE.clear()
+            review_files.RUN_TROUBLE.clear()
             run([job("HB1", {"action": "not_submitted", "reason_type": "LongContext"})])
-            self.assertFalse(rp.RUN_TROUBLE.is_set(), run.__name__)
+            self.assertFalse(review_files.RUN_TROUBLE.is_set(), run.__name__)
 
     def test_not_submitted_stop_is_not_idle(self):
         for run in (self.second, self.slot):
-            rp.RUN_TROUBLE.clear()
+            review_files.RUN_TROUBLE.clear()
             run([job("HB1", {"action": "not_submitted", "reason_type": "OutcomeUnresolved"}),
                  job("HB2", {"action": "sent"})])
-            self.assertTrue(rp.RUN_TROUBLE.is_set(), run.__name__)
+            self.assertTrue(review_files.RUN_TROUBLE.is_set(), run.__name__)
 
     def test_cooling_down_skip_is_not_idle(self):
         for run in (self.second, self.slot):
-            rp.RUN_TROUBLE.clear()
+            review_files.RUN_TROUBLE.clear()
             run([job("HB1", CacheCoolingDown("cooling"))])
-            self.assertTrue(rp.RUN_TROUBLE.is_set(), run.__name__)
+            self.assertTrue(review_files.RUN_TROUBLE.is_set(), run.__name__)
 
     def test_time_limit_is_not_idle(self):
         for run in (self.second, self.slot):
-            rp.RUN_TROUBLE.clear()
+            review_files.RUN_TROUBLE.clear()
             run([job("HB1", {"action": "sent"})], deadline=0)
-            self.assertTrue(rp.RUN_TROUBLE.is_set(), run.__name__)
+            self.assertTrue(review_files.RUN_TROUBLE.is_set(), run.__name__)
 
 
 if __name__ == "__main__":

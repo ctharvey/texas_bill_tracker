@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline
+from atlas.review import worker as review_worker
+from atlas.review import queue as review_queue
 from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
 from atlas.llm.extraction_cache import ResponseCache
@@ -98,7 +99,7 @@ class PipelineRetryTests(unittest.TestCase):
         (self.repo / 'data').mkdir(parents=True)
         (self.repo / 'data' / 'bills.json').write_text(json.dumps({'bills': [{'id': 'HB1'}]}), 'utf-8')
         p = patch('atlas.review.worker.ROOT', self.repo); p.start(); self.addCleanup(p.stop)
-        p = patch.object(pipeline.detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
+        p = patch.object(detailed, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
         self.text_hash, self.attempts = 'h1', []
 
     def run_main(self, answer):
@@ -111,7 +112,7 @@ class PipelineRetryTests(unittest.TestCase):
         argv = ['review_pipeline.py', '--cache-dir', str(self.cache), '--execute']
         with patch.object(sys, 'argv', argv), patch('atlas.review.worker.download_document', side_effect=download), \
                 patch('atlas.review.worker.run_document', side_effect=run_document):
-            pipeline.main()
+            review_worker.main()
         return json.loads((self.cache / 'queue.json').read_text('utf-8'))
 
     def review(self):
@@ -184,16 +185,16 @@ class PipelineRetryTests(unittest.TestCase):
 class AttemptChoiceTests(unittest.TestCase):
     def test_debt_for_another_text_is_ignored(self):
         queue = {'first_pass_retry': {'HB1': {'text_hash': 'old', 'tried': 0, 'reason': 'incomplete'}}}
-        self.assertEqual(pipeline.first_pass_attempt(queue, 'HB1', None, 'new'), 0)
+        self.assertEqual(review_queue.first_pass_attempt(queue, 'HB1', None, 'new'), 0)
 
     def test_version_update_and_companion_reviews_are_not_retried(self):
         base = reviewed('HB1', 'h', 0, [])
-        self.assertEqual(pipeline.first_pass_retry_reason(base), 'summary_unverified')
-        self.assertIsNone(pipeline.first_pass_retry_reason({**base, 'version_update': {'from_code': 'I'}}))
-        self.assertIsNone(pipeline.first_pass_retry_reason({**base, 'reused_from': 'SB1'}))
+        self.assertEqual(review_queue.first_pass_retry_reason(base), 'summary_unverified')
+        self.assertIsNone(review_queue.first_pass_retry_reason({**base, 'version_update': {'from_code': 'I'}}))
+        self.assertIsNone(review_queue.first_pass_retry_reason({**base, 'reused_from': 'SB1'}))
 
     def test_a_never_sent_first_pass_is_not_a_failure(self):
-        self.assertIsNone(pipeline.first_pass_retry_reason(
+        self.assertIsNone(review_queue.first_pass_retry_reason(
             {'status': 'needs_review', 'first_pass': {'action': 'not_submitted', 'text_hash': 'h'}}))
 
 

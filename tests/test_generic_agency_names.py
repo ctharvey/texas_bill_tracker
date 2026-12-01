@@ -5,7 +5,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import review_pipeline as pipeline
+from atlas.review.publish import tags as review_publish_tags
+from atlas.review.publish import agencies as review_publish_agencies
+from atlas.review.publish import highlights as review_publish_highlights
 
 NAMES = {'txdot': 'Texas Department of Transportation', 'txdmv': 'Texas Department of Motor Vehicles',
          'tea': 'Texas Education Agency'}
@@ -25,36 +27,36 @@ def agency(span='P003S001', quote='The department shall build markers.', name='t
 
 class GenericAgencyIdTests(unittest.TestCase):
     def test_maps_by_the_last_header_before_the_evidence(self):
-        self.assertEqual(pipeline.generic_agency_id(agency(), document(HEADER_225, DUTY), NAMES), 'txdot')
+        self.assertEqual(review_publish_agencies.generic_agency_id(agency(), document(HEADER_225, DUTY), NAMES), 'txdot')
 
     def test_header_after_the_evidence_does_not_count(self):
         later = 'SECTION 2.  Section 501.174, Transportation Code, is amended to read as follows:'
         doc = document(HEADER_225, DUTY, later, 'The department shall issue titles.')
-        self.assertEqual(pipeline.generic_agency_id(agency(), doc, NAMES), 'txdot')
-        self.assertEqual(pipeline.generic_agency_id(agency(span='P005S001', quote='The department shall issue titles.'),
+        self.assertEqual(review_publish_agencies.generic_agency_id(agency(), doc, NAMES), 'txdot')
+        self.assertEqual(review_publish_agencies.generic_agency_id(agency(span='P005S001', quote='The department shall issue titles.'),
                                                     doc, NAMES), 'txdmv')
 
     def test_header_listing_several_sections_is_read(self):
         header = 'SECTION 1.  Sections 29.001 and 29.002, Education Code, are amended to read as follows:'
         doc = document(header, 'The agency shall adopt rules.')
-        self.assertEqual(pipeline.generic_agency_id(agency(quote='The agency shall adopt rules.', name='the agency'),
+        self.assertEqual(review_publish_agencies.generic_agency_id(agency(quote='The agency shall adopt rules.', name='the agency'),
                                                     doc, NAMES), 'tea')
 
     def test_unlisted_chapter_or_term_stays_unmapped(self):
         header = 'SECTION 1.  Section 264.751, Family Code, is amended to read as follows:'
-        self.assertIsNone(pipeline.generic_agency_id(agency(), document(header, DUTY), NAMES))
-        self.assertIsNone(pipeline.generic_agency_id(agency(name='the board'), document(HEADER_225, DUTY), NAMES))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(), document(header, DUTY), NAMES))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(name='the board'), document(HEADER_225, DUTY), NAMES))
 
     def test_bill_defining_the_term_itself_stays_unmapped(self):
         doc = document(HEADER_225, '(1)  "Department" means the Texas Department of Insurance.', DUTY)
-        self.assertIsNone(pipeline.generic_agency_id(agency(span='P004S001'), doc, NAMES))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(span='P004S001'), doc, NAMES))
 
     def test_no_header_named_or_already_mapped_or_unknown_registry_stays_unmapped(self):
-        self.assertIsNone(pipeline.generic_agency_id(agency(span='P002S001'), document(DUTY), NAMES))
-        self.assertIsNone(pipeline.generic_agency_id(agency(name='Texas Department of Transportation'),
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(span='P002S001'), document(DUTY), NAMES))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(name='Texas Department of Transportation'),
                                                      document(HEADER_225, DUTY), NAMES))
-        self.assertIsNone(pipeline.generic_agency_id(agency(registry_id='dps'), document(HEADER_225, DUTY), NAMES))
-        self.assertIsNone(pipeline.generic_agency_id(agency(), document(HEADER_225, DUTY), {'tea': 'TEA'}))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(registry_id='dps'), document(HEADER_225, DUTY), NAMES))
+        self.assertIsNone(review_publish_agencies.generic_agency_id(agency(), document(HEADER_225, DUTY), {'tea': 'TEA'}))
 
 
 class PublishedAgencyTests(unittest.TestCase):
@@ -65,18 +67,18 @@ class PublishedAgencyTests(unittest.TestCase):
                                                       for i in range(len(agencies))]}}
 
     def test_public_entry_publishes_the_registry_id_and_name(self):
-        entry = pipeline.public_entry(self.bundle([agency()], HEADER_225, DUTY), 'now', None, NAMES)
+        entry = review_publish_tags.public_entry(self.bundle([agency()], HEADER_225, DUTY), 'now', None, NAMES)
         self.assertEqual(entry['agencies'], [{'id': 'txdot', 'name': 'Texas Department of Transportation',
                                               'impact': 'direct', 'explanation': 'e'}])
 
     def test_mapped_duplicate_of_a_listed_agency_is_dropped(self):
         listed = agency(name='Texas Department of Transportation', registry_id='txdot')
-        entry = pipeline.public_entry(self.bundle([agency(), listed], HEADER_225, DUTY), 'now', None, NAMES)
+        entry = review_publish_tags.public_entry(self.bundle([agency(), listed], HEADER_225, DUTY), 'now', None, NAMES)
         self.assertEqual([a['id'] for a in entry['agencies']], ['txdot'])
         self.assertEqual(entry['agencies'][0]['name'], 'Texas Department of Transportation')
 
     def test_without_registry_names_the_label_is_unchanged(self):
-        entry = pipeline.public_entry(self.bundle([agency()], HEADER_225, DUTY), 'now')
+        entry = review_publish_tags.public_entry(self.bundle([agency()], HEADER_225, DUTY), 'now')
         self.assertEqual((entry['agencies'][0]['id'], entry['agencies'][0]['name']), (None, 'the department'))
 
     def test_highlight_claim_carries_the_mapped_agency(self):
@@ -84,7 +86,7 @@ class PublishedAgencyTests(unittest.TestCase):
         bundle['validation']['verified_citations'] = [{'claim': 'agencies:0', 'status': 'resolved',
                                                        'source_type': 'bill', 'quote': 'The department shall build markers.'}]
         markdown = '# HB 1\n\n' + HEADER_225 + '\n\n' + DUTY + '\n'
-        claims = pipeline.highlight_entry(bundle, 'now', markdown, 'I', None, NAMES)['claims']
+        claims = review_publish_highlights.highlight_entry(bundle, 'now', markdown, 'I', None, NAMES)['claims']
         self.assertEqual((claims[0]['agency_id'], claims[0]['label']), ('txdot', 'Texas Department of Transportation'))
 
 

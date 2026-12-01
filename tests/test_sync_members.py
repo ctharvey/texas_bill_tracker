@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import sync_members as sm
+from atlas import members as sm
 
 ROW = '''<tr><th scope="row"><a href="memberDisplay.cfm?memberID=5670&x=1"><img alt="Headshot of Carol Alvarado"> Carol Alvarado</a></td>
 <td class="results"></td><td>6</td><td>S<br> H<br></td><td>2018 - 2029<br> 2009 - 2018<br></td>

@@ -13,9 +13,13 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_feeds
+from atlas.feeds import sitemaps as feeds_sitemaps
+from atlas.feeds import rss as feeds_rss
+from atlas.feeds import members as feeds_members
+from atlas.feeds import share as feeds_share
+from atlas.feeds import site as feeds_site
 from atlas import service as svc
-from sync_ftp import parse_bill_xml
+from atlas.sync.parse import parse_bill_xml
 
 BILL = {'id': 'HB5', 'caption': 'Relating to <water> & "rights".', 'last_action_date': '2027-02-10',
         'actions': ['Filed', 'Referred to Natural Resources'], 'action_dates': ['2026-11-09', '2027-02-10']}
@@ -23,7 +27,7 @@ BILL = {'id': 'HB5', 'caption': 'Relating to <water> & "rights".', 'last_action_
 
 class SitemapTests(unittest.TestCase):
     def test_lists_home_and_each_bill_with_its_last_action_date(self):
-        entries = build_feeds.sitemap_entries({'bills': [BILL, {'id': 'SB7'}, {'id': '../etc'}, 'junk']})
+        entries = feeds_sitemaps.sitemap_entries({'bills': [BILL, {'id': 'SB7'}, {'id': '../etc'}, 'junk']})
         self.assertEqual(entries['pages'], [('https://billatlas.org/', '2027-02-10')])
         self.assertEqual(entries['bills'], [('https://billatlas.org/bill/HB5', '2027-02-10'),
                                             ('https://billatlas.org/bill/SB7', None)])
@@ -44,7 +48,7 @@ class ApiCatalogTests(unittest.TestCase):
         params = {p['$ref'].rsplit('/', 1)[-1] for p in spec['paths']['/search.json']['get']['parameters']}
         self.assertEqual(params, {'q', 'limit', 'offset', *svc.search_bills.FILTERS})
         with tempfile.TemporaryDirectory() as tmp:
-            build_feeds.write_api_docs(Path(tmp))
+            feeds_sitemaps.write_api_docs(Path(tmp))
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['api-catalog.json', 'auth.md', 'openapi.json'])
             self.assertIn('auth.md', (Path(tmp) / 'auth.md').read_text('utf-8').splitlines()[0])
 
@@ -62,7 +66,7 @@ class DatedActionTests(unittest.TestCase):
 
 class FeedTests(unittest.TestCase):
     def test_items_are_dated_newest_first_and_escaped(self):
-        root = ET.fromstring(build_feeds.bill_feed(BILL))
+        root = ET.fromstring(feeds_rss.bill_feed(BILL))
         items = root.findall('./channel/item')
         self.assertEqual([i.findtext('title') for i in items], ['HB5: Referred to Natural Resources', 'HB5: Filed'])
         self.assertIn('10 Feb 2027', items[0].findtext('pubDate'))
@@ -70,23 +74,23 @@ class FeedTests(unittest.TestCase):
         self.assertTrue(items[0].findtext('link').endswith('/bill/HB5'))
 
     def test_guid_survives_the_twelve_action_window_sliding(self):
-        before = build_feeds.bill_items(BILL)
+        before = feeds_rss.bill_items(BILL)
         later = {**BILL, 'actions': BILL['actions'][1:] + ['Scheduled for public hearing'],
                  'action_dates': BILL['action_dates'][1:] + ['2027-02-20']}
-        shared = {i['guid'] for i in before} & {i['guid'] for i in build_feeds.bill_items(later)}
+        shared = {i['guid'] for i in before} & {i['guid'] for i in feeds_rss.bill_items(later)}
         self.assertEqual(len(shared), 1)  # "Referred" keeps its identity, so readers do not re-show it.
 
     def test_old_snapshots_without_action_dates_still_build(self):
-        items = build_feeds.bill_items({k: v for k, v in BILL.items() if k != 'action_dates'})
+        items = feeds_rss.bill_items({k: v for k, v in BILL.items() if k != 'action_dates'})
         self.assertEqual([i['date'] for i in items], ['2027-02-10', None])
-        ET.fromstring(build_feeds.render_rss('t', 'l', 'd', items))
+        ET.fromstring(feeds_rss.render_rss('t', 'l', 'd', items))
 
     def test_write_feeds_only_rewrites_changes_and_skips_bad_ids(self):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / 'feeds'
             snapshot = {'bills': [BILL, {'id': '../evil', 'actions': ['x']}, {'id': 'SB1', 'actions': []}]}
-            self.assertEqual(build_feeds.write_feeds(snapshot, out), (2, 0))
-            self.assertEqual(build_feeds.write_feeds(snapshot, out), (0, 2))
+            self.assertEqual(feeds_rss.write_feeds(snapshot, out), (2, 0))
+            self.assertEqual(feeds_rss.write_feeds(snapshot, out), (0, 2))
             self.assertEqual(sorted(p.name for p in out.iterdir()), ['HB5.xml', 'SB1.xml'])
 
 
@@ -104,24 +108,24 @@ class MemberFeedTests(unittest.TestCase):
         # of the other chamber never matches.
         hb = {'id': 'HB9', 'authors': ['Smith'], 'coauthors': [], 'sponsors': 'Jones; Smith', 'cosponsors': []}
         sb = {'id': 'SB9', 'authors': ['Smith', 'Jones'], 'coauthors': [], 'sponsors': [], 'cosponsors': ['Smith']}
-        self.assertEqual(build_feeds.member_roles(hb, ROSTER), {'A1001': 'Author', 'A2003': 'Sponsor', 'A2002': 'Sponsor'})
-        self.assertEqual(build_feeds.member_roles(sb, ROSTER), {'A2002': 'Author', 'A2003': 'Author', 'A1001': 'Cosponsor'})
+        self.assertEqual(feeds_members.member_roles(hb, ROSTER), {'A1001': 'Author', 'A2003': 'Sponsor', 'A2002': 'Sponsor'})
+        self.assertEqual(feeds_members.member_roles(sb, ROSTER), {'A2002': 'Author', 'A2003': 'Author', 'A1001': 'Cosponsor'})
 
     def test_member_feed_lists_actions_with_the_role_and_links_the_member_page(self):
-        root = ET.fromstring(build_feeds.member_feed(ROSTER['house|Smith'], [(BILL, 'Coauthor')]))
+        root = ET.fromstring(feeds_members.member_feed(ROSTER['house|Smith'], [(BILL, 'Coauthor')]))
         self.assertEqual(root.findtext('./channel/title'), 'Rep. Ann Smith · Texas Bill Atlas')
         self.assertTrue(root.findtext('./channel/link').endswith('/member/A1001/ann-smith'))
         items = root.findall('./channel/item')
         self.assertEqual([i.findtext('title') for i in items], ['HB5: Referred to Natural Resources', 'HB5: Filed'])
         self.assertTrue(items[0].findtext('description').startswith('Rep. Ann Smith · Coauthor. Relating to'))
-        self.assertEqual(items[0].findtext('guid'), build_feeds.bill_items(BILL)[0]['guid'])
+        self.assertEqual(items[0].findtext('guid'), feeds_rss.bill_items(BILL)[0]['guid'])
 
     def test_write_member_feeds_covers_every_coded_member_and_skips_bad_codes(self):
         hb = {**BILL, 'authors': ['Smith']}
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / 'members'
-            self.assertEqual(build_feeds.write_member_feeds({'bills': [hb]}, ROSTER, out), (3, 0))
-            self.assertEqual(build_feeds.write_member_feeds({'bills': [hb]}, ROSTER, out), (0, 3))
+            self.assertEqual(feeds_members.write_member_feeds({'bills': [hb]}, ROSTER, out), (3, 0))
+            self.assertEqual(feeds_members.write_member_feeds({'bills': [hb]}, ROSTER, out), (0, 3))
             self.assertEqual(sorted(p.name for p in out.iterdir()), ['A1001.xml', 'A2002.xml', 'A2003.xml'])
             self.assertEqual(len(ET.parse(out / 'A1001.xml').findall('./channel/item')), 2)
             self.assertEqual(ET.parse(out / 'A2002.xml').findall('./channel/item'), [])
@@ -130,16 +134,16 @@ class MemberFeedTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             bad = Path(temp) / 'members.json'
             bad.write_text('not json', 'utf-8')
-            self.assertEqual(build_feeds.load_roster(bad), {})
-            self.assertEqual(build_feeds.load_roster(Path(temp) / 'missing.json'), {})
-            self.assertEqual(build_feeds.write_member_feeds({'bills': [BILL]}, {}, Path(temp) / 'm'), (0, 0))
+            self.assertEqual(feeds_members.load_roster(bad), {})
+            self.assertEqual(feeds_members.load_roster(Path(temp) / 'missing.json'), {})
+            self.assertEqual(feeds_members.write_member_feeds({'bills': [BILL]}, {}, Path(temp) / 'm'), (0, 0))
 
     def test_real_roster_matches_the_member_page_join(self):
-        roster = build_feeds.load_roster(ROOT / 'data' / 'members.json')
+        roster = feeds_members.load_roster(ROOT / 'data' / 'members.json')
         member = next(m for m in roster.values() if m.get('chamber') == 'house' and m.get('code'))
         bills = [{'id': 'HB1', 'authors': [member['display_name']]}, {'id': 'SB1', 'sponsors': [member['display_name']]},
                  {'id': 'SB2', 'authors': [member['display_name']]}]
-        self.assertEqual([build_feeds.member_roles(b, roster).get(member['code']) for b in bills], ['Author', 'Sponsor', None])
+        self.assertEqual([feeds_members.member_roles(b, roster).get(member['code']) for b in bills], ['Author', 'Sponsor', None])
 
 
 class Headers(dict):
@@ -429,7 +433,7 @@ class SharePageTests(unittest.TestCase):
         return found and found.group(1)
 
     def test_tags_escape_the_caption_and_point_at_the_share_url(self):
-        page = build_feeds.share_page(self.BILL)
+        page = feeds_share.share_page(self.BILL)
         self.assertEqual(self.meta(page, 'og:url'), 'https://billatlas.org/bill/HB486')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/bill/HB486">', page)
         self.assertTrue(self.meta(page, 'og:title').startswith('HB 486: Relating to the &quot;salvage&quot; of wildlife &lt;killed&gt;'))
@@ -441,17 +445,17 @@ class SharePageTests(unittest.TestCase):
 
     def test_title_and_description_fit_platform_limits(self):
         long = {'id': 'SB1', 'caption': 'Relating to ' + 'the regulation of things ' * 30}
-        page = build_feeds.share_page(long, headline='Lets people ' + 'do a great many things ' * 20)
+        page = feeds_share.share_page(long, headline='Lets people ' + 'do a great many things ' * 20)
         import html
         title, description = (html.unescape(self.meta(page, n)) for n in ('og:title', 'og:description'))
-        self.assertLessEqual(len(title), build_feeds.SHARE_TITLE_MAX)
-        self.assertLessEqual(len(description), build_feeds.SHARE_DESCRIPTION_MAX)
+        self.assertLessEqual(len(title), feeds_site.SHARE_TITLE_MAX)
+        self.assertLessEqual(len(description), feeds_site.SHARE_DESCRIPTION_MAX)
         self.assertTrue(title.endswith('\u2026') and description.endswith('\u2026'))
 
     def test_description_is_the_caption_or_a_labelled_ai_summary(self):
-        self.assertEqual(self.meta(build_feeds.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}), 'og:description'),
+        self.assertEqual(self.meta(feeds_share.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}), 'og:description'),
                          'Relating to ferries.')
-        self.assertEqual(self.meta(build_feeds.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}, headline='Funds ferries.'),
+        self.assertEqual(self.meta(feeds_share.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}, headline='Funds ferries.'),
                                    'og:description'), 'AI summary: Funds ferries.')
 
     def test_headlines_come_from_extras_and_bad_files_mean_none(self):
@@ -459,22 +463,22 @@ class SharePageTests(unittest.TestCase):
             path = Path(tmp) / 'extras.json'
             path.write_text(json.dumps({'format': 'texas-bill-luna-extras-v1', 'bills': {
                 'HB1': {'headline': ' Funds  ferries. '}, 'HB2': {'headline': ''}, 'HB3': 'x'}}), 'utf-8')
-            self.assertEqual(build_feeds.load_headlines(path), {'HB1': 'Funds ferries.'})
+            self.assertEqual(feeds_share.load_headlines(path), {'HB1': 'Funds ferries.'})
             path.write_text('{"format": "other", "bills": {}}', 'utf-8')
-            self.assertEqual(build_feeds.load_headlines(path), {})
-            self.assertEqual(build_feeds.load_headlines(Path(tmp) / 'missing.json'), {})
+            self.assertEqual(feeds_share.load_headlines(path), {})
+            self.assertEqual(feeds_share.load_headlines(Path(tmp) / 'missing.json'), {})
 
     def test_pages_are_written_once_and_removed_with_their_bill(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'share'
             snap = {'bills': [{'id': 'HB1', 'caption': 'A.'}, {'id': 'SB2', 'caption': 'B.'}, {'id': '../x', 'caption': 'C.'}]}
-            self.assertEqual(build_feeds.write_share_pages(snap, out), (2, 0, 0))
-            self.assertEqual(build_feeds.write_share_pages(snap, out), (0, 2, 0))
+            self.assertEqual(feeds_share.write_share_pages(snap, out), (2, 0, 0))
+            self.assertEqual(feeds_share.write_share_pages(snap, out), (0, 2, 0))
             (out / 'notes.txt').write_text('kept', 'utf-8')
-            self.assertEqual(build_feeds.write_share_pages({'bills': [{'id': 'HB1', 'caption': 'A.'}]}, out), (0, 1, 1))
+            self.assertEqual(feeds_share.write_share_pages({'bills': [{'id': 'HB1', 'caption': 'A.'}]}, out), (0, 1, 1))
             self.assertEqual(sorted(p.name for p in out.iterdir()), ['HB1.html', 'notes.txt'])
             # A snapshot with no usable bills never empties the folder.
-            self.assertEqual(build_feeds.write_share_pages({'bills': []}, out), (0, 0, 0))
+            self.assertEqual(feeds_share.write_share_pages({'bills': []}, out), (0, 0, 0))
             self.assertTrue((out / 'HB1.html').exists())
 
 

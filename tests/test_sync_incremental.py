@@ -10,6 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import sync_ftp
+from atlas.sync import snapshot as sync_snapshot
+from atlas.sync import ftp as sync_ftp_module
+from atlas.sync import texts as sync_texts
+from atlas.sync import history as sync_history
 
 ROOT = '/bills/90r/billhistory/house_bills/HB00100_HB00199'
 
@@ -59,8 +63,8 @@ def run(server, prior, state, **kw):
 
 def commit(state):
     with tempfile.TemporaryDirectory() as tmp:
-        sync_ftp.commit_state(state, Path(tmp) / 'state.json')
-        return sync_ftp.load_state(Path(tmp) / 'state.json')
+        sync_snapshot.commit_state(state, Path(tmp) / 'state.json')
+        return sync_snapshot.load_state(Path(tmp) / 'state.json')
 
 
 class Incremental(unittest.TestCase):
@@ -214,7 +218,7 @@ class Incremental(unittest.TestCase):
         server, prior, state = self.settled(4)
 
         def bad(conn):
-            raise sync_ftp.ListingFormatError('odd line')
+            raise sync_snapshot.ListingFormatError('odd line')
 
         with mock.patch('atlas.sync.snapshot.list_xml', bad), \
                 mock.patch('atlas.sync.snapshot.enumerate_xml', lambda conn: sorted(server.contents)), \
@@ -240,25 +244,25 @@ class ListParsing(unittest.TestCase):
                 callback(line)
 
     def test_iis_lines_with_spaces_in_names(self):
-        top = f'{sync_ftp.ROOT}/house_bills'
+        top = f'{sync_ftp_module.ROOT}/house_bills'
         conn = self.Conn({
             top: ['11-09-26  10:00AM       <DIR>          HB00100_HB00199'],
             f'{top}/HB00100_HB00199': ['11-10-26  02:00AM                 2055 HB 101.xml',
                                        '11-10-26  02:00AM                   10 notes.txt'],
         })
-        listing = sync_ftp.list_xml(conn)
+        listing = sync_snapshot.list_xml(conn)
         self.assertEqual(listing, {f'{top}/HB00100_HB00199/HB 101.xml': {'stamp': '11-10-26 02:00AM', 'size': 2055}})
 
     def test_unix_lines_are_understood(self):
-        entries = sync_ftp._list_entries(self.Conn({'/x': ['-rw-r--r--   1 ftp ftp   2055 Nov 10 02:00 HB 101.xml']}), '/x')
+        entries = sync_snapshot._list_entries(self.Conn({'/x': ['-rw-r--r--   1 ftp ftp   2055 Nov 10 02:00 HB 101.xml']}), '/x')
         self.assertEqual(entries, [('HB 101.xml', False, 2055, 'Nov 10 02:00')])
 
     def test_unknown_line_raises(self):
-        with self.assertRaises(sync_ftp.ListingFormatError):
-            sync_ftp._list_entries(self.Conn({'/x': ['something else entirely']}), '/x')
+        with self.assertRaises(sync_snapshot.ListingFormatError):
+            sync_snapshot._list_entries(self.Conn({'/x': ['something else entirely']}), '/x')
 
     def test_missing_folder_is_empty(self):
-        self.assertEqual(sync_ftp._list_entries(self.Conn({}), '/nope'), [])
+        self.assertEqual(sync_snapshot._list_entries(self.Conn({}), '/nope'), [])
 
 
 class MainOrdering(unittest.TestCase):
@@ -268,7 +272,7 @@ class MainOrdering(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup)
         base = Path(folder.name)
         out = base / 'bills.json'
-        entry = {'fp': 'a|1', 'bill': 'HB1', 'source_updated': 'x', 'parser': sync_ftp.PARSER_VERSION, 'fetched': 'now'}
+        entry = {'fp': 'a|1', 'bill': 'HB1', 'source_updated': 'x', 'parser': sync_snapshot.PARSER_VERSION, 'fetched': 'now'}
 
         def fake_sync(conn, prior, max_files, histories, state, *rest):
             state['paths'] = {}
@@ -276,7 +280,7 @@ class MainOrdering(unittest.TestCase):
             return {'generated_at': '', 'bills': [{'id': 'HB1'}]}, {'listed': 1, 'transfer_errors': 0, 'incomplete': False}
 
         argv = ['sync_ftp.py', '--out', str(out), '--failures-file', str(base / 'failures')]
-        with mock.patch.object(sys, 'argv', argv), mock.patch.object(sync_ftp.ftplib, 'FTP'), \
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(ftplib, 'FTP'), \
                 mock.patch.object(sync_ftp, 'synchronize', fake_sync), \
                 mock.patch.object(sync_ftp, 'sync_history', lambda *a: history_counts), \
                 mock.patch.object(sync_ftp, 'sync_texts', lambda *a: {}), \
@@ -284,7 +288,7 @@ class MainOrdering(unittest.TestCase):
                 mock.patch.object(sync_ftp, 'sync_witnesses', lambda *a: {}), \
                 mock.patch('builtins.print'):
             sync_ftp.main()
-        return sync_ftp.load_state(base / 'ftp-history-state.json')['paths']
+        return sync_snapshot.load_state(base / 'ftp-history-state.json')['paths']
 
     def test_pending_is_committed_after_a_clean_history_write(self):
         self.assertIn('/p/HB 1.xml', self.run_main({'written': 1, 'failed': 0}))
@@ -299,12 +303,12 @@ class StoredHistories(unittest.TestCase):
             base = Path(tmp)
             (base / 'HB1').mkdir()
             (base / 'HB1' / 'history.json').write_text(json.dumps(
-                {'format': sync_ftp.HISTORY_FORMAT, 'bill': 'HB1', 'source_updated': 'x',
+                {'format': sync_history.HISTORY_FORMAT, 'bill': 'HB1', 'source_updated': 'x',
                  'events': [{'code': 'H215'}], 'documents': [{'type': 'analysis'}]}), encoding='utf-8')
             (base / 'HB2').mkdir()
             (base / 'HB2' / 'history.json').write_text(json.dumps({'format': 'other', 'bill': 'HB2'}), encoding='utf-8')
             histories = {'HB3': {'events': ['fresh']}}
-            loaded = sync_ftp.load_stored_histories([{'id': 'HB1'}, {'id': 'HB2'}, {'id': 'HB3'}, {'id': '../x'}],
+            loaded = sync_snapshot.load_stored_histories([{'id': 'HB1'}, {'id': 'HB2'}, {'id': 'HB3'}, {'id': '../x'}],
                                                     histories, base)
             self.assertEqual(loaded, 1)
             self.assertEqual(histories['HB1']['events'], [{'code': 'H215'}])
@@ -317,7 +321,7 @@ class StoredHistories(unittest.TestCase):
             first = {'HB1': {'events': [{'code': 'H215', 'date': '', 'text': 'a'}], 'documents': [], 'source_updated': 'x'}}
             sync_ftp.sync_history(first, base)
             again = {}
-            sync_ftp.load_stored_histories([{'id': 'HB1'}], again, base)
+            sync_snapshot.load_stored_histories([{'id': 'HB1'}], again, base)
             counts = sync_ftp.sync_history(again, base)
             self.assertEqual((counts['written'], counts['unchanged']), (0, 1))
 
@@ -342,8 +346,8 @@ class TextChecks(unittest.TestCase):
                  'text_versions': [{'code': c, 'name': c, 'html': f'{self.TLC}HB01001{c}.HTM'} for c in codes]}]
 
     # A turn that is not HB1001's daily re-check, unless a test asks for it.
-    OFF_TURN = next(t for t in range(24) if not sync_ftp.text_recheck_due('HB1001', t))
-    ON_TURN = next(t for t in range(24) if sync_ftp.text_recheck_due('HB1001', t))
+    OFF_TURN = next(t for t in range(24) if not sync_texts.text_recheck_due('HB1001', t))
+    ON_TURN = next(t for t in range(24) if sync_texts.text_recheck_due('HB1001', t))
 
     def sync(self, tmp, conn, bills, body=None, turn=None):
         reads = []
@@ -432,7 +436,7 @@ class TextChecks(unittest.TestCase):
 
     def test_every_bill_is_rechecked_once_a_day(self):
         for bill in ('HB1', 'SB22', 'HJR45', 'HCR7'):
-            self.assertEqual(sum(sync_ftp.text_recheck_due(bill, t) for t in range(24)), 1, bill)
+            self.assertEqual(sum(sync_texts.text_recheck_due(bill, t) for t in range(24)), 1, bill)
 
     def test_placeholder_is_downloaded_again_after_the_recheck_interval(self):
         # The real text could land without a new file time: a remembered placeholder still expires.
@@ -467,9 +471,9 @@ class TextChecks(unittest.TestCase):
 
             def sendcmd(self, cmd):
                 return self.text
-        self.assertEqual(sync_ftp._source_modified(Reply('213 20261110080006'), bill, 'x'), '20261110080006')
+        self.assertEqual(sync_texts._source_modified(Reply('213 20261110080006'), bill, 'x'), '20261110080006')
         for bad in ('550 No such file', '213', '213 soon', '200 20261110080006'):
-            self.assertEqual(sync_ftp._source_modified(Reply(bad), bill, 'x'), '11/10/2026 08:00:06', bad)
+            self.assertEqual(sync_texts._source_modified(Reply(bad), bill, 'x'), '11/10/2026 08:00:06', bad)
 
 
 if __name__ == '__main__':

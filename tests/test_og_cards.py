@@ -6,7 +6,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import build_feeds as bf
+from atlas.feeds import share as feeds_share
+from atlas.feeds import site as feeds_site
 
 BILL = {'id': 'HB5', 'caption': 'Relating to   water\n rights.', 'chamber': 'House', 'status': 'Filed',
         'filed_at': '2026-11-09', 'authors': ['Smith', 'Jones', 'Lee'], 'last_action_date': '2027-02-10',
@@ -18,26 +19,26 @@ def meta(html, name):
 
 
 def test_subject_labels_use_the_specific_tail():
-    assert bf.subject_labels(['Family--Juvenile Delinquency']) == ['Juvenile Delinquency']
+    assert feeds_share.subject_labels(['Family--Juvenile Delinquency']) == ['Juvenile Delinquency']
 
 
 def test_subject_labels_generic_tails_use_the_head():
-    assert bf.subject_labels(['City Government--General']) == ['City Government']
-    assert bf.subject_labels(['Education--Primary & Secondary--Other School Personnel']) == ['Education']
+    assert feeds_share.subject_labels(['City Government--General']) == ['City Government']
+    assert feeds_share.subject_labels(['Education--Primary & Secondary--Other School Personnel']) == ['Education']
 
 
 def test_subject_labels_repeated_tails_use_heads():
-    got = bf.subject_labels(['City Government--Employees/Officers', 'County Government--Employees/Officers'])
+    got = feeds_share.subject_labels(['City Government--Employees/Officers', 'County Government--Employees/Officers'])
     assert got == ['City Government', 'County Government']
 
 
 def test_subject_labels_title_case_dedupe_and_skip_junk():
-    assert bf.subject_labels(['LIEUTENANT GOVERNOR']) == ['Lieutenant Governor']
-    assert bf.subject_labels(['Taxes--General', 'Taxes--General', None, 5, '   ', 'Roads--Tolls']) == ['Taxes', 'Tolls']
+    assert feeds_share.subject_labels(['LIEUTENANT GOVERNOR']) == ['Lieutenant Governor']
+    assert feeds_share.subject_labels(['Taxes--General', 'Taxes--General', None, 5, '   ', 'Roads--Tolls']) == ['Taxes', 'Tolls']
 
 
 def test_card_model_fields():
-    m = bf.card_model(BILL)
+    m = feeds_share.card_model(BILL)
     assert m['number'] == 'HB 5'
     assert m['byline'] == 'Filed Nov 9, 2026 · By Smith and 2 others'
     assert m['caption'] == 'Relating to water rights.'
@@ -47,48 +48,48 @@ def test_card_model_fields():
 
 
 def test_card_model_author_string_and_single_author():
-    piped = bf.card_model({'id': 'SB2', 'filed_at': '2026-11-09', 'author': 'Smith | Jones | Lee'})
+    piped = feeds_share.card_model({'id': 'SB2', 'filed_at': '2026-11-09', 'author': 'Smith | Jones | Lee'})
     assert piped['byline'] == 'Filed Nov 9, 2026 · By Smith'  # lead author only; no author list to count
-    one = bf.card_model({'id': 'SB2', 'filed_at': '2026-11-09', 'authors': ['Smith']})
+    one = feeds_share.card_model({'id': 'SB2', 'filed_at': '2026-11-09', 'authors': ['Smith']})
     assert one['byline'] == 'Filed Nov 9, 2026 · By Smith'
     assert 'other' not in one['byline']
-    two = bf.card_model({'id': 'SB2', 'authors': ['Smith', 'Jones']})
+    two = feeds_share.card_model({'id': 'SB2', 'authors': ['Smith', 'Jones']})
     assert two['byline'] == 'By Smith and 1 other'
 
 
 def test_card_model_missing_filed_at_drops_filed_part():
-    m = bf.card_model({'id': 'SB2', 'authors': ['Smith']})
+    m = feeds_share.card_model({'id': 'SB2', 'authors': ['Smith']})
     assert m['byline'] == 'By Smith'
     assert 'Filed' not in m['byline']
 
 
 def test_card_version_is_stable_and_tracks_changes():
-    m = bf.card_model(BILL)
-    v = bf.card_version(m)
-    assert v == bf.card_version(dict(m))
+    m = feeds_share.card_model(BILL)
+    v = feeds_share.card_version(m)
+    assert v == feeds_share.card_version(dict(m))
     assert re.fullmatch(r'[0-9a-f]{12}', v)
-    assert bf.card_version({**m, 'status': 'Passed'}) != v
+    assert feeds_share.card_version({**m, 'status': 'Passed'}) != v
 
 
 def test_write_og_cards(tmp_path):
     out = tmp_path / 'og'
     snap = {'bills': [BILL, {'id': '../evil', 'caption': 'x'}, {'id': 'HB0'}, {'id': 'SB9', 'caption': 'c'}]}
-    assert bf.write_og_cards(snap, out) == (2, True)
+    assert feeds_share.write_og_cards(snap, out) == (2, True)
     data = json.loads((out / 'cards.json').read_text('utf-8'))
     assert data['format'] == 'texas-bill-og-cards-v1'
     assert set(data['bills']) == {'HB5', 'SB9'}
-    assert data['bills']['HB5']['v'] == bf.card_version(bf.card_model(BILL))
+    assert data['bills']['HB5']['v'] == feeds_share.card_version(feeds_share.card_model(BILL))
     assert data['bills']['HB5']['active'] == '2027-02-10'
     assert data['bills']['SB9']['active'] == ''
-    assert bf.write_og_cards(snap, out) == (2, False)
+    assert feeds_share.write_og_cards(snap, out) == (2, False)
 
 
 def test_write_og_cards_empty_snapshot_leaves_existing_file(tmp_path):
     out = tmp_path / 'og'
     out.mkdir()
     (out / 'cards.json').write_text('keep me', 'utf-8')
-    assert bf.write_og_cards({'bills': []}, out) == (0, False)
-    assert bf.write_og_cards({'bills': [{'id': 'bad'}]}, out) == (0, False)
+    assert feeds_share.write_og_cards({'bills': []}, out) == (0, False)
+    assert feeds_share.write_og_cards({'bills': [{'id': 'bad'}]}, out) == (0, False)
     assert (out / 'cards.json').read_text('utf-8') == 'keep me'
 
 
@@ -96,7 +97,7 @@ def test_load_rendered(tmp_path):
     p = tmp_path / 'rendered.json'
     p.write_text(json.dumps({'format': 'texas-bill-og-rendered-v1', 'bills': {
         'HB5': 'abc123', '../x': 'abc123', 'HB0': 'abc123', 'SB1': 'NOTHEX', 'SB2': 7}}), 'utf-8')
-    assert bf.load_rendered(p) == {'HB5': 'abc123'}
+    assert feeds_share.load_rendered(p) == {'HB5': 'abc123'}
 
 
 def test_load_rendered_unreadable_gives_empty(tmp_path):
@@ -104,19 +105,19 @@ def test_load_rendered_unreadable_gives_empty(tmp_path):
     wrong.write_text(json.dumps({'format': 'other', 'bills': {'HB5': 'abc123'}}), 'utf-8')
     bad = tmp_path / 'bad.json'
     bad.write_text('{not json', 'utf-8')
-    assert bf.load_rendered(wrong) == {}
-    assert bf.load_rendered(tmp_path / 'missing.json') == {}
-    assert bf.load_rendered(bad) == {}
+    assert feeds_share.load_rendered(wrong) == {}
+    assert feeds_share.load_rendered(tmp_path / 'missing.json') == {}
+    assert feeds_share.load_rendered(bad) == {}
 
 
 def test_share_page_without_image_uses_site_card():
-    html = bf.share_page(BILL)
+    html = feeds_share.share_page(BILL)
     assert meta(html, 'og:image') == 'https://billatlas.org/social-card.png'
     assert meta(html, 'og:image:alt') == 'Texas Bill Atlas'
 
 
 def test_share_page_with_image_version_uses_bill_card():
-    html = bf.share_page(BILL, image_v='abc123')
+    html = feeds_share.share_page(BILL, image_v='abc123')
     want = 'https://billatlas.org/live/og/HB5.png?v=abc123'
     assert meta(html, 'og:image') == want
     assert meta(html, 'twitter:image') == want
@@ -124,15 +125,15 @@ def test_share_page_with_image_version_uses_bill_card():
 
 
 def test_share_page_gives_x_the_same_image_alt_as_open_graph():
-    with_card = bf.share_page(BILL, image_v='abc123')
+    with_card = feeds_share.share_page(BILL, image_v='abc123')
     assert meta(with_card, 'twitter:image:alt') == meta(with_card, 'og:image:alt')
     assert meta(with_card, 'twitter:image:alt').startswith('HB 5: Relating to water rights.')
-    assert meta(bf.share_page(BILL), 'twitter:image:alt') == 'Texas Bill Atlas'
+    assert meta(feeds_share.share_page(BILL), 'twitter:image:alt') == 'Texas Bill Atlas'
 
 
 def test_write_share_pages_uses_rendered_versions(tmp_path):
     snap = {'bills': [BILL, {'id': 'SB9', 'caption': 'Other'}]}
-    bf.write_share_pages(snap, tmp_path, rendered={'HB5': 'abc123'})
+    feeds_share.write_share_pages(snap, tmp_path, rendered={'HB5': 'abc123'})
     hb5 = (tmp_path / 'HB5.html').read_text('utf-8')
     sb9 = (tmp_path / 'SB9.html').read_text('utf-8')
     assert meta(hb5, 'og:image') == 'https://billatlas.org/live/og/HB5.png?v=abc123'
@@ -140,35 +141,35 @@ def test_write_share_pages_uses_rendered_versions(tmp_path):
 
 def test_art_version_hashes_the_file_and_ignores_missing_or_bad_ids(tmp_path):
     (tmp_path / 'HB486.jpg').write_bytes(b'one')
-    v = bf.art_version('HB486', tmp_path)
+    v = feeds_share.art_version('HB486', tmp_path)
     assert re.fullmatch(r'[0-9a-f]{12}', v)
     (tmp_path / 'HB486.jpg').write_bytes(b'two')
-    assert bf.art_version('HB486', tmp_path) != v
-    assert bf.art_version('HB487', tmp_path) is None
-    assert bf.art_version('../HB486', tmp_path) is None
+    assert feeds_share.art_version('HB486', tmp_path) != v
+    assert feeds_share.art_version('HB487', tmp_path) is None
+    assert feeds_share.art_version('../HB486', tmp_path) is None
 
 
 def test_card_model_adds_art_only_when_the_bill_has_a_file(tmp_path):
-    plain = bf.card_model(BILL, tmp_path)
+    plain = feeds_share.card_model(BILL, tmp_path)
     assert 'art' not in plain
-    assert bf.card_version(plain) == bf.card_version(bf.card_model(BILL, tmp_path / 'missing'))
+    assert feeds_share.card_version(plain) == feeds_share.card_version(feeds_share.card_model(BILL, tmp_path / 'missing'))
     (tmp_path / 'HB5.jpg').write_bytes(b'art')
-    with_art = bf.card_model(BILL, tmp_path)
-    assert with_art['art'] == bf.art_version('HB5', tmp_path)
-    assert bf.card_version(with_art) != bf.card_version(plain)
+    with_art = feeds_share.card_model(BILL, tmp_path)
+    assert with_art['art'] == feeds_share.art_version('HB5', tmp_path)
+    assert feeds_share.card_version(with_art) != feeds_share.card_version(plain)
 
 
 def test_repo_art_files_are_named_for_bills_and_small():
-    for path in bf.OG_ART_DIR.glob('*'):
-        assert path.suffix == '.jpg' and bf.BILL_ID.fullmatch(path.stem), path.name
+    for path in feeds_share.OG_ART_DIR.glob('*'):
+        assert path.suffix == '.jpg' and feeds_site.BILL_ID.fullmatch(path.stem), path.name
         assert path.stat().st_size <= 2_000_000, path.name  # build_og.mjs refuses larger files
 
 
 def test_share_page_og_url_carries_the_card_version_and_canonical_stays_plain():
-    page = bf.share_page({'id': 'HB486', 'caption': 'c'}, image_v='52c122380bfa')
+    page = feeds_share.share_page({'id': 'HB486', 'caption': 'c'}, image_v='52c122380bfa')
     assert meta(page, 'og:url') == 'https://billatlas.org/bill/HB486?c=52c122380bfa'
     assert '<link rel="canonical" href="https://billatlas.org/bill/HB486">' in page
-    plain = bf.share_page({'id': 'HB486', 'caption': 'c'})
+    plain = feeds_share.share_page({'id': 'HB486', 'caption': 'c'})
     assert meta(plain, 'og:url') == 'https://billatlas.org/bill/HB486'
 
 
@@ -183,7 +184,7 @@ def test_share_page_carries_schema_org_legislation_from_the_official_record_only
     bill = {**BILL, 'id': 'HJR3', 'filed_at': '2026-11-09', 'last_action_date': '2026-11-12', 'authors': ['Luther', ' '],
             'subjects': ['Animals', 'State Symbols'],
             'text_versions': [{'code': 'I', 'name': 'Introduced', 'html': 'ftp://x/HJ00003I.HTM'}, {'code': '../x', 'name': 'Bad'}]}
-    data = jsonld(bf.share_page(bill, headline='An AI line that must not appear'))
+    data = jsonld(feeds_share.share_page(bill, headline='An AI line that must not appear'))
     assert data['@type'] == 'Legislation' and data['legislationIdentifier'] == 'HJR 3'
     assert data['legislationType'] == 'Joint resolution'
     assert data['description'] == 'Relating to water rights.'
@@ -198,7 +199,7 @@ def test_share_page_carries_schema_org_legislation_from_the_official_record_only
 
 
 def test_share_page_jsonld_cannot_be_closed_by_a_caption_and_skips_missing_fields():
-    html = bf.share_page({'id': 'SB9', 'caption': 'Relating to </script><script>alert(1)</script> things.'})
+    html = feeds_share.share_page({'id': 'SB9', 'caption': 'Relating to </script><script>alert(1)</script> things.'})
     data = jsonld(html)
     assert data['description'] == 'Relating to </script><script>alert(1)</script> things.'
     assert '</script><script>alert' not in html.split('application/ld+json">', 1)[1].split('</script>', 1)[0]

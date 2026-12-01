@@ -12,7 +12,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))  # Linux-only lock; unused by these tests.
-import build_feeds as bf
+from atlas.feeds import site_pages as feeds_site_pages
+from atlas.feeds import share as feeds_share
+import pages
+from atlas.feeds import sitemaps as feeds_sitemaps
 import deploy_static as deploy
 
 SHELL = deploy.shell_page((ROOT / 'index.html').read_text(encoding='utf-8').encode()).decode()
@@ -36,7 +39,7 @@ class GroupPages(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.paths = bf.write_group_pages(DATA, SNAPSHOT, self.tmp, shell=SHELL)
+        self.paths = feeds_site_pages.write_group_pages(DATA, SNAPSHOT, self.tmp, shell=SHELL)
         self.read = lambda rel: (self.tmp / rel).read_text('utf-8')
 
     def test_one_page_per_valid_entry(self):
@@ -75,47 +78,47 @@ class GroupPages(unittest.TestCase):
         (self.tmp / 'topic' / 'old-topic.html').write_text('old', 'utf-8')
         (self.tmp / 'agency' / 'notes.txt').write_text('keep', 'utf-8')
         for data, shell in ((None, SHELL), (DATA, None), ({'format': 'other'}, SHELL)):
-            self.assertEqual(bf.write_group_pages(bf.load_site_pages(None) if data is None else data
-                                                  if data.get('format') == bf.SITE_PAGES_FORMAT else None,
+            self.assertEqual(feeds_site_pages.write_group_pages(feeds_site_pages.load_site_pages(None) if data is None else data
+                                                  if data.get('format') == feeds_site_pages.SITE_PAGES_FORMAT else None,
                                                   SNAPSHOT, self.tmp, shell=shell), [])
         self.assertTrue((self.tmp / 'topic' / 'old-topic.html').exists())
-        bf.write_group_pages({**DATA, 'agencies': []}, SNAPSHOT, self.tmp, shell=SHELL)
+        feeds_site_pages.write_group_pages({**DATA, 'agencies': []}, SNAPSHOT, self.tmp, shell=SHELL)
         self.assertFalse((self.tmp / 'topic' / 'old-topic.html').exists())
         self.assertTrue((self.tmp / 'agency' / 'txdot.html').exists())  # No agencies listed: the folder is kept.
         self.assertTrue((self.tmp / 'agency' / 'notes.txt').exists())
 
     def test_load_site_pages(self):
         path = self.tmp / 'pages.json'
-        self.assertIsNone(bf.load_site_pages(path))
+        self.assertIsNone(feeds_site_pages.load_site_pages(path))
         path.write_text('{', 'utf-8')
-        self.assertIsNone(bf.load_site_pages(path))
+        self.assertIsNone(feeds_site_pages.load_site_pages(path))
         path.write_text(json.dumps({'format': 'x'}), 'utf-8')
-        self.assertIsNone(bf.load_site_pages(path))
+        self.assertIsNone(feeds_site_pages.load_site_pages(path))
         path.write_text(json.dumps(DATA), 'utf-8')
-        self.assertEqual(bf.load_site_pages(path)['format'], bf.SITE_PAGES_FORMAT)
+        self.assertEqual(feeds_site_pages.load_site_pages(path)['format'], feeds_site_pages.SITE_PAGES_FORMAT)
 
     def test_sitemap_lists_group_paths(self):
-        locs = [loc for loc, _ in bf.sitemap_entries({'bills': []}, paths=self.paths)['groups']]
+        locs = [loc for loc, _ in feeds_sitemaps.sitemap_entries({'bills': []}, paths=self.paths)['groups']]
         self.assertIn('https://billatlas.org/agency/txdot', locs)
         self.assertIn('https://billatlas.org/topic/immigration', locs)
 
 
 class BillPagesLinkToTheirGroups(unittest.TestCase):
     def test_bill_groups_inverts_valid_entries_only(self):
-        groups = bf.bill_groups(DATA)
+        groups = feeds_site_pages.bill_groups(DATA)
         self.assertEqual(groups['SB2'], [('agency', 'txdot', 'Texas Department of Transportation')])
         self.assertEqual(groups['HB1'], [('topic', 'environment-and-water', 'Environment & water')])  # Not '../etc'.
-        self.assertEqual(bf.bill_groups(None), {})
+        self.assertEqual(feeds_site_pages.bill_groups(None), {})
 
     def test_bill_page_in_shell_links_topics_and_agencies(self):
         bill = {'id': 'SB2', 'caption': 'Relating to roads.'}
-        page = bf.share_page(bill, shell=SHELL, groups=[('topic', 'transportation', 'Transportation'),
+        page = feeds_share.share_page(bill, shell=SHELL, groups=[('topic', 'transportation', 'Transportation'),
                                                          ('agency', 'txdot', 'Texas Department of Transportation')])
         self.assertIn('<strong>Topics:</strong> <a href="https://billatlas.org/topic/transportation">Transportation</a>.',
                       page)
         self.assertIn('<a href="https://billatlas.org/agency/txdot">Texas Department of Transportation</a>', page)
         self.assertIn('possible, not confirmed', page)
-        self.assertNotIn('<strong>Topics:</strong>', bf.share_page(bill, shell=SHELL))
+        self.assertNotIn('<strong>Topics:</strong>', feeds_share.share_page(bill, shell=SHELL))
 
 
 ABOUT = [{'view': 'method', 'path': '/about/method', 'heading': ['How the atlas works.', 'Signals & uncertainty.'],
@@ -131,7 +134,7 @@ class AboutPages(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
 
     def test_only_valid_about_views_are_written_with_the_apps_heading(self):
-        self.assertEqual(bf.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL), ['about/method'])
+        self.assertEqual(feeds_site_pages.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL), ['about/method'])
         self.assertEqual([p.name for p in (self.tmp / 'about').iterdir()], ['method.html'])
         page = (self.tmp / 'about' / 'method.html').read_text('utf-8')
         self.assertIn('data-static-view="about:method"', page)
@@ -143,12 +146,12 @@ class AboutPages(unittest.TestCase):
         self.assertIn('<!--content-->\n<div class="method-grid"><p>Text</p></div>\n<!--/content-->', page)
 
     def test_missing_input_keeps_pages_and_a_dropped_view_is_removed(self):
-        bf.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL)
+        feeds_site_pages.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL)
         for data, shell in ((None, SHELL), ({'about': ABOUT}, None), ({'about': []}, SHELL)):
-            self.assertEqual(bf.write_about_pages(data, self.tmp, shell=shell), [])
+            self.assertEqual(feeds_site_pages.write_about_pages(data, self.tmp, shell=shell), [])
         self.assertTrue((self.tmp / 'about' / 'method.html').exists())
         (self.tmp / 'about' / 'data.html').write_text('old', 'utf-8')
-        bf.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL)
+        feeds_site_pages.write_about_pages({'about': ABOUT}, self.tmp, shell=SHELL)
         self.assertFalse((self.tmp / 'about' / 'data.html').exists())
 
 
@@ -165,17 +168,17 @@ class HomeAndToday(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
 
     def test_home_keeps_the_shells_own_head(self):
-        self.assertEqual(bf.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL), ['today'])
+        self.assertEqual(feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL), ['today'])
         self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ['home.html', 'today.html'])
         home = (self.tmp / 'home.html').read_text('utf-8')
-        self.assertIn(bf.pages.slot_text(SHELL, 'head'), home)
+        self.assertIn(pages.slot_text(SHELL, 'head'), home)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/">', home)
         self.assertIn('data-static-view="page:home"', home)
         self.assertIn('<h1 id="page-title">This session, at a glance.</h1>', home)
         self.assertIn('<div class="home-top">Home</div>', home)
 
     def test_today_has_its_own_head(self):
-        bf.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
+        feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
         today = (self.tmp / 'today.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/today">', today)
         self.assertIn('<title>Today at the Lege · Texas Bill Atlas</title>', today)
@@ -183,8 +186,8 @@ class HomeAndToday(unittest.TestCase):
         self.assertEqual(today.count('rel="canonical"'), 1)
 
     def test_nothing_without_the_shell_or_the_file(self):
-        self.assertEqual(bf.write_view_pages({'views': VIEWS}, self.tmp, shell=None), [])
-        self.assertEqual(bf.write_view_pages(None, self.tmp, shell=SHELL), [])
+        self.assertEqual(feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=None), [])
+        self.assertEqual(feeds_site_pages.write_view_pages(None, self.tmp, shell=SHELL), [])
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_checker_addresses(self):
@@ -209,7 +212,7 @@ class AgentListsFeedTheDataRun(unittest.TestCase):
         data = json.loads(done.stdout)
         snapshot = json.loads((ROOT / 'tests/e2e/fixtures/live/bills.json').read_text('utf-8'))
         with tempfile.TemporaryDirectory() as tmp:
-            paths = bf.write_group_pages(data, snapshot, Path(tmp), shell=SHELL)
+            paths = feeds_site_pages.write_group_pages(data, snapshot, Path(tmp), shell=SHELL)
         self.assertEqual(len([p for p in paths if p.startswith('topic/')]), 24)
         self.assertGreater(len([p for p in paths if p.startswith('agency/')]), 10)
         self.assertIn('topic/energy-and-utilities', paths)
