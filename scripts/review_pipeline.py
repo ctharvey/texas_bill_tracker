@@ -27,7 +27,7 @@ import classify_bill as classification
 import extract_bill as detailed
 import law_context
 import contextlib
-from extraction_cache import (
+from atlas.llm.extraction_cache import (
     AlreadyBilled, ApiStopped, BudgetExceeded, CacheBusy, CacheCoolingDown, CapacityUnavailable, LongContext,
     NotSubmitted, OutcomeUnresolved, ResponseCache, UnresolvedCall, atomic_json, canonical_hash,
 )

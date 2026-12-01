@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import classify_bill as classification
 import extract_bill as detailed
-from extraction_cache import ResponseCache
+from atlas.llm.extraction_cache import ResponseCache
 
 
 def result():

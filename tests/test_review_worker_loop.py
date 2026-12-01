@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline
 import classify_bill as classification
-from extraction_cache import CapacityUnavailable, NotSubmitted, UnresolvedCall
+from atlas.llm.extraction_cache import CapacityUnavailable, NotSubmitted, UnresolvedCall
 
 
 def bundle(bill_id, status='ready_for_review', pending=(), stop_run=None):

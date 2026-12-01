@@ -26,7 +26,7 @@ from cth_flex import ledger as flex_ledger  # noqa: E402
 from cth_flex.adapters import openai_responses_sender  # noqa: E402
 from cth_flex.client import uncertain_attempts  # noqa: E402
 
-from extraction_cache import (  # noqa: E402
+from atlas.llm.extraction_cache import (  # noqa: E402
     AlreadyBilled, ApiRejected, ApiStopped, BudgetExceeded, CacheBusy, CacheCoolingDown, CachedResponse,
     CapacityUnavailable, LongContext, NotSubmitted, OutcomeUnresolved, ResponseCache, UnresolvedCall,
 )

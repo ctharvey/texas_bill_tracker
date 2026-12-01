@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import extract_bill as extraction
 import flex_boundary
-from extraction_cache import ResponseCache, UnresolvedCall
+from atlas.llm.extraction_cache import ResponseCache, UnresolvedCall
 
 HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
 HAS_OPENAI = importlib.util.find_spec("openai") is not None

@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_topic_suggestions import SUGGEST, SuggestionCase  # noqa: E402
 from test_review_stages_pipeline import md_i, pipeline  # noqa: E402
-from extraction_cache import CapacityUnavailable  # noqa: E402
+from atlas.llm.extraction_cache import CapacityUnavailable  # noqa: E402
 
 
 class NoTextTests(SuggestionCase):

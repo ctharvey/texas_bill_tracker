@@ -23,7 +23,7 @@ import flex_boundary  # noqa: E402
 import cth_flex  # noqa: E402
 import classify_bill as classification  # noqa: E402
 import extract_bill as extraction  # noqa: E402
-from extraction_cache import CapacityUnavailable, NotSubmitted  # noqa: E402
+from atlas.llm.extraction_cache import CapacityUnavailable, NotSubmitted  # noqa: E402
 
 REAL_BOUNDARY = flex_boundary.FlexBoundary
 REAL_CLIENT = flex_boundary.FlexClient

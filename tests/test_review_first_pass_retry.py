@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline
 import classify_bill as classification
 import extract_bill as detailed
-from extraction_cache import ResponseCache
+from atlas.llm.extraction_cache import ResponseCache
 import flex_boundary  # noqa: F401 - puts scripts/vendor on sys.path
 from cth_flex.cache import ResponseCache as FlexCache
 

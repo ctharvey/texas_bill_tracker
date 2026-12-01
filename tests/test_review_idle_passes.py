@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import review_pipeline as rp
-from extraction_cache import CacheCoolingDown
+from atlas.llm.extraction_cache import CacheCoolingDown
 
 
 def job(bill, outcome):

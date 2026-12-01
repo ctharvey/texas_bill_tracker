@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from extraction_cache import NotSubmitted, atomic_json, canonical_hash
+from atlas.llm.extraction_cache import NotSubmitted, atomic_json, canonical_hash
 from atlas.common import plain_paragraphs
 
 ROOT = Path(__file__).resolve().parents[1]

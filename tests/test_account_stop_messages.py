@@ -6,7 +6,7 @@ import json
 import unittest
 
 from test_flex_worker_loop import Err, FlexLoopCase, pipeline  # noqa: F401 - shared harness
-from extraction_cache import ApiStopped
+from atlas.llm.extraction_cache import ApiStopped
 
 
 class Messages(unittest.TestCase):

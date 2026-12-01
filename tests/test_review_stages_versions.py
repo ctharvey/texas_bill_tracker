@@ -12,7 +12,7 @@ import classify_bill as classification
 import extract_bill as detailed
 import flex_boundary
 import review_stages as stages
-from extraction_cache import ResponseCache
+from atlas.llm.extraction_cache import ResponseCache
 
 OLD_MD = "# HB 1\n\nThe commission shall publish maps.\n\nThe department shall file a quarterly report.\n"
 NEW_MD = "# HB 1\n\nThe commission shall publish maps.\n\nThe board shall audit each permit annually.\n"

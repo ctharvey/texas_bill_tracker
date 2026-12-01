@@ -8,7 +8,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from extraction_cache import CacheBusy, NotSubmitted, UnresolvedCall  # noqa: E402
+from atlas.llm.extraction_cache import CacheBusy, NotSubmitted, UnresolvedCall  # noqa: E402
 from flex_boundary import FlexBoundary  # noqa: E402
 
 # The response cache is the vendored cth_flex cache behind FlexBoundary (phase 5 removed the legacy
