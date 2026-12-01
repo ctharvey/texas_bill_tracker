@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
 import cth_flex  # noqa: E402
-import classify_bill as classification  # noqa: E402
+from atlas.extraction import classify_bill as classification  # noqa: E402
 from atlas.extraction import extract_bill as extraction  # noqa: E402
 from atlas.llm.extraction_cache import CapacityUnavailable, NotSubmitted  # noqa: E402
 

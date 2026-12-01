@@ -10,7 +10,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline
-import classify_bill as classification
+from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
 from atlas.llm import flex_boundary
 

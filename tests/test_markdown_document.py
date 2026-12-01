@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import classify_bill as classification
+from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
 import review_pipeline as pipeline
 import sync_ftp

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
-import classify_bill as classification  # noqa: E402
+from atlas.extraction import classify_bill as classification  # noqa: E402
 
 REAL_BOUNDARY = flex_boundary.FlexBoundary
 CLASSIFY = 'texas_bill_classification_v1'

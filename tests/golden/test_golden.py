@@ -19,7 +19,7 @@ LIVE = REPO / "tests" / "e2e" / "fixtures" / "live"
 FIXTURES = REPO / "tests" / "fixtures"
 EXPECTED = Path(__file__).resolve().parent / "expected"
 sys.path.insert(0, str(REPO / "scripts"))
-import classify_bill  # noqa: E402
+from atlas.extraction import classify_bill  # noqa: E402
 from atlas.extraction import extract_bill  # noqa: E402
 import search_bills  # noqa: E402
 import sync_ftp  # noqa: E402

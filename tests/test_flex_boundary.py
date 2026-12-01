@@ -23,7 +23,7 @@ import cth_flex  # noqa: E402
 from cth_flex import cache as flex_cache  # noqa: E402
 from cth_flex import exceptions as flex_exceptions  # noqa: E402
 from cth_flex import ledger as flex_ledger  # noqa: E402
-import classify_bill  # noqa: E402
+from atlas.extraction import classify_bill  # noqa: E402
 from atlas.extraction import extract_bill as extraction  # noqa: E402
 from atlas.llm import extraction_cache as ec  # noqa: E402
 

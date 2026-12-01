@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import classify_bill as classification  # noqa: E402
+from atlas.extraction import classify_bill as classification  # noqa: E402
 from atlas.extraction import extract_bill as detailed  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
 

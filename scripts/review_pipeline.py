@@ -23,7 +23,7 @@ from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.request import Request, urlopen
 
-import classify_bill as classification
+from atlas.extraction import classify_bill as classification
 from atlas.extraction import extract_bill as detailed
 import law_context
 import contextlib

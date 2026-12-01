@@ -10,7 +10,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_feeds  # noqa: E402
-import classify_bill as classification  # noqa: E402
+from atlas.extraction import classify_bill as classification  # noqa: E402
 from atlas.extraction import extract_bill as detailed  # noqa: E402
 import law_context  # noqa: E402
 

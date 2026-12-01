@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_topic_suggestions import SuggestionCase, pipeline  # noqa: E402
 from test_review_stages_pipeline import md_i  # noqa: E402
 
-import classify_bill  # noqa: E402
+from atlas.extraction import classify_bill  # noqa: E402
 from atlas.extraction import extract_bill  # noqa: E402
 
 
