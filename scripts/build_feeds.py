@@ -21,11 +21,9 @@ from xml.sax.saxutils import escape
 import pages
 import page_head
 from atlas.common import MEMBER_CODE
-
-BILL_ID = re.compile(r"(HB|SB|HJR|SJR|HCR|SCR|HR|SR)[1-9]\d{0,4}")
-SITE = "https://billatlas.org/"
-# Browser-bar colour for the redirect pages: the default theme's sidebar colour, as index.html (tests/theme.test.mjs).
-THEME_COLOR = "#e9e1d0"
+from atlas.feeds.site import (
+    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+)  # noqa: F401
 
 
 def rfc822(day: str | None) -> str | None:
@@ -742,21 +740,7 @@ def write_api_docs(live_dir: Path, source: Path = Path(__file__).resolve().paren
 # the #fragment of a bill's app address, so each bill needs a real page carrying its own tags. People are sent on to
 # the bill in the app; crawlers don't run scripts, so they keep the tags.
 
-SHARE_TITLE_MAX, SHARE_DESCRIPTION_MAX = 70, 200
-SITE_CARD = "social-card.png"
 _SHARE_NAME = re.compile(r"(" + BILL_ID.pattern + r")\.html")
-
-
-def bill_number(bill_id: str) -> str:
-    return re.sub(r"^(HJR|SJR|HCR|SCR|HB|SB|HR|SR)", r"\1 ", bill_id)
-
-
-def clip(text: str, limit: int) -> str:
-    text = " ".join(str(text).split())
-    if len(text) <= limit:
-        return text
-    cut = text[:limit - 1].rsplit(" ", 1)[0] or text[:limit - 1]
-    return cut.rstrip(" ,;:") + "…"
 
 
 def load_headlines(path: Path | None) -> dict[str, str]:
@@ -811,9 +795,8 @@ def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
 
 SHARE_TEXT_MAX = 3000  # Characters of official text shown on a share page; the rest is a link to our full copy.
 AGENT_SITE = "https://agent.billatlas.org/"
-# Crawlers that read the share page as a page: its script must not send them to the app (whose canonical is the home
-# page). Any user agent saying bot, crawler or spider, as search engines' renderers do.
-_CRAWLER_JS = r"/bot|crawl|spider|slurp|Google-InspectionTool|BingPreview/i"
+
+
 _PAGE_VERSION = re.compile(r'<meta name="page-version" content="([0-9a-f]+)">')
 
 
