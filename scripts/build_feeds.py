@@ -7,86 +7,22 @@ is rewritten only when its content changes. Standard library only (the data unit
 from __future__ import annotations
 
 import argparse
-from collections import Counter
-import datetime as dt
-import hashlib
 import json
-import os
 from pathlib import Path
-import re
-import sys
-import tempfile
-from xml.sax.saxutils import escape
 
 import pages
-import page_head
-from atlas.common import MEMBER_CODE
-from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
-)  # noqa: F401
-from atlas.feeds.write import _PAGE_VERSION, _page_version, _write_page, write_if_changed  # noqa: F401
-from atlas.feeds.rss import (
-    all_items, bill_feed, bill_items, load_reviews, render_rss, review_items, rfc822, write_feeds
-)  # noqa: F401
-from atlas.feeds.statutes.parse import (
-    CHAPTER_KEY, CHAPTER_KIND, CHAPTER_RANK, CN_ARTICLE, CN_NUMBER, CN_SECTION, CODE_ABBR, CODE_NAME, KIND_LETTER,
-    LAW_NAME, SECTION_NUM, STATUTE_FORMAT, STATUTE_KEY, STATUTE_SECTION_FORMAT, _CHAPTER_LIST, _CHAPTER_NUM,
-    _CHAPTER_PREFIX, _CN_HEADER, _CN_PATH, _CN_TOKEN, _CN_UNIT, _CODE_RE, _HEADER, _HEADING_LINE, _LIST,
-    _ONLY_HEADING, _OTHER_CODE_AFTER, _OTHER_LAW, _PART_AFTER, _PART_BEFORE, _REPEALER, _ROMAN, _SESSION_LAW_AFTER,
-    _SUBSECTION, _TAGS, _VERB, _bill_order, _chapter_refs, _cn_clause, _latest_text, _law_chapter_title, _numbers,
-    _open_law, _repealed_items, _roman, _split_body, _subsections, bill_chapters, bill_statutes, chapter_name,
-    chapter_title, law_path, official_law_url, parse_clause, plain_text, section_heading, section_headings
-)  # noqa: F401
-from atlas.feeds.statutes.index import (
-    FIRST_SEEN_FILE, FIRST_SEEN_FORMAT, _DAY, _index_has_sections, _us_central_dst, _valid_pairs, build_statutes,
-    chapter_groups, chapter_of, chicago_today, load_first_seen, merge_first_seen, project_first_seen, write_statutes
-)  # noqa: F401
-from atlas.feeds.members import (
-    MEMBER_CAPTION_MAX, MEMBER_FEED_ITEMS, ROLES, _MEMBER_PAGE_NAME, _bill_names, _newest_action_first,
-    bill_member_paths, load_roster, member_bills, member_feed, member_page, member_path, member_roles, member_title,
-    names, slugify, write_member_feeds, write_member_pages
-)  # noqa: F401
-from atlas.feeds.site_pages import (
-    ABOUT_VIEWS, AGENCY_ID, GROUP_PAGE_BILLS, SITE_PAGES_FORMAT, TOPIC_SLUG, VIEW_PAGES, _GROUP_SOURCE,
-    _about_entries, _group_entries, about_page, bill_groups, group_page, load_site_pages, view_page,
-    write_about_pages, write_group_pages, write_view_pages
-)  # noqa: F401
+from atlas.feeds.site import SITE
+from atlas.feeds.rss import load_reviews, write_feeds
+from atlas.feeds.statutes.index import write_statutes
+from atlas.feeds.members import load_roster, write_member_feeds, write_member_pages
+from atlas.feeds.site_pages import bill_groups, load_site_pages, write_about_pages, write_group_pages, write_view_pages
 from atlas.feeds.share import (
-    AGENT_SITE, ART_FORMAT, ART_MAX_BYTES, BILL_LAWS_MAX, DAY_RE, INDEXNOW_ENDPOINT, INDEXNOW_KEY, INDEXNOW_MAX_URLS,
-    LEGISLATION_TYPES, LIVE_SNAPSHOT, OG_ART_ALT, OG_ART_DIR, OG_CARDS_FORMAT, OG_RENDERED_FORMAT, OG_REVISION,
-    OG_SESSION, SHARE_TEXT_MAX, _SHARE_NAME, _indexnow_rank, _long_date, _names, art_version, card_model,
-    card_version, indexnow_payload, legislation_jsonld, load_art_alt, load_headlines, load_rendered, share_body,
-    share_page, share_text_html, subject_labels, submit_indexnow, write_bill_art, write_og_cards, write_share_pages
-)  # noqa: F401
-from atlas.feeds.law.pages import (
-    LAW_KIND_WORDS, LAW_LIMITS, LAW_TEXT_MAX, _LAW_FEED_NAME, _LAW_PAGE_NAME, _code_trail, _current_law, _law_rss,
-    _law_shell_page, _law_standalone_head, law_feed, law_label, law_page, write_law_feeds, write_law_pages
-)  # noqa: F401
-from atlas.feeds.law.chapters import (
-    _CN_LOCAL, _LAW_CHAPTER_FEED_NAME, _LAW_CHAPTER_PAGE_NAME, _SECTION_NUMBER, _SMALL_WORDS, _chapter_heading,
-    _natural, _section_name, _section_short, bill_law_links, chapter_feed, chapter_label, law_chapter_page,
-    title_case, write_law_chapter_feeds, write_law_chapter_pages
-)  # noqa: F401
-from atlas.feeds.law.codes import (
-    _CODE_CHAPTER, _bills_change, _chapter_bills, _chapters, _code_shell_page, law_code_chapters, law_code_page,
-    law_codes_page, write_law_code_pages
-)  # noqa: F401
-from atlas.feeds.sitemaps import (
-    API_DOCS, SITEMAP_MAX_URLS, SITEMAP_NAMES, SITEMAP_NS, _day, _newest, bill_lastmod, chapter_lastmod,
-    law_copied_days, render_sitemap_index, render_urlset, section_lastmod, sitemap_entries, write_api_docs,
-    write_sitemaps
-)  # noqa: F401
-
-
-# Population brackets live in atlas/feeds/brackets/. They are imported on first use, because that package reads the
-# statute helpers above; every bracket name stays reachable here (build_feeds.bill_brackets and so on).
-def __getattr__(name: str):
-    if not name.startswith("__"):
-        from atlas.feeds.brackets import index, parse
-        for module in (index, parse):
-            if name in vars(module):
-                return vars(module)[name]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    LIVE_SNAPSHOT, load_headlines, load_rendered, submit_indexnow, write_bill_art, write_og_cards, write_share_pages
+)
+from atlas.feeds.law.pages import write_law_feeds, write_law_pages
+from atlas.feeds.law.chapters import bill_law_links, write_law_chapter_feeds, write_law_chapter_pages
+from atlas.feeds.law.codes import write_law_code_pages
+from atlas.feeds.sitemaps import write_api_docs, write_sitemaps
 
 
 def main() -> int:

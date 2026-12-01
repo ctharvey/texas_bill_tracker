@@ -9,51 +9,21 @@ without overwriting the last good snapshot. Run from the repository root.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import ftplib
-import hashlib
-from html.parser import HTMLParser
-import io
-import itertools
 import json
 import os
-from pathlib import Path, PurePosixPath
-import re
+from pathlib import Path
 import sys
 import time
-from urllib.parse import urlsplit
-import xml.etree.ElementTree as ET
-from atlas.common import bill_order
-from atlas.paths import SCRIPTS_DIR
-from atlas.sync.ftp import BILL_RE, FOLDERS, HOST, ROOT, XML_SIZE_LIMIT, enumerate_xml, ftp_bytes, ftp_names  # noqa: F401
-from atlas.sync.files import _atomic_write, _load_json, _write_if_changed  # noqa: F401
-from atlas.sync.parse import (
-    COMPANION, DOCUMENT_DOCTYPES, DOCUMENT_PATHS, ENACTED_PHRASES, HEARD_PHRASES, PASSED_PHRASES, SCHEDULED_PHRASES,
-    SUBJECT_CODE, TEXT_FILE_RE, TEXT_URL_PATH, _vote_count, all_text, current_committee, first_text, hearing_stage,
-    infer_status, local_tag, member_names, normalize_date, parse_bill_number, parse_bill_xml, parse_committees,
-    parse_companions, parse_documents, parse_events, parse_subjects, parse_text_versions, text_url_path
-)  # noqa: F401
-from atlas.sync.texts import (
-    BILL_DIR_RE, CODE_RE, PLACEHOLDER_RECHECK_S, SOURCE_BACKFILL_PER_RUN, TEXT_INDEX_FORMAT, TEXT_PENDING_FORMAT,
-    TEXT_RECHECK_RUNS, TextNotPosted, _BLANK, _HEADING, _LEAD_FORMAT, _LEAD_INDENT, _LineParser, _MDTM_STAMP,
-    _PLACEHOLDER, _TAGS, _age_s, _decode_html, _escape, _load_index, _normalize, _render, _source_modified,
-    bill_text_markdown, plain_paragraphs, sync_texts, text_recheck_due
-)  # noqa: F401
-from atlas.sync.history import HISTORY_FORMAT, pop_history, sync_history  # noqa: F401
-from atlas.sync.documents import (
-    DOCUMENTS_FORMAT, DOCUMENT_LABELS, WITNESSES_FORMAT, _ProseParser, _document_url_path, _mdtm, _prose_blocks,
-    document_markdown, sync_documents
-)  # noqa: F401
-from atlas.sync.witnesses import (
-    WITNESS_HEARING_CODES, WITNESS_ROOT, _WIT_BILL, _WIT_DATE, _WIT_ENTRY, _WIT_POSITION, parse_witness_list,
-    sync_witnesses, witness_list_path
-)  # noqa: F401
+
+from atlas.sync.ftp import HOST
+from atlas.sync.texts import sync_texts
+from atlas.sync.history import sync_history
+from atlas.sync.documents import sync_documents
+from atlas.sync.witnesses import sync_witnesses
 from atlas.sync.snapshot import (
-    CONNECTION_ERRORS, HEARTBEAT, INCOMPLETE_SHARE, ListingFormatError, MAX_RECONNECTS, PARSER_VERSION, RECHECK_RUNS,
-    STATE_FORMAT, STATUS_FORMAT, STATUS_NAME, _LIST_DOS, _LIST_UNIX, _fingerprint, _list_entries, _synchronize,
-    choose_generated_at, commit_state, connect, list_xml, load_state, load_stored_histories, plan_fetches,
-    synchronize, write_status
-)  # noqa: F401
+    STATUS_NAME, commit_state, connect, load_state, load_stored_histories, synchronize, write_status
+)
 
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "bills.json"
