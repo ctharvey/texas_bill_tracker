@@ -39,49 +39,12 @@ from atlas.sync.texts import (
     _PLACEHOLDER, _TAGS, _age_s, _decode_html, _escape, _load_index, _normalize, _render, _source_modified,
     bill_text_markdown, plain_paragraphs, sync_texts, text_recheck_due
 )  # noqa: F401
+from atlas.sync.history import HISTORY_FORMAT, pop_history, sync_history  # noqa: F401
 from atlas.sync import files as _files
 from atlas.sync import ftp as _ftp
 
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "bills.json"
-
-
-HISTORY_FORMAT = "texas-bill-history-v1"
-
-
-def pop_history(bills: list[dict]) -> dict[str, dict]:
-    """Remove events/documents from each record in place; return {bill id: {events, documents, source_updated}}."""
-    histories = {}
-    for bill in bills:
-        events, documents = bill.pop("events", None), bill.pop("documents", None)
-        if events or documents:
-            histories[str(bill.get("id", ""))] = {
-                "events": events or [], "documents": documents or [], "source_updated": bill.get("source_updated")}
-    return histories
-
-
-def sync_history(histories: dict[str, dict], history_dir: Path) -> dict:
-    """Write history_dir/<BILL>/history.json atomically, only when its canonical JSON changed."""
-    counts = {"bills": 0, "written": 0, "unchanged": 0, "failed": 0}
-    for bill_id, info in histories.items():
-        if not BILL_DIR_RE.match(bill_id):
-            continue
-        counts["bills"] += 1
-        payload = {"format": HISTORY_FORMAT, "bill": bill_id, "source_updated": info.get("source_updated"),
-                   "events": info.get("events", []), "documents": info.get("documents", [])}
-        data = (json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
-        path = history_dir / bill_id / "history.json"
-        try:
-            if path.is_file() and path.read_bytes() == data:
-                counts["unchanged"] += 1
-                continue
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _files._atomic_write(path, data)
-            counts["written"] += 1
-        except OSError as exc:
-            counts["failed"] += 1
-            print(f"history {bill_id}: {exc}", file=sys.stderr)
-    return counts
 
 
 class _ProseParser(HTMLParser):
