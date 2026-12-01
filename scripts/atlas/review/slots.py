@@ -11,6 +11,7 @@ from atlas.review.outcomes import (
     NOT_SUBMITTED_STEPS, PER_BILL_NOT_SUBMITTED, STOP_REQUESTED, held_outcome, next_step, stop_worker, stops_run
 )
 from atlas.review import queue as _queue
+from atlas.llm import flex_boundary
 
 
 class RefusedBills:
@@ -236,7 +237,6 @@ def _slot_pass(label: str, units, args, deadline: float, slots: int, refused: Re
 
 def flex_crash_allowance() -> int:
     """Calls one stopped run may leave pending and still be auto-held at the next start (flex_boundary)."""
-    from atlas.llm import flex_boundary
     return flex_boundary.CRASH_HOLD_LIMIT
 
 

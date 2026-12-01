@@ -11,6 +11,9 @@ from atlas.extraction import classify_bill as classification
 from atlas.llm.extraction_cache import atomic_json, canonical_hash
 from atlas.review.files import _read_json, utc_stamp
 from atlas.review.documents import load_markdown_document
+from atlas.review import related_entities
+from atlas.review import audit as review_audit
+from atlas.review import stages as review_stages
 
 
 def own_number_pattern(bill_id: str) -> re.Pattern | None:
@@ -96,8 +99,6 @@ def rebind_dependent_records(cache_dir: Path, bill_id: str, bundle: dict, from_s
     """Move the audit record, fiscal check and related-entities record made for this exact review from its old text
     hash to the new one. Only records bound to this review (review hash / first-pass key) or, for entities (which read
     only the text), to from_sha move."""
-    from atlas.review import related_entities
-    from atlas.review import audit as review_audit
     entities_path = cache_dir / "entities" / (bill_id + ".json")
     record = _read_json(entities_path)
     if (isinstance(record, dict) and record.get("format") == related_entities.RECORD_FORMAT
@@ -128,7 +129,6 @@ def rebind_equivalent_reviews(cache_dir: Path, text_dir: Path) -> tuple[list[str
     Equivalent means the rebuilt document's text_hash and spans equal the stored ones: exactly what Luna was sent,
     so re-reviewing would be an identical request (a free cache hit). The review keeps its content and file time;
     the new hash and the evidence are recorded. Returns (rebound bills, bills whose content really changed)."""
-    from atlas.review import stages as review_stages
     rebound, changed = [], []
     for path in sorted((cache_dir / "reviews").glob("*.json")):
         bill_id = path.stem

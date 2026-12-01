@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from atlas.review.publish.tags import review_time
+from atlas.review import stages as review_stages
 
 
 def _publish_dir(out_dir: Path, payloads: dict[str, dict]) -> int:
@@ -58,7 +59,6 @@ def publish_changes(cache_dir: Path, out_dir: Path, live: set[str] | None = None
 
 def publish_fiscal(cache_dir: Path, out_dir: Path, live: set[str] | None = None) -> int:
     """Stage 4: verified fiscal-note comparisons whose binding still matches the bill's current review."""
-    from atlas.review import stages as review_stages
     payloads = {}
     for bill_id, bundle, _ in _current_reviews(cache_dir, live):
         path = cache_dir / "fiscal" / (bill_id + ".json")

@@ -9,6 +9,10 @@ from atlas.llm.extraction_cache import atomic_json
 from atlas.review.files import _read_json
 from atlas.review.documents import load_markdown_document
 from atlas.review.slots import RefusedBills, _key_fn, _second_pass, _slot_pass, later_slots, single_job_units
+from atlas.review import topic_suggestions
+from atlas.review import audit as review_audit
+from atlas.review import stages as review_stages
+from atlas.review import related_entities
 
 
 def suggest_topics(args, queue: dict, budget, deadline: float, label: str = "Topic suggestions",
@@ -37,7 +41,6 @@ def scope_votes(args, queue: dict, budget, deadline: float) -> int:
 
 def topic_jobs(args, queue: dict, budget, refused: "RefusedBills", per_bill: bool = False,
                only_candidates: bool = False):
-    from atlas.review import topic_suggestions
     topics, registry = classification.load_policy_tags(), detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "suggestions"
@@ -114,8 +117,6 @@ def audit_reviews(args, queue: dict, budget, deadline: float) -> int:
 
 
 def audit_jobs(args, queue: dict, budget):
-    from atlas.review import audit as review_audit
-    from atlas.review import stages as review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "audit"
@@ -157,8 +158,6 @@ def scan_entities(args, queue: dict, budget, deadline: float) -> int:
 
 
 def entity_jobs(args, queue: dict, budget):
-    from atlas.review import related_entities
-    from atlas.review import stages as review_stages
     registry = detailed.load_registry()
     cache, key_fn = _key_fn(budget)
     retry, out = set(queue.get("retry", [])), args.cache_dir / "entities"

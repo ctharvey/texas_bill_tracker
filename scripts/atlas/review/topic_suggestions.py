@@ -26,6 +26,7 @@ import re
 from atlas.extraction import classify_bill
 from atlas.extraction import extract_bill as detailed
 from atlas.common import canonical_json as _canonical
+from atlas.review import audit as review_audit
 
 ROOT = detailed.ROOT
 FORMAT = "texas-bill-topic-suggestions-v2"
@@ -77,7 +78,6 @@ def input_hash(bundle: dict) -> str:
 
 def bill_text(bundle: dict) -> str:
     """The text as the review saw it, <ins>/<del> kept (see review_audit.marked_text)."""
-    from atlas.review import audit as review_audit
     return review_audit.marked_text(bundle["document"])
 
 
@@ -95,7 +95,6 @@ def _alnum(text: str) -> str:
 
 def current_text(document: dict) -> str:
     """The bill text as it would read if passed: deleted text dropped, inserted text kept."""
-    from atlas.review import audit as review_audit
     current = re.sub(r"<del>.*?</del>", " ", review_audit.marked_text(document), flags=re.S)
     return re.sub(r"</?ins>", "", current)
 
