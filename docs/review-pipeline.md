@@ -9,7 +9,7 @@ only what it can verify. It runs as `texas-bill-review.service` under its own ac
 - **Input**: the official Markdown the site serves (`live/text/<BILL>/<code>.md`, checked against `index.json`).
   Missing or mismatched text counts as a download failure and is retried after the next data run. The PDF path is
   retired.
-- **First pass** (`classify_bill.py`): summary, policy tags, affected agencies (direct or inferred), locations,
+- **First pass** (`scripts/atlas/extraction/classify_bill.py`): summary, policy tags, affected agencies (direct or inferred), locations,
   groups, major effects, each with quotes. Quotes are matched against the text; unmatched or ambiguous quotes are
   rejected, never fuzzy-matched.
 - **First-pass retries**: a first pass that was cut off (`max_output_tokens`) or failed validation, or whose summary

@@ -102,7 +102,7 @@ state file it purges every prefix.
   pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
   to write a Markdown and JSON page per bill, index pages per filter, district pages, `llms.txt`, `robots.txt`,
   `sitemap.xml` and `index.html`. Search (`agent.billatlas.org/search`) is served by the sync service
-  (`search_bills.py`).
+  (`scripts/atlas/search.py`).
 
 ## Site flags
 
