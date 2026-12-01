@@ -1759,7 +1759,7 @@ def _slot_pass(label: str, units, args, deadline: float, slots: int, refused: Re
 
 def flex_crash_allowance() -> int:
     """Calls one stopped run may leave pending and still be auto-held at the next start (flex_boundary)."""
-    import flex_boundary
+    from atlas.llm import flex_boundary
     return flex_boundary.CRASH_HOLD_LIMIT
 
 
@@ -2229,7 +2229,7 @@ def main():
                      account_summary(code) if code or "code" in stop else stop.get("reason"), ACCOUNT_STOP),
                   flush=True)
             return 0
-        import flex_boundary
+        from atlas.llm import flex_boundary
         check_limits(*limits)
         budget = flex_boundary.FlexBoundary(args.cache_dir, *limits)
         if args.execute:

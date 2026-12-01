@@ -18,7 +18,7 @@ import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import flex_boundary as fb  # noqa: E402 - also puts scripts/vendor on sys.path
+from atlas.llm import flex_boundary as fb  # noqa: E402 - also puts scripts/vendor on sys.path
 import cth_flex  # noqa: E402
 from cth_flex import cache as flex_cache  # noqa: E402
 from cth_flex import exceptions as flex_exceptions  # noqa: E402

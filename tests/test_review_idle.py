@@ -200,7 +200,7 @@ class IdleGate(unittest.TestCase):
         cache.assert_not_called()
 
     def test_operator_release_or_hold_clears_the_marker(self):
-        import flex_boundary
+        from atlas.llm import flex_boundary
         self.assertEqual(rp.IDLE_MARKER, "idle.json")  # the name flex_boundary removes
         for flag in ("--release", "--hold"):
             self.marker(1.0)

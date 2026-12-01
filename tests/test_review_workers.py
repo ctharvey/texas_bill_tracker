@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_flex_worker_loop import BillSDK, FlexLoopCase, OK, capacity  # noqa: E402
-import flex_boundary  # noqa: E402
+from atlas.llm import flex_boundary  # noqa: E402
 import review_pipeline as pipeline  # noqa: E402
 from atlas.llm.extraction_cache import CacheBusy  # noqa: E402
 

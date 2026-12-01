@@ -388,7 +388,7 @@ def extract(document: dict, registry: list[dict], cache_root: Path, *, execute: 
     if cache is None:
         if execute:
             raise TypeError("extract(execute=True) needs the run's FlexBoundary as cache")
-        import flex_boundary
+        from atlas.llm import flex_boundary
         cache = flex_boundary.FlexBoundary(cache_root, None, None)
     key = cache.key(request)
     atomic_json(cache_root / "requests" / (key + ".json"), request)

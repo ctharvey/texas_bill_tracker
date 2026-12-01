@@ -89,7 +89,7 @@ class PdfRetiredTests(SuggestionCase):
         make = lambda cache_dir, daily, run: pipeline_boundary(self, cache_dir, daily, run)
         out = io.StringIO()
         with patch.object(sys, 'argv', argv), patch.object(pipeline.ftplib, 'FTP', side_effect=AssertionError('FTP')), \
-                patch('flex_boundary.FlexBoundary', side_effect=make), contextlib.redirect_stdout(out), \
+                patch('atlas.llm.flex_boundary.FlexBoundary', side_effect=make), contextlib.redirect_stdout(out), \
                 self.assertRaises(SystemExit) as stop:
             pipeline.main()
         self.assertEqual(stop.exception.code, 2)

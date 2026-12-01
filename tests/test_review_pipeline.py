@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import review_pipeline as pipeline
 import classify_bill as classification
 import extract_bill as detailed
-import flex_boundary
+from atlas.llm import flex_boundary
 
 
 def raw(value=None):

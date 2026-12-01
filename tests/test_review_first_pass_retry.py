@@ -14,7 +14,7 @@ import review_pipeline as pipeline
 import classify_bill as classification
 import extract_bill as detailed
 from atlas.llm.extraction_cache import ResponseCache
-import flex_boundary  # noqa: F401 - puts scripts/vendor on sys.path
+from atlas.llm import flex_boundary  # noqa: F401 - puts scripts/vendor on sys.path
 from cth_flex.cache import ResponseCache as FlexCache
 
 CAP = classification.MAX_FIRST_PASS_RETRIES

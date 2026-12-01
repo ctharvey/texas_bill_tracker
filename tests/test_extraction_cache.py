@@ -9,7 +9,7 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from atlas.llm.extraction_cache import CacheBusy, NotSubmitted, UnresolvedCall  # noqa: E402
-from flex_boundary import FlexBoundary  # noqa: E402
+from atlas.llm.flex_boundary import FlexBoundary  # noqa: E402
 
 # The response cache is the vendored cth_flex cache behind FlexBoundary (phase 5 removed the legacy
 # extraction_cache.ResponseCache.execute). These pin the same reuse and duplicate-protection behaviour through it.
@@ -82,7 +82,7 @@ class ResponseCacheTests(unittest.TestCase):
 import json,sys,time
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
-from flex_boundary import FlexBoundary
+from atlas.llm.flex_boundary import FlexBoundary
 root=Path(sys.argv[2])
 def send():
     (root/'ready').write_text('ready')

@@ -230,7 +230,7 @@ class ClassificationTests(unittest.TestCase):
                    "usage": {"input_tokens": 1000, "output_tokens": 100, "input_tokens_details": {
                        "cached_tokens": 200, "cache_write_tokens": 300,
                        "cache_write_tokens_details": {"ttl_30m_tokens": 100, "ttl_12h_tokens": 200}}}}
-            import flex_boundary  # paid calls go through the run's FlexBoundary (phase 5)
+            from atlas.llm import flex_boundary  # paid calls go through the run's FlexBoundary (phase 5)
             boundary = flex_boundary.FlexBoundary(cache, None, None)
             first = classification.classify(self.doc, self.registry, cache, execute=True, sender=lambda _: raw,
                                             cache=boundary)

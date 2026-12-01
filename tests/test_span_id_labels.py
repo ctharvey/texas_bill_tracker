@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import classify_bill as classification  # noqa: E402
 import extract_bill as detailed  # noqa: E402
-import flex_boundary  # noqa: E402
+from atlas.llm import flex_boundary  # noqa: E402
 
 MARKDOWN = ("# H.B. No. 1 - Introduced\n\n### SECTION 1.\n\n"
             "<ins>The commission shall publish maps.</ins>\n\n<ins>The board shall report yearly.</ins>\n")
