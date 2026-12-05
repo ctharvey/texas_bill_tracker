@@ -153,7 +153,7 @@ export function applyLunaTags(bill, entry, registryNames = {}) {
   if (has('policy_tags')) { out.topics = col('policy_tags', x => x?.tag); fields.push('topics'); }
   const scope = entry.all_state_agencies?.applies === true;
   if (has('agencies') || entry.all_state_agencies != null) {
-    const list = has('agencies') ? entry.agencies.filter(a => a && typeof a.id === 'string' && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    const list = has('agencies') ? entry.agencies.filter(a => a && typeof a.id === 'string' && a.id !== 'null' && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
     if (scope) list.push({id:SCOPE_AGENCY_ID, name:AGENCY_NAME[SCOPE_AGENCY_ID], relationship:'direct', reason:entry.all_state_agencies.explanation || '', source:'luna'});
     out.agencies = list; fields.push('agencies');
   }

@@ -109,10 +109,20 @@ def agency_id_for(agency: dict, document: dict, names: dict[str, str] | None) ->
     return generic_agency_id(agency, document, names) or named
 
 
+def registry_id_of(agency: dict) -> str | None:
+    """Luna's registry_id, or None when it names no agency: Luna has answered with the string "null" (HB1004,
+    2026-12), which was published as an agency id and got its own /agency/null page."""
+    registry_id = agency.get("registry_id")
+    if not isinstance(registry_id, str) or registry_id.strip().lower() in ("", "null", "none"):
+        return None
+    return registry_id
+
+
 def public_agencies(kept: list[dict], document: dict, names: dict[str, str] | None) -> list[dict]:
     """Published agency labels; with `names` (registry id -> name), unmapped agencies are mapped by
     agency_id_for and a mapped label whose agency is already listed is dropped."""
     out = []
+    kept = [{**a, "registry_id": registry_id_of(a)} for a in kept]
     for a in kept:
         mapped = agency_id_for(a, document, names)
         if mapped and any(x["id"] == mapped for x in out + [{"id": k.get("registry_id")} for k in kept]):
