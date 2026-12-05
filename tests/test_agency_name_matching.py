@@ -93,6 +93,14 @@ class PublicAgenciesTests(unittest.TestCase):
                                       agency("Texas Transportation Commission")),
                          [("txdot", "Texas Department of Transportation")])
 
+    def test_a_null_string_registry_id_is_published_as_no_id(self):
+        # HB1004 (2026-12): Luna answered registry_id "null"; it was published as agency "null" with its own page.
+        self.assertEqual(self.publish(agency("Institutions of higher education offering on-campus student housing", "null"),
+                                      agency("Commissioner of State Health Services", "None")),
+                         [(None, "Institutions of higher education offering on-campus student housing"),
+                          (None, "Commissioner of State Health Services")])
+        self.assertEqual(self.publish(agency("Texas Education Agency", "null")), [("tea", NAMES["tea"])])
+
     def test_a_corrected_id_is_published_with_the_listed_name(self):
         self.assertEqual(self.publish(agency("Texas Department of Family and Protective Services", "dps")),
                          [("dfps", NAMES["dfps"])])

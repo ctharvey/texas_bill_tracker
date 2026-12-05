@@ -28,6 +28,7 @@ DATA = {'format': 'texas-bill-atlas-site-pages-v1', 'topics': [
 ], 'agencies': [
     {'id': 'txdot', 'name': 'Texas Department of Transportation', 'bills': ['SB2', 'HB9999', 'not-a-bill']},
     {'id': 'Bad Id', 'name': 'Bad', 'bills': ['SB2']},
+    {'id': 'null', 'name': 'Institutions of higher education', 'bills': ['SB2']},  # Luna's missing id (HB1004).
 ]}
 
 

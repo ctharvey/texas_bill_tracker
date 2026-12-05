@@ -19,7 +19,7 @@ from atlas.feeds.members import MEMBER_CAPTION_MAX
 # (live/agent/data/pages.json, scripts/build_agent.mjs sitePages): the app's taxonomy and Luna tags run only in Node.
 SITE_PAGES_FORMAT = "texas-bill-atlas-site-pages-v1"
 TOPIC_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
-AGENCY_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+AGENCY_ID = re.compile(r"(?!null$)[a-z0-9][a-z0-9-]{0,40}")  # "null" is a missing id, never an agency.
 GROUP_PAGE_BILLS = 100
 _GROUP_SOURCE = ("Topics and agencies come from Luna, the AI model that reads each bill's full text, where it has "
                  "reviewed the bill, and from rules matching the bill's caption otherwise. They can be wrong.")

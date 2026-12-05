@@ -125,6 +125,11 @@ test('applyLunaTags replaces fields and maps agencies',()=>{
   assert.deepEqual(out.luna.fields,['topics','agencies','impacts','constituencies','locations']);
   assert.equal(out.luna.unverified_omitted,2);assert.equal(out.luna.summary,'S');
 });
+test('applyLunaTags drops an agency whose id is the string "null"',()=>{
+  // HB1004 (2026-12): Luna's missing registry id was published as "null" and became an /agency/null page.
+  const out=applyLunaTags(lunaBase(),{agencies:[{id:'null',name:'Institutions of higher education',impact:'direct',explanation:'x'},{id:'tea',impact:'direct',explanation:'y'}]});
+  assert.deepEqual(out.agencies.map(a=>a.id),['tea']);
+});
 test('applyLunaTags keeps caption values for absent keys',()=>{
   const out=applyLunaTags(lunaBase(),{reviewed_at:'x',summary:'S',policy_tags:[{tag:'Taxes'}]});
   assert.deepEqual(out.topics,['Taxes']);
