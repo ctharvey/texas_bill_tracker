@@ -59,13 +59,13 @@ def summary(conn: sqlite3.Connection, days: int, now: float | None = None) -> st
     filters, bills = Counter(), Counter()
     for ts, tool, client_name, ua, protocol, outcome, error_code, duration_ms, args in rows:
         days_seen[time.strftime("%Y-%m-%d", time.gmtime(ts))] += 1
-        tools[tool] += 1
+        tools[tool or "(no tool: discover, list, handshake)"] += 1
         clients[_client(client_name, ua)] += 1
         protocols[protocol] += 1
         outcomes[outcome] += 1
         if outcome != "ok" and error_code:
             errors[error_code] += 1
-        durations.setdefault(tool, []).append(duration_ms)
+        durations.setdefault(tool or "(no tool)", []).append(duration_ms)
         try:
             parsed = json.loads(args)
         except ValueError:

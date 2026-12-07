@@ -386,7 +386,8 @@ class UsageLogHttpTests(unittest.TestCase):
         _, rows = self.rows()
         self.assertEqual([(r['outcome'], r['error_code']) for r in rows],
                          [('protocol_error', '405'), ('protocol_error', '415'), ('protocol_error', '403'),
-                          ('protocol_error', '413'), ('protocol_error', ''), ('protocol_error', '-32601')])
+                          ('protocol_error', '413'), ('ok', ''), ('protocol_error', '-32601')])
+        self.assertEqual(rows[4]['method'], 'notifications/initialized')
         self.assertEqual(rows[0]['ua_product'], 'curl/8.0')
         self.assertEqual(rows[5]['method'], '(unknown)')
         for row in rows:

@@ -460,7 +460,8 @@ def handle_post(ctx: Context, headers, body: bytes) -> Reply:
         if not isinstance(params, dict):
             raise ProtocolError(-32602, "params must be an object.")
         if "id" not in message:  # A notification: acknowledged, never answered.
-            usage["outcome"] = "protocol_error"
+            # A known notification (notifications/initialized) is normal traffic; an unknown one is an error.
+            usage["outcome"] = "ok" if method in METHODS else "protocol_error"
             usage["protocol"] = str(headers.get("MCP-Protocol-Version") or "")[:20]
             return respond(202, None, usage)
         message_id = message["id"]
