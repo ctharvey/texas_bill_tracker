@@ -8,8 +8,16 @@
   "entries": [
     {
       "identifier": "urn:air:billatlas.org:texas-bill-atlas:mcp",
+      "displayName": "Texas Bill Atlas MCP server",
+      "description": "Read-only, no-auth MCP server for bills of the 90th Texas Legislature: search, bill records and text, official history, recent activity, topics, agencies and view-only watchlists. Unofficial data, updated hourly.",
       "type": "application/mcp-server-card+json",
-      "url": "https://mcp.billatlas.org/mcp/server-card"
+      "url": "https://mcp.billatlas.org/mcp/server-card",
+      "representativeQueries": [
+        "Which Texas bills filed this session deal with water rights?",
+        "What is the latest action on Texas HB 101?",
+        "Show the full text of a Texas Senate bill about school vouchers",
+        "Which Texas bills affect the Public Utility Commission?"
+      ]
     }
   ]
 }

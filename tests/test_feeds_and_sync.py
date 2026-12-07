@@ -56,6 +56,9 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(entry['url'], 'https://mcp.billatlas.org/mcp/server-card')
         self.assertEqual(entry['type'], 'application/mcp-server-card+json')
         self.assertEqual(entry['identifier'], 'urn:air:billatlas.org:texas-bill-atlas:mcp')
+        # isitagentready's ARD check rejects entries without displayName; it also wants representativeQueries.
+        self.assertTrue(entry['displayName'])
+        self.assertTrue(2 <= len(entry['representativeQueries']) <= 5)
         self.assertEqual(card['remotes'][0]['url'], 'https://mcp.billatlas.org/mcp')
 
     def test_openapi_covers_the_search_filters_and_copies_to_live(self):
