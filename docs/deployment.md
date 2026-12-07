@@ -6,6 +6,32 @@ Production is https://billatlas.org (agent edition https://agent.billatlas.org) 
 bills.ctharvey.me and agent.bills.ctharvey.me serve the same release with no redirect, because watchlists, filters
 and sync keys live in browser storage tied to the address they were saved under.
 
+## SSD Nodes migration rehearsal
+
+Bill Atlas is the first service staged on SSD Nodes (`104.225.222.29`). Use an explicit SSH target for this
+host. The workspace VPS wrapper still defaults to Contabo. Contabo serves all production hostnames during
+rehearsal.
+
+| Owner | Destination path | Contents |
+|-------|------------------|----------|
+| `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/releases/<commit>` | Immutable frontend release. `current` selects the release. |
+| `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/live` | Generated public bills, law pages, feeds, agent edition and share pages. Each release links to this directory. |
+| `texas_bill_tracker` | `/var/lib/texas-bill-atlas` | Private runtime state and sync SQLite data. The destination directory exists and is restricted to the service account. |
+| `texas_bill_tracker` | `/srv/sites/texas-bill-atlas/sync` | Sync container deployment. See [the sync runbook](../deploy/sync/README.md). |
+| `cth.hosting` | `gateway/sites.d/07*` and `08*` | Gateway routes for `bills.ctharvey.me` and its agent hostname. `09*` and `10*` own the `billatlas.org` equivalents. |
+
+The rehearsal staged Contabo's serving release `76c89ddf6d55f463ff4bbcd8adb953f31c87fe94` and a copy of its
+public `live/` tree. Loopback HTTP checks returned 200 for the home page, bill feed (1,738 records), sitemap,
+agent index and a bill share page. The rehearsal covers static serving. Dynamic routes, TLS, private sync
+and scheduled jobs require additional verification.
+
+Before cutover, stage the Bill Atlas gateway routes and test host-specific web, agent and API behavior without
+changing DNS. Verify the Docker firewall policy before publishing ports. Restore a checked SQLite backup and
+test a disposable sync list. Refresh the generated public tree and enable jobs on the destination only after
+their Contabo counterparts are paused. Keep one authoritative sync database across both public hostnames. If
+the public routes move in phases, point them to the same sync backend throughout. Keep Contabo ready for
+rollback and reconcile any sync writes before sending traffic back to an older database.
+
 ## How code ships
 
 - **Site**: `texas-bill-atlas.timer` runs the deployer every two minutes. `deploy_static.py` fetches public GitHub
