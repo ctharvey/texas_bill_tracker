@@ -68,7 +68,7 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(params, {'q', 'limit', 'offset', *svc.search_bills.FILTERS})
         with tempfile.TemporaryDirectory() as tmp:
             feeds_sitemaps.write_api_docs(Path(tmp))
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['ai-catalog.json', 'api-catalog.json', 'auth.md', 'openapi.json'])
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['ai-catalog.json', 'api-catalog.json', 'auth.md', 'mcp-server-card.json', 'openapi.json'])
             self.assertIn('auth.md', (Path(tmp) / 'auth.md').read_text('utf-8').splitlines()[0])
 
 

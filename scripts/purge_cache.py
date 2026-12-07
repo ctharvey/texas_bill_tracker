@@ -29,7 +29,7 @@ HOST = "billatlas.org"
 # Origin paths under live/ (after Cloudflare's rewrites of /openapi.json, /auth.md and /.well-known/api-catalog).
 # A trailing slash marks a folder.
 PATHS = ("bills.json", "feeds/", "share/", "sitemap.xml", "sitemaps/", "statutes/", "brackets/", "text/", "history/",
-         "api-catalog.json", "openapi.json", "auth.md", "ai-catalog.json")
+         "api-catalog.json", "openapi.json", "auth.md", "ai-catalog.json", "mcp-server-card.json")
 PREFIXES = [f"{HOST}/live/{path}" for path in PATHS]
 LIVE = Path(os.environ.get("TBA_LIVE_DIR", "/var/www/html/texas-bill-atlas/live"))
 STATE_NAME = "purge-state.json"  # beside ftp-history-state.json; the unit can write only inside live/

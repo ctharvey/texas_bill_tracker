@@ -141,13 +141,13 @@ def write_sitemaps(path: Path, snapshot: dict, site: str = SITE, law_keys=(), me
     write_if_changed(path, render_sitemap_index(listed))
 
 
-API_DOCS = ("api-catalog.json", "openapi.json", "auth.md", "ai-catalog.json")
+API_DOCS = ("api-catalog.json", "openapi.json", "auth.md", "ai-catalog.json", "mcp-server-card.json")
 
 
 def write_api_docs(live_dir: Path, source: Path = SCRIPTS_DIR / "api") -> None:
     """Copy the RFC 9727 API catalog, the OpenAPI description and auth.md to live/. Cloudflare rules serve them at
-    /.well-known/api-catalog (as application/linkset+json), /openapi.json, /auth.md and /.well-known/ai-catalog.json (as
-    application/ai-catalog+json). JSON files must parse."""
+    /.well-known/api-catalog (as application/linkset+json), /openapi.json, /auth.md, /.well-known/ai-catalog.json (as
+    application/ai-catalog+json) and /.well-known/mcp/server-card.json (a copy of the MCP Server Card for scanners). JSON files must parse."""
     for name in API_DOCS:
         text = (source / name).read_text("utf-8")
         if name.endswith(".json"):
