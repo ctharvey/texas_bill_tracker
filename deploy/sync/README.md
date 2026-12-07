@@ -46,4 +46,7 @@ and rolling back across that change means restoring both. The same holds for the
 `--statutes`, `--shell` and the `/site` mount): a release older than them does not accept them, so roll back
 `compose.yaml` with `SYNC_APP`, and release the gateway's law route to bills-sync only after this container serves
 `/law/` (it answers 404 there without those arguments).
+The same holds for `--mcp-usage-db` (MCP usage log, `/data/mcp-usage.sqlite3`, a separate file from the lists
+database and not in its backup; no identifying data): releases before a13f76e reject it, so roll back `compose.yaml`
+with `SYNC_APP`. Read it with `docker exec texas-bill-sync python3 /app/scripts/mcp_usage.py /data/mcp-usage.sqlite3`.
 Stopping the container is safe: the site reports sync as unavailable and keeps share links and files working.
