@@ -39,8 +39,24 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertTrue(catalog['linkset'])
         for entry in catalog['linkset']:
             self.assertTrue(entry['anchor'].startswith('https://'))
+            if entry['anchor'] == 'https://mcp.billatlas.org/mcp':  # The MCP server is described by its Server Card.
+                self.assertEqual(entry['service-desc'][0]['href'], 'https://mcp.billatlas.org/mcp/server-card')
+                self.assertEqual(entry['service-doc'][0]['href'], 'https://billatlas.org/auth.md')
+                continue
             self.assertEqual(entry['service-desc'][0]['href'], 'https://billatlas.org/openapi.json')
             self.assertTrue(entry['service-doc'])
+
+    def test_ai_catalog_links_the_server_card(self):
+        # AI Catalog v0.9 (github.com/Agent-Card/ai-catalog): specVersion and entries required; urn:air identifier.
+        catalog = json.loads((ROOT / 'scripts' / 'api' / 'ai-catalog.json').read_text('utf-8'))
+        card = json.loads((ROOT / 'scripts' / 'api' / 'mcp-server-card.json').read_text('utf-8'))
+        self.assertEqual(catalog['specVersion'], '0.9')
+        self.assertEqual(len(catalog['entries']), 1)
+        entry = catalog['entries'][0]
+        self.assertEqual(entry['url'], 'https://mcp.billatlas.org/mcp/server-card')
+        self.assertEqual(entry['type'], 'application/mcp-server-card+json')
+        self.assertEqual(entry['identifier'], 'urn:air:billatlas.org:texas-bill-atlas:mcp')
+        self.assertEqual(card['remotes'][0]['url'], 'https://mcp.billatlas.org/mcp')
 
     def test_openapi_covers_the_search_filters_and_copies_to_live(self):
         spec = json.loads((ROOT / 'scripts' / 'api' / 'openapi.json').read_text('utf-8'))
@@ -49,7 +65,7 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(params, {'q', 'limit', 'offset', *svc.search_bills.FILTERS})
         with tempfile.TemporaryDirectory() as tmp:
             feeds_sitemaps.write_api_docs(Path(tmp))
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['api-catalog.json', 'auth.md', 'openapi.json'])
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['ai-catalog.json', 'api-catalog.json', 'auth.md', 'openapi.json'])
             self.assertIn('auth.md', (Path(tmp) / 'auth.md').read_text('utf-8').splitlines()[0])
 
 

@@ -1,0 +1,15 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "Texas Bill Atlas",
+    "identifier": "billatlas.org",
+    "documentationUrl": "https://billatlas.org/auth.md"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:billatlas.org:texas-bill-atlas:mcp",
+      "type": "application/mcp-server-card+json",
+      "url": "https://mcp.billatlas.org/mcp/server-card"
+    }
+  ]
+}

@@ -2,7 +2,8 @@
 
 An independent, open-source bill tracker for the Texas Legislature's **90th Regular Session (2027)**, live at
 https://billatlas.org. An agent edition (static Markdown and JSON for AI assistants and scripts) is at
-https://agent.billatlas.org.
+https://agent.billatlas.org. A public read-only MCP server (search, bill records and text, history, watchlist; no
+authentication) is at https://mcp.billatlas.org/mcp.
 
 Data comes from the Texas Legislative Council's official bulk FTP service, refreshed hourly. The site shows when its
 snapshot was made and warns when it is showing the bundled fallback, a local import, or a snapshot more than eight

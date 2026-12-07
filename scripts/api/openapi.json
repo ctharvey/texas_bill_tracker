@@ -122,6 +122,98 @@
         "summary": "Health of the service that answers search",
         "responses": {"200": {"description": "Up", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}}}}
       }
+    },
+    "/live/members.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getMembers",
+        "summary": "Member roster: every legislator with district, party, tenure and aliases",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/history/{id}/history.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getBillHistory",
+        "summary": "Official events and documents of one bill",
+        "parameters": [{"$ref": "#/components/parameters/billId"}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/statutes/index.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getStatutesIndex",
+        "summary": "Index of statute sections that bills amend, add or repeal",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/statutes/sections/{code}-{section}.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getStatuteSection",
+        "summary": "The bills that change one statute section, with the clause",
+        "parameters": [{"name": "code", "in": "path", "required": true, "description": "Code abbreviation, e.g. PE", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}, {"name": "section", "in": "path", "required": true, "description": "Section, e.g. 20.02", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/brackets/index.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getBracketsIndex",
+        "summary": "Population-bracket bills and the places they include",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/luna/related.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getRelatedBills",
+        "summary": "Similar bills with scores, from Luna",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/luna/updates.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getReviewUpdates",
+        "summary": "Bills whose Luna review changed recently",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/luna/status.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getReviewStatus",
+        "summary": "Freshness and progress of the Luna reviews",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/law/index.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getLawIndex",
+        "summary": "Index of the law copy: codes, chapters and sections",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/law/{code}/{chapter}.md": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getLawChapter",
+        "summary": "One law chapter as Markdown (every section in it), with its official source, copy date and SHA-256",
+        "parameters": [{"name": "code", "in": "path", "required": true, "description": "Code abbreviation, e.g. PE", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}, {"name": "chapter", "in": "path", "required": true, "description": "Chapter, e.g. 46", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}],
+        "responses": {"200": {"description": "OK", "content": {"text/markdown": {"schema": {"type": "string"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/api/sync/feed/{viewKey}.xml": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getWatchlistFeed",
+        "summary": "RSS of a person's watched bills; accepts a view-only key, answers 404 for an edit key",
+        "parameters": [{"name": "viewKey", "in": "path", "required": true, "description": "22-character view-only key", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{22}$"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/rss+xml": {"schema": {"type": "string"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
     }
   },
   "components": {

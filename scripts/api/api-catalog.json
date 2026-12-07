@@ -18,6 +18,11 @@
       "anchor": "https://billatlas.org/live/",
       "service-desc": [{"href": "https://billatlas.org/openapi.json", "type": "application/openapi+json"}],
       "service-doc": [{"href": "https://agent.billatlas.org/llms.txt", "type": "text/plain", "title": "Agent edition guide"}]
+    },
+    {
+      "anchor": "https://mcp.billatlas.org/mcp",
+      "service-desc": [{"href": "https://mcp.billatlas.org/mcp/server-card", "type": "application/mcp-server-card+json"}],
+      "service-doc": [{"href": "https://billatlas.org/auth.md", "type": "text/markdown", "title": "MCP server and access notes"}]
     }
   ]
 }

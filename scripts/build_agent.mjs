@@ -782,6 +782,7 @@ Updated hourly from the Texas Legislative Council bulk FTP. ${asOf} ${FILED_NOTE
 
 - Search: ${AGENT}search?q=<words> (Markdown; add &format=json). Every word must match; join alternatives with OR (q=hemp OR marijuana). Filters: chamber, topic, agency, location, party, reviewed, filed_from, filed_to. Usage: ${AGENT}search
 - Recently filed: ${AGENT}search?filed_from=YYYY-MM-DD lists every bill filed since a date
+- MCP server (read-only, no auth, Streamable HTTP): https://mcp.billatlas.org/mcp . Server Card: https://mcp.billatlas.org/mcp/server-card
 - One bill: ${AGENT}bills/<ID>.md or .json (IDs like HB5, SB12; no spaces)
 - Lists: ${AGENT}topics/index.md · ${AGENT}agencies/index.md · ${AGENT}authors/index.md (members) · ${AGENT}filed/index.md · ${AGENT}recent.md
 - Coverage: ${coverage.full_text_reviewed} of ${coverage.bills} bills have a full-text review; ${coverage.with_hearing} have a hearing recorded; ${coverage.with_coauthors} list coauthors. Missing or pending data is labelled as such on each page.

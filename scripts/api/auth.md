@@ -30,6 +30,24 @@ watched bill's recorded actions and published reviews). The feed accepts view-on
 tell the person they may have shared their private edit link and should copy the view-only one instead. Do not
 send keys anywhere else, never store them beyond the task the person gave you, and never create sync links.
 
+## MCP server
+
+Endpoint: `https://mcp.billatlas.org/mcp` (MCP Streamable HTTP, JSON responses; protocol versions 2026-07-28, 2025-11-25
+and 2025-06-18). Server Card: https://mcp.billatlas.org/mcp/server-card. It is anonymous like everything else: no
+account, key or `Authorization` header. It is read-only and the data is unofficial and rebuilt hourly.
+
+Tools: `search_bills`, `get_bill`, `get_bill_text`, `get_bill_history`, `list_recent_activity`, `get_data_status`,
+`list_topics`, `list_agencies`, `get_watchlist`. `get_watchlist` takes a person's 22-character view-only key and nothing
+else; an edit key gets the same "not found" as the feed.
+
+Limit: 1,200 calls an hour per visitor; past that the server answers HTTP 429, so wait and retry.
+
+Usage record: the MCP server records which tool was called, with which public identifiers and filters (never search
+text, watchlist keys or coordinates) and by which client software, for 90 days, and never records IP addresses or
+anything that identifies a person.
+
+Opening https://mcp.billatlas.org/ in a browser redirects to this file.
+
 ## Limits
 
 Search (`https://agent.billatlas.org/search`) is rate limited per visitor; on HTTP 429, wait and retry. Every other
@@ -41,3 +59,4 @@ under `/live/luna/` change every few minutes while reviews run.
 - Guide: https://agent.billatlas.org/llms.txt
 - API catalog (RFC 9727): https://billatlas.org/.well-known/api-catalog
 - OpenAPI description: https://billatlas.org/openapi.json
+- MCP server: https://mcp.billatlas.org/mcp (catalog: https://billatlas.org/.well-known/ai-catalog.json)

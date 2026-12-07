@@ -113,7 +113,7 @@ has finished. It needs no server access and writes nothing; the GitHub Actions c
 - Options: `--no-ci` skips the GitHub Actions checks; `--sample N` sets how many of the newest filing day's bills are
   spot-checked (default 8, 0 for all).
 - It checks both sites and that they run the same build, bill data age and edge purges, the Legislature's FTP against the
-  site, the roster, Luna's status, the sync API, the agent edition and search, newly filed bills, TLS certificates, the
+  site, the roster, Luna's status, the sync API, the MCP server (`server/discover` and one `search_bills` call), the agent edition and search, newly filed bills, TLS certificates, the
   nightly tests (E2E) and the tests on the last push to `main`.
 - Output is one PASS, WARN or FAIL line per check, then totals. It exits 1 if anything failed; warnings alone exit 0.
 - WARN "waiting for the next data run" on the FTP line is normal soon after a bill is posted. Check again after the

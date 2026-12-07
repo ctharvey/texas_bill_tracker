@@ -27,6 +27,8 @@ from atlas.common import roster_member
 
 SITES = ("https://billatlas.org/", "https://bills.ctharvey.me/")
 AGENT = "https://agent.billatlas.org/"
+MCP = "https://mcp.billatlas.org/mcp"
+MCP_VERSION = "2026-07-28"
 FTP_HOUSE = "ftp://ftp.legis.state.tx.us/bills/90R/billhistory/house_bills/"
 REPO = "ctharvey/texas_bill_tracker"
 UA = "texas-bill-atlas-daily-check/1"
@@ -246,6 +248,38 @@ def get_json(url):
     return status, json.loads(body)
 
 
+def mcp_post(method, params=None, name=None, url=MCP):
+    """One stateless MCP request (2026-07-28): no handshake, the version and capabilities travel in _meta."""
+    meta = {"io.modelcontextprotocol/protocolVersion": MCP_VERSION, "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {"name": "texas-bill-atlas-daily-check", "version": "1"}}
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {**(params or {}), "_meta": meta}}).encode()
+    headers = {"User-Agent": UA, "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+               "Mcp-Method": method}
+    if name:
+        headers["Mcp-Name"] = name
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=30) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as e:  # A JSON-RPC error rides on HTTP 400.
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def mcp_verdict(post=mcp_post):
+    """server/discover, then search_bills for "water" (limit 1): each must answer a JSON-RPC result, not an error."""
+    status, reply = post("server/discover")
+    if status != 200 or "result" not in reply or "error" in reply:
+        return False, f"server/discover: HTTP {status}, {reply.get('error') or 'no result'}"
+    info = reply["result"].get("serverInfo") or {}
+    status, reply = post("tools/call", {"name": "search_bills", "arguments": {"q": "water", "limit": 1}}, "search_bills")
+    if status != 200 or "result" not in reply or "error" in reply:
+        return False, f"search_bills: HTTP {status}, {reply.get('error') or 'no result'}"
+    result = reply["result"]
+    if result.get("isError"):
+        return False, "search_bills: the tool reported an error"
+    total = (result.get("structuredContent") or {}).get("total")
+    return bool(total), f"{info.get('name')} {info.get('version')}; search_bills 'water': {total} results"
+
+
 def ftp_names(url):
     _, _, body = get(url, timeout=60)
     return [line.split(None, 3)[-1] for line in body.decode("latin-1").splitlines() if line.strip()]
@@ -434,6 +468,8 @@ def run_checks(include_ci=True, sample=8):
         ok = fresh if status == 200 and n else False
         return ok, f"index, sitemap, robots OK; search 'teacher': {n} results; {detail}"
     check("agent edition and search", agent)
+
+    check(f"MCP server {MCP}", mcp_verdict)
 
     spot_check_bills(check, snapshot, sample, now)
 

@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -134,3 +135,50 @@ def test_purge_state_passes_warns_while_pending_and_fails_when_stuck():
     stuck = dc.purge_verdict({**ok, "pending_since": "2026-11-16T18:17:30Z"}, NOW)
     assert stuck[0] is False and "pending 3.7 h" in stuck[1]
     assert dc.purge_verdict(None, NOW)[0] is None
+
+
+def test_mcp_probe_needs_a_result_from_discover_and_from_search():
+    calls = []
+
+    def server(answers):
+        def post(method, params=None, name=None):
+            calls.append((method, params, name))
+            return answers[method]
+        return post
+
+    ok = {"server/discover": (200, {"result": {"serverInfo": {"name": "atlas", "version": "1.0.0"}}}),
+          "tools/call": (200, {"result": {"isError": False, "structuredContent": {"total": 42}}})}
+    verdict = dc.mcp_verdict(server(ok))
+    assert verdict[0] is True and "42 results" in verdict[1]
+    assert calls[0][0] == "server/discover"
+    assert calls[1] == ("tools/call", {"name": "search_bills", "arguments": {"q": "water", "limit": 1}}, "search_bills")
+    bad = {**ok, "server/discover": (400, {"error": {"code": -32022}})}
+    assert dc.mcp_verdict(server(bad))[0] is False
+    bad = {**ok, "tools/call": (200, {"error": {"code": -32602}})}
+    assert dc.mcp_verdict(server(bad))[0] is False
+    bad = {**ok, "tools/call": (200, {"result": {"isError": True}})}
+    assert dc.mcp_verdict(server(bad))[0] is False
+    empty = {**ok, "tools/call": (200, {"result": {"structuredContent": {"total": 0}}})}
+    assert dc.mcp_verdict(server(empty))[0] is False
+
+
+def test_mcp_post_sends_the_stateless_headers_and_meta(monkeypatch):
+    seen = {}
+
+    class Reply:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"jsonrpc": "2.0", "id": 1, "result": {}}'
+
+    def fake(req, timeout):
+        seen["headers"] = {k.lower(): v for k, v in req.header_items()}
+        seen["body"] = json.loads(req.data)
+        return Reply()
+
+    monkeypatch.setattr(dc.urllib.request, "urlopen", fake)
+    assert dc.mcp_post("tools/call", {"name": "search_bills"}, "search_bills")[0] == 200
+    assert seen["headers"]["mcp-method"] == "tools/call" and seen["headers"]["mcp-name"] == "search_bills"
+    meta = seen["body"]["params"]["_meta"]
+    assert meta["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"
+    assert "io.modelcontextprotocol/clientCapabilities" in meta
