@@ -191,7 +191,7 @@ class ProtocolTests(McpTestCase):
         self.assertEqual(headers['Content-Type'], 'application/mcp-server-card+json')
         self.assertEqual(headers['Access-Control-Allow-Origin'], '*')
         card = json.loads(body)
-        self.assertEqual(card['remotes'][0]['url'], 'https://billatlas.org/mcp')
+        self.assertEqual(card['remotes'][0]['url'], 'https://mcp.billatlas.org/mcp')
 
 
 class ProtocolCounterexamples(McpTestCase):

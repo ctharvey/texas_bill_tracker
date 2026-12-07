@@ -9,7 +9,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://billatlas.org/mcp",
+      "url": "https://mcp.billatlas.org/mcp",
       "supportedProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18"]
     }
   ]
