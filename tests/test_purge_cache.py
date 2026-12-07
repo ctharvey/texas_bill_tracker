@@ -55,6 +55,7 @@ class PurgeCacheTest(unittest.TestCase):
         prefixes = json.loads(sent[0].data)['prefixes']
         self.assertIn('billatlas.org/live/bills.json', prefixes)
         self.assertIn('billatlas.org/live/feeds/', prefixes)
+        self.assertIn('billatlas.org/live/agent-skills/', prefixes)
         self.assertFalse(any(p.startswith(('billatlas.org/live/luna', 'billatlas.org/live/og', 'billatlas.org/live/members'))
                              for p in prefixes), 'paths with other writers keep the 5-minute rule and are not purged')
         self.assertLessEqual(len(prefixes), 100)

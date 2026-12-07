@@ -1,7 +1,9 @@
 """Sitemaps and the API documents copied into live/."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -147,9 +149,63 @@ API_DOCS = ("api-catalog.json", "openapi.json", "auth.md", "ai-catalog.json", "m
 def write_api_docs(live_dir: Path, source: Path = SCRIPTS_DIR / "api") -> None:
     """Copy the RFC 9727 API catalog, the OpenAPI description and auth.md to live/. Cloudflare rules serve them at
     /.well-known/api-catalog (as application/linkset+json), /openapi.json, /auth.md, /.well-known/ai-catalog.json (as
-    application/ai-catalog+json) and /.well-known/mcp/server-card.json (a copy of the MCP Server Card for scanners). JSON files must parse."""
+    application/ai-catalog+json) and /.well-known/mcp/server-card.json (a copy of the MCP Server Card for scanners). JSON files must parse.
+    Each source/agent-skills/<name>/SKILL.md is copied to live/agent-skills/<name>/SKILL.md and listed in
+    live/agent-skills/index.json (Agent Skills discovery 0.2.0), which Cloudflare serves at /.well-known/agent-skills/."""
     for name in API_DOCS:
         text = (source / name).read_text("utf-8")
         if name.endswith(".json"):
             json.loads(text)
         write_if_changed(live_dir / name, text)
+    write_agent_skills(live_dir, source)
+
+
+SKILLS_SCHEMA = "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
+SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def skill_frontmatter(text: str, directory: str) -> tuple[str, str]:
+    """(name, description) from a SKILL.md's frontmatter; ValueError when missing or invalid for this directory."""
+    if not text.startswith("---\n"):
+        raise ValueError(f"{directory}/SKILL.md must start with '---' frontmatter")
+    fields: dict[str, str] = {}
+    for line in text[4:].split("\n"):
+        if line.rstrip() == "---":
+            break
+        key, sep, value = line.partition(":")
+        if sep and key in ("name", "description"):
+            fields[key] = value.strip()
+    else:
+        raise ValueError(f"{directory}/SKILL.md frontmatter has no closing '---'")
+    name, description = fields.get("name", ""), fields.get("description", "")
+    if not name or not description:
+        raise ValueError(f"{directory}/SKILL.md frontmatter needs name and description")
+    if name != directory:
+        raise ValueError(f"{directory}/SKILL.md name {name!r} differs from its directory")
+    if len(name) > 64 or not SKILL_NAME.fullmatch(name):
+        raise ValueError(f"{directory}/SKILL.md name {name!r} is not a valid skill name")
+    if len(description) > 1024:
+        raise ValueError(f"{directory}/SKILL.md description is over 1024 characters")
+    return name, description
+
+
+def write_agent_skills(live_dir: Path, source: Path) -> None:
+    """Copy each source/agent-skills/<name>/SKILL.md to live/agent-skills/ and write index.json listing them; the
+    digest is the sha256 of the bytes written to live/."""
+    skills = []
+    root = source / "agent-skills"
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+        skill = folder / "SKILL.md"
+        if not skill.is_file():
+            continue
+        text = skill.read_text("utf-8")
+        name, description = skill_frontmatter(text, folder.name)
+        target = live_dir / "agent-skills" / name / "SKILL.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_if_changed(target, text)
+        skills.append({"name": name, "type": "skill-md", "description": description,
+                       "url": f"/.well-known/agent-skills/{name}/SKILL.md",
+                       "digest": "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()})
+    if skills:
+        index = {"$schema": SKILLS_SCHEMA, "skills": skills}
+        write_if_changed(live_dir / "agent-skills" / "index.json", json.dumps(index, indent=2) + "\n")

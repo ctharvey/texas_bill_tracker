@@ -1,4 +1,5 @@
 """Per-bill feeds, dated actions, and the private sync service (keys, versions, limits, feeds)."""
+import hashlib
 import json
 from pathlib import Path
 import socket
@@ -68,8 +69,32 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(params, {'q', 'limit', 'offset', *svc.search_bills.FILTERS})
         with tempfile.TemporaryDirectory() as tmp:
             feeds_sitemaps.write_api_docs(Path(tmp))
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['ai-catalog.json', 'api-catalog.json', 'auth.md', 'mcp-server-card.json', 'openapi.json'])
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['agent-skills', 'ai-catalog.json', 'api-catalog.json', 'auth.md', 'mcp-server-card.json', 'openapi.json'])
             self.assertIn('auth.md', (Path(tmp) / 'auth.md').read_text('utf-8').splitlines()[0])
+
+    def test_agent_skills_index_lists_the_skill_with_its_digest(self):
+        source = (ROOT / 'scripts' / 'api' / 'agent-skills' / 'texas-bill-atlas' / 'SKILL.md').read_text('utf-8')
+        description = next(l for l in source.splitlines() if l.startswith('description:')).split(':', 1)[1].strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            feeds_sitemaps.write_api_docs(Path(tmp))
+            index = json.loads((Path(tmp) / 'agent-skills' / 'index.json').read_text('utf-8'))
+            live_skill = Path(tmp) / 'agent-skills' / 'texas-bill-atlas' / 'SKILL.md'
+            self.assertEqual(index['$schema'], 'https://schemas.agentskills.io/discovery/0.2.0/schema.json')
+            self.assertEqual(len(index['skills']), 1)
+            entry = index['skills'][0]
+            self.assertEqual(entry['name'], 'texas-bill-atlas')
+            self.assertEqual(entry['type'], 'skill-md')
+            self.assertEqual(entry['url'], '/.well-known/agent-skills/texas-bill-atlas/SKILL.md')
+            self.assertEqual(entry['description'], description)
+            self.assertEqual(entry['digest'], 'sha256:' + hashlib.sha256(live_skill.read_bytes()).hexdigest())
+
+    def test_skill_name_must_match_its_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as live:
+            folder = Path(tmp) / 'agent-skills' / 'one-skill'
+            folder.mkdir(parents=True)
+            (folder / 'SKILL.md').write_text('---\nname: other-skill\ndescription: x\n---\nbody\n', 'utf-8')
+            with self.assertRaises(ValueError):
+                feeds_sitemaps.write_agent_skills(Path(live), Path(tmp))
 
 
 class DatedActionTests(unittest.TestCase):
