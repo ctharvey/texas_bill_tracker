@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
+  "name": "org.billatlas/texas-bill-atlas",
+  "title": "Texas Bill Atlas",
+  "version": "1.0.0",
+  "description": "Read-only access to Texas legislative bills: search, bill records, bill text, official history, recent activity, data freshness, topics, agencies and a view-only watchlist. Unofficial; data is refreshed hourly from the Texas Legislative Council bulk files.",
+  "websiteUrl": "https://billatlas.org/",
+  "icons": [{"src": "https://billatlas.org/icon.png", "mimeType": "image/png"}],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://billatlas.org/mcp",
+      "supportedProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18"]
+    }
+  ]
+}

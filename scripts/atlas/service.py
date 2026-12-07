@@ -28,9 +28,12 @@ from atlas import search as search_bills
 from atlas.feeds import rss as feeds_rss
 from atlas.feeds import site as feeds_site
 import law_on_demand
+from atlas import mcp
+from atlas import mcp_usage
 from atlas.common import MEMBER_CODE
 
 SEARCH_PATHS = {"/search", "/search.md", "/search.json", "/api/search"}
+MCP_CARD = Path(__file__).resolve().parents[1] / "api" / "mcp-server-card.json"
 KEY_RE = re.compile(r"[A-Za-z0-9_-]{22}")
 FEED_RE = re.compile(r"/api/sync/feed/([A-Za-z0-9_-]{22})\.xml")
 # Matches the gateway's request_body limit (cth.hosting 07-bills.ctharvey.me.caddy). 500 bills, 200 follows and 20
@@ -58,7 +61,9 @@ BOOL_FILTERS = {"onlyWatch", "companion"}
 SORT_NAME = re.compile(r"[a-z]{1,20}")
 # Law pages allow a page a second per client: AI crawlers read the law copy, and at 1,200 they hit 429s (2026-11-23).
 LIMITS = {"create": (10, 3600), "write": (300, 3600), "read": (1200, 3600), "search": (1200, 3600),
-          "law": (3600, 3600)}
+          "law": (3600, 3600),
+          # MCP calls count apart from saved lists so agents cannot starve sync.
+          "mcp": (1200, 3600)}
 
 
 class Rejected(Exception):
@@ -310,11 +315,20 @@ class App:
     def __init__(self, store: Store, snapshot: Snapshot, *, trust_proxy=False,
                  allowed_origins=ALLOWED_ORIGINS, site=feeds_site.SITE, clock=time.time,
                  search: search_bills.Index | None = None, reviews: Reviews | None = None,
-                 law_pages: law_on_demand.LawPages | None = None):
+                 law_pages: law_on_demand.LawPages | None = None, live: Path | None = None,
+                 usage: mcp_usage.UsageLog | None = None):
         self.store, self.snapshot, self.trust_proxy = store, snapshot, trust_proxy
         self.allowed_origins, self.site, self.clock = set(allowed_origins), site, clock
         self.search_index, self.reviews, self.law_pages = search, reviews or Reviews(None), law_pages
         self.limiter = RateLimiter()
+        self.usage = usage
+        self.mcp_context = mcp.Context(lambda: self.search_index.get() if self.search_index else None,
+                                       lambda key: self.view_list(key, self.clock()), live, lambda: self.clock())
+
+    def view_list(self, key: str, now: float) -> dict | None:
+        """A list's shared data (watch, filters) for a VIEW key; an edit key or an unknown key gives None."""
+        found = self.store.lookup(key, now)
+        return view_data(found[1]) if found is not None and found[0] == "view" else None
 
     def handle(self, method: str, path: str, headers, body: bytes | None, peer: str) -> tuple[int, dict, bytes]:
         now = self.clock()
@@ -330,6 +344,17 @@ class App:
                 raise Rejected(405, "method not allowed")
             self.limiter.check(client, "search", now)
             return self.search(path, query, headers)
+        if path == "/mcp/server-card":
+            if method not in ("GET", "HEAD"):
+                raise Rejected(405, "method not allowed", allow="GET, HEAD")
+            try:
+                card = MCP_CARD.read_bytes()
+            except OSError:
+                raise Rejected(404, "not found") from None
+            return 200, {"Content-Type": "application/mcp-server-card+json", "Access-Control-Allow-Origin": "*",
+                         "Cache-Control": "public, max-age=3600"}, card
+        if path == "/mcp":
+            return self.mcp(method, headers, body, client, now)
         if self.law_pages is not None and law_on_demand.is_law_path(path):
             # Law sections and chapters with no static page (cth.hosting sends only those here).
             if method not in ("GET", "HEAD"):
@@ -342,10 +367,10 @@ class App:
         feed = FEED_RE.fullmatch(path)
         if feed and method == "GET":
             self.limiter.check(client, "read", now)
-            found = self.store.lookup(feed[1], now)
-            if found is None or found[0] != "view":
+            shared = self.view_list(feed[1], now)
+            if shared is None:
                 raise Rejected(404, "unknown feed")  # Edit keys never work in URLs.
-            text = watchlist_feed(found[1]["watch"], self.snapshot.get(), self.site, self.reviews.get())
+            text = watchlist_feed(shared["watch"], self.snapshot.get(), self.site, self.reviews.get())
             return 200, {"Content-Type": "application/rss+xml; charset=utf-8"}, text.encode("utf-8")
         if path != "/api/sync":
             raise Rejected(404, "not found")
@@ -384,6 +409,47 @@ class App:
             self.store.delete(key)
             return 204, {}, b""
         raise Rejected(405, "method not allowed")
+
+    def mcp(self, method: str, headers, body: bytes | None, client: str, now: float) -> tuple[int, dict, bytes]:
+        started = time.perf_counter()
+        try:
+            if method != "POST":
+                raise Rejected(405, "method not allowed", allow="POST")
+            origin = headers.get("Origin")
+            if origin and not origin.startswith("https://"):  # Public data, no cookies: any https page may call.
+                raise Rejected(403, "origin not allowed")
+            self.limiter.check(client, "mcp", now)
+            if (headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+                raise Rejected(415, "JSON required")
+            reply = mcp.handle_post(self.mcp_context, headers, body or b"")
+        except Rejected as error:
+            self.log_mcp(headers, mcp.rejected(headers, error.status), started)
+            raise
+        except Exception:
+            self.log_mcp(headers, {**mcp.rejected(headers, 500), "outcome": "server_error"}, started)
+            raise
+        self.log_mcp(headers, reply.usage, started)
+        return reply.status, reply.headers, reply.body or b""
+
+    def mcp_refused(self, headers, error: Rejected) -> None:
+        """A /mcp request refused before the app saw it (411, 413): logged like the other refusals."""
+        self.log_mcp(headers, mcp.rejected(headers, error.status), time.perf_counter())
+
+    def known_values(self) -> dict:
+        """Public topic names and agency ids (lowercase) of the loaded index: the only values the log keeps."""
+        index = self.search_index.get() if self.search_index else None
+        return {"topic": index.topics, "agency": index.agency_ids} if index is not None else {}
+
+    def log_mcp(self, headers, usage: dict, started: float) -> None:
+        if self.usage is None:
+            return
+        try:
+            row = {**usage, "ua_product": mcp_usage.ua_product(headers.get("User-Agent")),
+                   "duration_ms": int((time.perf_counter() - started) * 1000),
+                   "args": mcp_usage.sanitize_args(usage.get("tool"), usage.get("args"), self.known_values())}
+            self.usage.record(row)
+        except Exception:
+            pass  # Logging never fails a request.
 
     def search(self, path: str, query: str, headers) -> tuple[int, dict, bytes]:
         index = self.search_index.get() if self.search_index else None
@@ -450,27 +516,35 @@ def make_handler(app: App):
                     body = self.rfile.read(length)
                 status, headers, payload = app.handle(method, self.path, self.headers, body, self.client_address[0])
             except Rejected as error:
+                if self.path.partition("?")[0] == "/mcp" and error.status in (411, 413):
+                    app.mcp_refused(self.headers, error)
                 extra = dict(error.extra)
                 status, payload = error.status, json.dumps({"error": error.message, **extra}).encode("utf-8")
                 headers = {"Content-Type": "application/json"}
                 if "retry_after" in extra:
                     headers["Retry-After"] = str(extra["retry_after"])
+                if "allow" in extra:
+                    headers["Allow"] = str(extra.pop("allow"))
+                    payload = json.dumps({"error": error.message, **extra}).encode("utf-8")
             except Exception:
                 traceback.print_exc()  # journald; the client sees only "internal"
                 status, headers, payload = 500, {"Content-Type": "application/json"}, b'{"error": "internal"}'
-            self.send_response(status)
-            # A route may allow caching (law pages: no-cache, as the static ones); everything else is no-store.
-            for name, value in {"Cache-Control": "no-store", **headers, "X-Content-Type-Options": "nosniff",
-                                "Referrer-Policy": "no-referrer"}.items():
-                self.send_header(name, value)
-            self.send_header("Content-Length", str(len(payload)))
-            if unread:
-                self.send_header("Connection", "close")
-            self.end_headers()
-            if method != "HEAD":
-                self.wfile.write(payload)
-            if unread:
-                self.discard_body(unread)
+            try:
+                self.send_response(status)
+                # A route may allow caching (law pages: no-cache, as the static ones); everything else is no-store.
+                for name, value in {"Cache-Control": "no-store", **headers, "X-Content-Type-Options": "nosniff",
+                                    "Referrer-Policy": "no-referrer"}.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(payload)))
+                if unread:
+                    self.send_header("Connection", "close")
+                self.end_headers()
+                if method != "HEAD":
+                    self.wfile.write(payload)
+                if unread:
+                    self.discard_body(unread)
+            except OSError:
+                self.close_connection = True  # The client left before reading the answer (reset); nothing to do.
 
         def discard_body(self, length: int):
             # Closing with the body still unread makes TCP send a reset, which can reach the client before it reads
@@ -521,6 +595,8 @@ def main() -> int:
     parser.add_argument("--law", type=Path, default=None, help="live/law, for law pages rendered on request")
     parser.add_argument("--statutes", type=Path, default=None, help="live/statutes/index.json, for those pages' bills")
     parser.add_argument("--shell", type=Path, default=None, help="The deployed current/shell.html (with --law)")
+    parser.add_argument("--mcp-usage-db", type=Path, default=None,
+                        help="SQLite file for the MCP usage log (no identifying data); absent means no logging")
     args = parser.parse_args()
     law_pages = None
     if args.law:
@@ -530,7 +606,8 @@ def main() -> int:
     app = App(Store(args.db), Snapshot(args.snapshot), trust_proxy=args.trust_proxy,
               allowed_origins=args.allowed_origin or ALLOWED_ORIGINS,
               search=search_bills.Index(args.search_data) if args.search_data else None, reviews=Reviews(args.tags),
-              law_pages=law_pages)
+              law_pages=law_pages, live=args.snapshot.parent,
+              usage=mcp_usage.UsageLog(args.mcp_usage_db) if args.mcp_usage_db else None)
     server = Server((args.host, args.port), make_handler(app))
     print(f"Sync service listening on {args.host}:{args.port}", flush=True)
     server.serve_forever()
