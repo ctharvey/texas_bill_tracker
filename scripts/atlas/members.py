@@ -11,12 +11,14 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import http.client
 import http.cookiejar
 import json
 import os
 import re
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -31,6 +33,8 @@ LRL = 'https://lrl.texas.gov/legeLeaders/members/'
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; texas-bill-atlas roster import; +https://billatlas.org)'}
 SUFFIXES = {'jr', 'sr', 'ii', 'iii', 'iv'}
 PARTY = {'D': 'Democratic', 'R': 'Republican'}
+RETRY_STATUS = {429, 500, 502, 503, 504}
+ATTEMPTS, BACKOFF = 4, (5, 20, 60)  # seconds slept before attempts 2, 3 and 4
 LINK = re.compile(r"MemberInfo\.aspx\?Leg=(\d+)&(?:amp;)?Chamber=([HS])&(?:amp;)?Code=(\w+)'>\s*([^<]+?)\s*</a>")
 
 
@@ -40,15 +44,26 @@ class Fetcher:
         self.delay, self.last = delay, 0.0
 
     def __call__(self, url: str, data: dict | None = None) -> str:
-        wait = self.last + self.delay - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
         body = urllib.parse.urlencode(data).encode() if data is not None else None
-        try:
-            with self.opener.open(urllib.request.Request(url, data=body, headers=UA), timeout=60) as response:
-                return response.read().decode('utf-8', 'replace')
-        finally:
-            self.last = time.monotonic()
+        for attempt in range(ATTEMPTS):
+            wait = self.last + self.delay - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                with self.opener.open(urllib.request.Request(url, data=body, headers=UA), timeout=60) as response:
+                    return response.read().decode('utf-8', 'replace')
+            except urllib.error.HTTPError as exc:
+                # A 503 from the LRL ended a whole roster run on 2026-12-06; 4xx other than 429 is a real answer.
+                if exc.code not in RETRY_STATUS or attempt == ATTEMPTS - 1:
+                    raise
+                exc.close()
+            except (OSError, http.client.HTTPException):
+                # Dropped or reset connections surface from read() as these, not as URLError.
+                if attempt == ATTEMPTS - 1:
+                    raise
+            finally:
+                self.last = time.monotonic()
+            time.sleep(BACKOFF[attempt])
 
 
 def tokens(name: str) -> list[str]:

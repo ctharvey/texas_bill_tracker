@@ -84,5 +84,67 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(sm.service_years([{'years': 'unknown'}]))
 
 
+class FetcherRetryTests(unittest.TestCase):
+    """One 503 from the LRL ended a whole roster run on 2026-12-06; transient failures are retried."""
+
+    def fetcher(self, outcomes):
+        class Response:
+            def __init__(self, text): self.text = text
+            def __enter__(self): return self
+            def __exit__(self, *exc): return False
+            def read(self): return self.text.encode()
+
+        calls = []
+
+        class Opener:
+            def open(_, request, timeout):
+                calls.append(request.full_url)
+                outcome = outcomes[len(calls) - 1]
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return Response(outcome)
+
+        fetch = sm.Fetcher(delay=0)
+        fetch.opener = Opener()
+        return fetch, calls
+
+    def http_error(self, code):
+        return sm.urllib.error.HTTPError('https://x/', code, 'err', {}, None)
+
+    def run_fetch(self, outcomes):
+        fetch, calls = self.fetcher(outcomes)
+        sleeps = []
+        original = sm.time.sleep
+        sm.time.sleep = sleeps.append
+        try:
+            return fetch('https://x/'), calls, sleeps
+        finally:
+            sm.time.sleep = original
+
+    def test_503_then_success_returns_the_page(self):
+        text, calls, sleeps = self.run_fetch([self.http_error(503), self.http_error(503), 'ok'])
+        self.assertEqual((text, len(calls)), ('ok', 3))
+        self.assertEqual([s for s in sleeps if s], list(sm.BACKOFF[:2]))
+
+    def test_dropped_connection_is_retried(self):
+        text, calls, _ = self.run_fetch([sm.http.client.RemoteDisconnected('closed'), ConnectionResetError(), 'ok'])
+        self.assertEqual((text, len(calls)), ('ok', 3))
+
+    def test_404_is_not_retried(self):
+        with self.assertRaises(sm.urllib.error.HTTPError):
+            self.run_fetch([self.http_error(404), 'ok'])
+
+    def test_persistent_503_raises_after_all_attempts(self):
+        fetch, calls = self.fetcher([self.http_error(503)] * sm.ATTEMPTS)
+        original = sm.time.sleep
+        sm.time.sleep = lambda s: None
+        try:
+            with self.assertRaises(sm.urllib.error.HTTPError):
+                fetch('https://x/')
+        finally:
+            sm.time.sleep = original
+        self.assertEqual(len(calls), sm.ATTEMPTS)
+
+
 if __name__ == '__main__':
     unittest.main()
