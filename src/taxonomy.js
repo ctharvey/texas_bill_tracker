@@ -212,6 +212,20 @@ export function auditLine(audit) {
 const ROLE_GROUPS = [['authors', 'origin'], ['coauthors', 'origin'], ['sponsors', 'other'], ['cosponsors', 'other']];
 export function billChamber(bill) { return /^H/i.test(bill.id || '') ? 'house' : 'senate'; }
 
+// The roster entry for a bill-listed name: exact "chamber|name" key first, then roster.aliases ("house|Ochoa, Jr." ->
+// "house|Ochoa"). A missing or malformed aliases object means exact keys only.
+export function rosterEntry(roster, chamber, name) {
+  const members = roster && typeof roster.members === 'object' && roster.members ? roster.members : null;
+  if (!members) return null;
+  const key = `${chamber}|${name}`;
+  let m = members[key];
+  if (m == null && roster.aliases && typeof roster.aliases === 'object') {
+    const target = roster.aliases[key];
+    if (typeof target === 'string') m = members[target];
+  }
+  return m && typeof m === 'object' ? m : null;
+}
+
 export function attachMembers(bill, roster) {
   const members = roster && typeof roster.members === 'object' && roster.members ? roster.members : null;
   if (!members) return bill;
@@ -220,8 +234,7 @@ export function attachMembers(bill, roster) {
   for (const [key, side] of ROLE_GROUPS) {
     const chamber = side === 'origin' ? origin : other;
     people[key] = bill[key] == null ? null : toArray(bill[key]).map(name => {
-      const m = members[`${chamber}|${name}`];
-      return {name, member: m && typeof m === 'object' ? m : null};
+      return {name, member: rosterEntry(roster, chamber, name)};
     });
   }
   const out = {...bill, people};

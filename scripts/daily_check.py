@@ -23,6 +23,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+from atlas.common import roster_member
+
 SITES = ("https://billatlas.org/", "https://bills.ctharvey.me/")
 AGENT = "https://agent.billatlas.org/"
 FTP_HOUSE = "ftp://ftp.legis.state.tx.us/bills/90R/billhistory/house_bills/"
@@ -171,13 +173,14 @@ def official_record(xml):
 
 
 def bill_findings(bill, official, members, tag, luna_failed, text_state, agent_ok, search_ok, agent_behind=False,
-                  text_is_new=False):
+                  text_is_new=False, aliases=None):
     """What one bill got, as [(level, message)] with level 'ok', 'warn' (expected wait) or 'fail'.
 
     official: official_record() of its TLO history, or None; members: the roster's members map; tag: its Luna entry or
     None; luna_failed: Luna's recorded failure reason or None; text_state: 'ok', 'placeholder' or 'none';
     agent_behind: the agent edition was built from data older than this bill's snapshot (it rebuilds hourly);
-    text_is_new: its text file is newer than the snapshot, so the data run has not passed it on yet."""
+    text_is_new: its text file is newer than the snapshot, so the data run has not passed it on yet;
+    aliases: the roster's alias map ("house|Ochoa, Jr." -> "house|Ochoa"), optional."""
     out = []
     chamber = "house" if str(bill.get("id", "")).startswith("H") else "senate"
     if official is None:
@@ -191,7 +194,7 @@ def bill_findings(bill, official, members, tag, luna_failed, text_state, agent_o
             out.append(("warn", "official record has a newer action than the snapshot"))
     if not bill.get("caption") or not bill.get("authors"):
         out.append(("fail", "missing caption or author"))
-    unknown = [a for a in bill.get("authors") or [] if f"{chamber}|{a}" not in members]
+    unknown = [a for a in bill.get("authors") or [] if roster_member(members, aliases, chamber, a) is None]
     if unknown:
         out.append(("fail", f"author not in the member roster: {', '.join(unknown)}"))
     if not bill.get("subjects"):
@@ -292,7 +295,8 @@ def spot_check_bills(check, snapshot, sample, now):
     day = max(str(b.get("filed_at", ""))[:10] for b in bills)
     newest = [b for b in bills if str(b.get("filed_at", "")).startswith(day)]
     picked = sorted(random.sample(newest, min(sample, len(newest))) if sample else newest, key=lambda b: b["id"])
-    members = get_json(SITES[0] + "live/members.json")[1].get("members") or {}
+    roster = get_json(SITES[0] + "live/members.json")[1]
+    members, aliases = roster.get("members") or {}, roster.get("aliases")
     tags = get_json(SITES[0] + "live/luna/tags.json")[1].get("bills") or {}
     status = get_json(SITES[0] + "live/luna/status.json")[1]
     failed = status.get("failed") or {}
@@ -317,7 +321,7 @@ def spot_check_bills(check, snapshot, sample, now):
             state, posted = text_state(bill)
             new_text = bool(posted and ours and posted > ours)
             return verdict(bill_findings(bill, official, members, tags.get(bill["id"]), failed.get(bill["id"]),
-                                         state, agent_ok, search_ok, agent_behind=behind, text_is_new=new_text))
+                                         state, agent_ok, search_ok, agent_behind=behind, text_is_new=new_text, aliases=aliases))
         check(f"  {bill['id']}", one)
 
     # Bills Luna still cannot read days after filing: TLC's HTML placeholder (PDF only), or a real download failure.

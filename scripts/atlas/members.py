@@ -173,6 +173,23 @@ def elect_entry(member: dict, key: str, record: dict | None, same_chamber: bool,
     return won
 
 
+SUFFIX_END = re.compile(r',?\s+(Jr\.?|Sr\.?|II|III|IV)\s*$')
+
+
+def suffix_aliases(roster: dict) -> dict:
+    """Bills list "Ochoa, Jr." where TLO's display name is "Ochoa": map "<chamber>|<surname>, <suffix>" to the member
+    key for members whose full name ends in a generational suffix. Never shadows a real key."""
+    aliases = {}
+    for key, member in roster.items():
+        found = SUFFIX_END.search(member.get('full_name') or '')
+        if not found:
+            continue
+        alias = f"{member['chamber']}|{member['display_name'].split(',')[0].strip()}, {found.group(1)}"
+        if alias != key and alias not in roster:
+            aliases[alias] = key
+    return aliases
+
+
 def build(fetch: Fetcher, elect: dict | None = None) -> dict:
     elect = elect or {}
     members = tlo_roster(fetch)
@@ -224,6 +241,7 @@ def build(fetch: Fetcher, elect: dict | None = None) -> dict:
         }
         if record is None:
             unresolved.append(member['display_name'])
+    aliases = suffix_aliases(roster)
     counts = {c: sum(1 for m in roster.values() if m['chamber'] == c) for c in ('house', 'senate')}
     if counts['house'] < 140 or counts['senate'] < 25:
         raise RuntimeError(f'Roster looks incomplete: {counts}')
@@ -232,7 +250,7 @@ def build(fetch: Fetcher, elect: dict | None = None) -> dict:
             'sources': [TLO + 'Members.aspx', LRL + 'lrlhome.cfm'] + ([elect['source_url']] if elect.get('source_url') else []),
             'counts': counts, 'without_service_record': sorted(unresolved),
             'without_party': sorted(m['display_name'] for m in roster.values() if not m['party']),
-            'members': dict(sorted(roster.items()))}
+            'members': dict(sorted(roster.items())), 'aliases': dict(sorted(aliases.items()))}
 
 
 def main() -> int:

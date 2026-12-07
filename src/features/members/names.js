@@ -2,12 +2,12 @@
 // linked to member pages. Used by bill cards and pages, Near you, member pages and Today.
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
-import {tenureTag} from '../../taxonomy.js';
+import {tenureTag, rosterEntry} from '../../taxonomy.js';
 import {memberHref} from '../../core/links.js';
 
 export const memberTitle=m=>`${m.chamber==='house'?'Rep.':'Sen.'} ${m.full_name||m.display_name}`;
-// A name as the bill lists it, linked to the member page only when the roster places that exact (chamber, name).
-export const rosterMember=(chamber,name)=>{const m=state.roster?.members?.[`${chamber}|${name}`];return m&&typeof m==='object'?m:null};
+// A name as the bill lists it, linked to the member page only when the roster places that exact (chamber, name), or its alias ("Ochoa, Jr.").
+export const rosterMember=(chamber,name)=>rosterEntry(state.roster,chamber,name);
 // First term / Mid-tenure / Senior, by time in the current chamber; the detail is in the tooltip and on member pages.
 // Cards show a verified role, or only the ends of the tenure scale; mid-tenure and unknown authors show nothing.
 export const influencePill=i=>i.level>=4?`<span class="influence-pill" title="${esc(i.factors.join(' · '))}">◆ ${esc(i.label)}</span>`

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-07
+- Bill authors listed with a suffix ("Ochoa, Jr.") now match the member roster, where TLO lists them as "Ochoa". `members.json` gains an `aliases` map (`house|Ochoa, Jr.` -> `house|Ochoa`) for members whose full name ends in Jr./Sr./II/III/IV. Bill pages, member feeds and pages, and the daily check try the exact name first, then the alias. Ochoa's 8 bills (e.g. HB1391) were unlinked and failed the daily check. Live after the next members job run.
+
 ## 2026-11-23
 - Home and Today no longer flash out-of-date counts while loading: with scripts on, the static pages' counts and lists keep their space but stay unseen until the app draws the live ones (`src/styles.css`; shown if the data fails to load, after 25 s if the app never starts, and without scripts). Home's Luna tile reads "—" instead of 0, and Today's topic chips wait, until Luna's data loads. If the bill data fails to load, the kept static home page is no longer overwritten with zeros. The heading's date box is blank until the app fills in today's date (it was a hardcoded "09 NOV 2026").
 - Law section and chapter pages link an RSS feed only when a bill changes them: feeds exist only then, and crawlers following the link on every other page made about half of a day's requests 404s. Pages rendered on request change when the sync service is released.
@@ -98,24 +101,4 @@
 - Layout pass (#14) and review follow-ups (#15): faster first render, clearer empty states, two-column dashboard.
 - Accessibility: one visible focus ring, 4.5:1 text contrast, page titles and focus per view, a skip link, 24px targets.
 - Dark mode fixes for drop-downs and panels.
-
-## 2026-11-13
-- Remembered filters are no longer rewritten on load; views and click handlers moved to registries under `src/core/` (no behavior change).
-
-## 2026-11-12
-- Statute tracking: each bill lists the law sections it changes, and each section has a page with every bill that changes it.
-- Population limits: bill pages show each population test and the places that meet it under the 2020 Census.
-- Saved searches (up to 20), a Following page for followed legislators, and one profile file for all saved data.
-- Follow a legislator, with an RSS feed of the actions on their bills.
-- Tags made consistent: tenure reads First term / Mid-tenure / Senior; "Not rated" is now "No hearing yet".
-- Party filter in the explorer; a held (unknown-outcome) review call now waits alone instead of stopping every lane.
-- Deploys copy whole `src/` and `scripts/` folders, so code can move between files without reinstalling units.
-
-## 2026-11-11
-- Near you (`#local`): your House member and Senator, their bills, and bills naming your county or city.
-- Member pages (`#member?code=...`) for every legislator; names link to them everywhere.
-- Today view (`#today`), "Copy page for AI", and Copy for AI on each bill.
-- Luna's second pass adds an "In brief" headline, search terms, a 2% audit sample and related bills.
-- The "All state agencies" marker is decided by vote in the second pass under a stricter rule.
-- Reviews use only the official Markdown text; a review is published only while it matches the served text.
 

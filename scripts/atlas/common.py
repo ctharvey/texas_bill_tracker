@@ -8,6 +8,19 @@ import re
 MEMBER_CODE = re.compile(r"A\d{3,5}")
 
 
+def roster_member(members, aliases, chamber: str, name):
+    """The roster entry for a bill-listed name: exact "<chamber>|<name>" key first, then the roster's `aliases`
+    (e.g. "house|Ochoa, Jr." -> "house|Ochoa"). Missing or malformed aliases behave as no aliases."""
+    if not isinstance(members, dict):
+        return None
+    key = f"{chamber}|{name}"
+    found = members.get(key)
+    if found is None and isinstance(aliases, dict):
+        target = aliases.get(key)
+        found = members.get(target) if isinstance(target, str) else None
+    return found
+
+
 def bill_order(bill_id: str) -> tuple[str, int]:
     """Sort key that compares bill numbers as numbers: 'HB99' < 'HB100'."""
     match = re.fullmatch(r"([A-Z]+)(\d+)", bill_id or "")

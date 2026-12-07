@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape
 
 import pages
 import page_head
-from atlas.common import MEMBER_CODE
+from atlas.common import MEMBER_CODE, roster_member
 from atlas.feeds.site import BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, bill_number, clip
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
@@ -22,16 +22,28 @@ ROLES = (("authors", "Author", "origin"), ("coauthors", "Coauthor", "origin"),
 MEMBER_FEED_ITEMS = 200
 
 
-def load_roster(path: Path | None) -> dict:
-    """Roster entries keyed by "<chamber>|<name>"; a missing or malformed file means no member feeds, never an error."""
+class Roster(dict):
+    """Roster entries keyed by "<chamber>|<name>" (a plain dict to every caller), plus the file's `aliases`."""
+    aliases: dict = {}
+
+
+def load_roster(path: Path | None) -> Roster:
+    """Roster entries keyed by "<chamber>|<name>"; a missing or malformed file means no member feeds, never an error.
+    The roster's `aliases` ("house|Ochoa, Jr." -> "house|Ochoa") ride along as `.aliases`."""
+    roster = Roster()
     if path is None:
-        return {}
+        return roster
     try:
         data = json.loads(path.read_text("utf-8"))
     except (OSError, ValueError):
-        return {}
+        return roster
     members = data.get("members") if isinstance(data, dict) else None
-    return {k: v for k, v in members.items() if isinstance(v, dict)} if isinstance(members, dict) else {}
+    if not isinstance(members, dict):
+        return roster
+    roster.update({k: v for k, v in members.items() if isinstance(v, dict)})
+    aliases = data.get("aliases")
+    roster.aliases = {k: v for k, v in aliases.items() if isinstance(v, str)} if isinstance(aliases, dict) else {}
+    return roster
 
 
 def names(value) -> list[str]:
@@ -48,7 +60,7 @@ def _bill_names(bill: dict, roster: dict):
     for key, role, side in ROLES:
         chamber = origin if side == "origin" else other
         for name in names(bill.get(key)):
-            member = roster.get(f"{chamber}|{name}")
+            member = roster_member(roster, getattr(roster, "aliases", None), chamber, name)
             code = member.get("code") if member else None
             yield key, role, name, (member if isinstance(code, str) and member.get("chamber") == chamber else None)
 

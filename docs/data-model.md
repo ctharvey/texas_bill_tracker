@@ -30,7 +30,7 @@ CSV import accepts columns such as `id`, `title`, `caption`, `author`, `status`,
 
 | Path | Format | Written by |
 |---|---|---|
-| `members.json` | `texas-bill-members-v1` | members job |
+| `members.json` | `texas-bill-members-v1`: `members` keyed `<chamber>\|<TLO display name>`, plus additive `aliases` (`<chamber>\|<surname>, <suffix>` -> member key, e.g. `house\|Ochoa, Jr.` -> `house\|Ochoa`) for members whose full name ends in Jr./Sr./II/III/IV, because bills list those as "Ochoa, Jr." while TLO's display name is "Ochoa". Lookups try the exact key, then `aliases`; a file without `aliases` behaves as before | members job |
 | `history/<BILL>/history.json`, `documents.json`, `witnesses-<H\|S>.json` | `texas-bill-history-v1`, `-documents-v1`, `-witnesses-v1` | data run |
 | `text/<BILL>/<code>.md`, `index.json` | Markdown, one paragraph per line, `### SECTION n.` headings, `<ins>`/`<del>` | data run |
 | `statutes/index.json`, `statutes/sections/` | `texas-bill-statutes-v1` (kinds: `m` amends, `n` adds, `r` repeals; `sections[key].h` = the section's heading: as current law reads when any bill amends or repeals it, else only when every adding bill gives the same one; `sections[key].hb` = `{bill: heading}` for adding bills whose own heading differs; `sections[key].f` = `{bill: day}` for pairs first seen after `first_seen_from`, copied from `first-seen.json`) | data run |
