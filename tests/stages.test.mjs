@@ -87,3 +87,37 @@ test('renderFiscal omits absent summary, shows no-implication text, marks in_rev
     assert.match(full.textContent, /not in Luna's review/);
     assert.match(full.textContent, /Fiscal note differs: Claim/);
 });
+
+// The bill page fetches a gated stage file (fiscal, witnesses-H, witnesses-S) only when the snapshot's stage_files
+// lists it; a bill without stage_files (older snapshot or record) fetches all of them, as before.
+const {stageSections, stageFiles, mayHaveStageFile} = await import('../src/features/stages/view.js');
+const {state} = await import('../src/core/state.js');
+
+async function requested(bill) {
+    const urls = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async url => { urls.push(String(url)); return {ok: false, status: 404, body: null}; };
+    try {
+        stageFiles.id = null; stageFiles.files = null; stageFiles.reuse = false;
+        state.openBill = bill.id;
+        stageSections(bill);
+        await stageFiles.files;
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+    return urls.map(u => u.replace(`./live/`, '').replace(bill.id, '<ID>'));
+}
+
+test('stage_files skips the gated files a bill cannot have yet', async () => {
+    assert.deepEqual(await requested({id: 'HB7', stage_files: []}),
+        ['text/<ID>/index.json', 'luna/changes/<ID>.json', 'luna/highlights/<ID>.json']);
+    assert.deepEqual(await requested({id: 'HB7', stage_files: ['witnesses-S', 'fiscal']}),
+        ['text/<ID>/index.json', 'luna/changes/<ID>.json', 'history/<ID>/witnesses-S.json', 'luna/fiscal/<ID>.json',
+         'luna/highlights/<ID>.json']);
+});
+
+test('a bill without stage_files still fetches every stage file', async () => {
+    assert.equal((await requested({id: 'SB2'})).length, 6);
+    assert.equal(mayHaveStageFile({id: 'SB2', stage_files: 'junk'}, 'fiscal'), true);
+    assert.equal(mayHaveStageFile({id: 'SB2', stage_files: ['fiscal']}, 'witnesses-H'), false);
+});

@@ -217,11 +217,36 @@ def parse_bill_xml(raw: bytes, path: str) -> dict | None:
     events = parse_events(root)
     if events:
         record["events"] = events
-    if billtext is not None:
-        documents = parse_documents(billtext)
-        if documents:
-            record["documents"] = documents
+    documents = parse_documents(billtext) if billtext is not None else []
+    if documents:
+        record["documents"] = documents
+    record["stage_files"] = possible_stage_files(events, documents)
     return record
+
+
+# Hearing action codes after which TLO publishes a committee witness list, per chamber. sync_witnesses writes
+# witnesses-<H|S>.json only for these, and possible_stage_files tells the bill page the same.
+WITNESS_HEARING_CODES = {"H": {"H215", "H216", "H240"}, "S": {"S260", "S270", "S290"}}
+
+
+def witness_chambers(events) -> list[str]:
+    """Chambers ('H', 'S') whose hearing codes appear in a bill's events."""
+    codes = {str(e.get("code", "")) for e in events or [] if isinstance(e, dict)}
+    return [c for c in ("H", "S") if codes & WITNESS_HEARING_CODES[c]]
+
+
+def possible_stage_files(events, documents) -> list[str]:
+    """Which gated bill-page stage files can exist for this bill, so the page skips fetching the others.
+
+    An entry is a precondition, not a promise: the file may still be on its way. "fiscal" (live/luna/fiscal) needs a
+    fiscal note or analysis, "witnesses-<H|S>" (live/history/<BILL>/) that chamber's hearing codes. live/luna/changes is
+    not gated: a revised text of the same version also gets one, which the history cannot foretell.
+    """
+    found = []
+    if any(isinstance(d, dict) and d.get("type") in DOCUMENT_DOCTYPES.values() for d in documents or []):
+        found.append("fiscal")
+    found += [f"witnesses-{c}" for c in witness_chambers(events)]
+    return found
 
 
 def parse_events(root: ET.Element) -> list[dict]:

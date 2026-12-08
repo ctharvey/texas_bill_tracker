@@ -11,10 +11,10 @@ from atlas.sync.files import _load_json, _write_if_changed
 from atlas.sync.texts import BILL_DIR_RE, _decode_html
 from atlas.sync.documents import WITNESSES_FORMAT, _prose_blocks
 from atlas.sync import ftp as _ftp
+from atlas.sync.parse import WITNESS_HEARING_CODES, witness_chambers  # noqa: F401  # one rule for writer and page
 
 
 WITNESS_ROOT = "/bills/90R/witlistbill/html/"
-WITNESS_HEARING_CODES = {"H": {"H215", "H216", "H240"}, "S": {"S260", "S270", "S290"}}
 
 
 def witness_list_path(bill_id: str, chamber: str) -> str:
@@ -97,8 +97,7 @@ def sync_witnesses(conn, histories: dict, out_dir: Path, max_lists: int) -> dict
     for bill_id, info in histories.items():
         if not BILL_DIR_RE.match(str(bill_id)):
             continue
-        codes = {str(e.get("code", "")) for e in (info or {}).get("events") or [] if isinstance(e, dict)}
-        chambers = [c for c in ("H", "S") if codes & WITNESS_HEARING_CODES[c]]
+        chambers = witness_chambers((info or {}).get("events"))
         if not chambers:
             continue
         counts["bills"] += 1

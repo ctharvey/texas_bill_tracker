@@ -52,6 +52,7 @@
   "source_record": "Texas Legislative Council bulk FTP bill history",
   "source_updated": "5/9/2025 2:00:04 AM",
   "sponsors": [],
+  "stage_files": [],
   "status": "Referred",
   "subjects": [
    "Elections--Administration",
@@ -128,6 +129,9 @@
   "source_record": "Texas Legislative Council bulk FTP bill history",
   "source_updated": "5/22/2025 2:00:07 AM",
   "sponsors": [],
+  "stage_files": [
+   "witnesses-H"
+  ],
   "status": "Advanced",
   "subjects": [
    "State Employees",
@@ -311,6 +315,10 @@
   "sponsors": [
    "Creighton"
   ],
+  "stage_files": [
+   "witnesses-H",
+   "witnesses-S"
+  ],
   "status": "Enacted",
   "subjects": [
    "WINDHAM SCHOOL DISTRICT",
@@ -457,6 +465,10 @@
   "sponsors": [
    "Schwertner"
   ],
+  "stage_files": [
+   "witnesses-H",
+   "witnesses-S"
+  ],
   "status": "Enacted",
   "subjects": [
    "Health--Other Diseases & Medical Conditions",
@@ -573,6 +585,10 @@
   "sponsors": [
    "Perry"
   ],
+  "stage_files": [
+   "witnesses-H",
+   "witnesses-S"
+  ],
   "status": "Passed",
   "subjects": [
    "Resolutions--Constitutional Amendments",
@@ -664,6 +680,10 @@
   "source_updated": "6/23/2025 2:00:10 AM",
   "sponsors": [
    "King"
+  ],
+  "stage_files": [
+   "witnesses-H",
+   "witnesses-S"
   ],
   "status": "Vetoed",
   "subjects": [

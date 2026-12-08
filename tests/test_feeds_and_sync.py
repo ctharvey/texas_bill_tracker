@@ -108,6 +108,38 @@ class DatedActionTests(unittest.TestCase):
         self.assertEqual(len(bill['action_dates']), len(bill['actions']))
 
 
+class StageFilesTests(unittest.TestCase):
+    """stage_files tells the bill page which gated stage files can exist, by the rules their writers use."""
+
+    def parse(self, actions: str, doctypes: str = '') -> dict:
+        xml = f'''<billhistory><caption>Relating to tax incentives for data centers.</caption>
+          <actions>{actions}</actions><billtext><docTypes>{doctypes}</docTypes></billtext></billhistory>'''.encode()
+        return parse_bill_xml(xml, 'HB99.xml')
+
+    def action(self, code: str) -> str:
+        return f'<action><actionNumber>{code}</actionNumber><date>11/9/2026</date><description>x</description></action>'
+
+    def test_a_filed_bill_can_have_no_gated_file(self):
+        self.assertEqual(self.parse(self.action('H001'))['stage_files'], [])
+
+    def test_hearing_codes_open_that_chambers_witness_list_only(self):
+        self.assertEqual(self.parse(self.action('H001') + self.action('H215'))['stage_files'], ['witnesses-H'])
+        self.assertEqual(self.parse(self.action('H240') + self.action('S270'))['stage_files'],
+                         ['witnesses-H', 'witnesses-S'])
+
+    def test_a_fiscal_note_or_analysis_opens_the_fiscal_check(self):
+        note = ('<fiscalNote><versions><version><versionDescription>Introduced</versionDescription>'
+                '<FTPHTMLUrl>ftp://ftp.legis.state.tx.us/bills/90r/fiscalnotes/html/HB00099I.htm</FTPHTMLUrl>'
+                '</version></versions></fiscalNote>')
+        self.assertEqual(self.parse(self.action('H001'), note)['stage_files'], ['fiscal'])
+
+    def test_witness_writer_and_page_share_one_rule(self):
+        from atlas.sync import witnesses
+        from atlas.sync import parse
+        self.assertIs(witnesses.witness_chambers, parse.witness_chambers)
+        self.assertEqual(parse.witness_chambers([{'code': 'S290'}, {'code': 'H216'}, 'junk']), ['H', 'S'])
+
+
 class FeedTests(unittest.TestCase):
     def test_items_are_dated_newest_first_and_escaped(self):
         root = ET.fromstring(feeds_rss.bill_feed(BILL))
