@@ -2,6 +2,8 @@
 from pathlib import Path
 import sys
 import unittest
+import urllib.error
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -62,6 +64,112 @@ class ElectTests(unittest.TestCase):
         molly = {'full_name': 'Molly Cook', 'display_name': 'Cook, Molly'}
         self.assertIsNone(sm.elect_entry(molly, 'senate|Cook, Molly', None, False, elect))
         self.assertIsNone(sm.elect_entry(david, 'senate|Cook, David', None, False, {}))
+
+
+ELECT = {'source': 'test', 'members': {
+    'house|Guerrero Saenz': {'ballot_name': 'STEPHANIE GUERRERO SAENZ', 'district': '1', 'party': 'Democratic'},
+    'house|Ibanez': {'ballot_name': 'SANDY IBANEZ', 'district': '2', 'party': 'Democratic'},
+    'house|McLaughlin': {'ballot_name': 'BETH LLEWELLYN MCLAUGHLIN', 'district': '3', 'party': 'Republican'},
+    'house|Ochoa': {'ballot_name': 'OZIEL "OZZIE" OCHOA, JR', 'district': '4', 'party': 'Republican'}}}
+SHAPES = [('Stephanie Guerrero Sáenz', 'Guerrero Sáenz', 'house|Guerrero Saenz'),
+          ('Sandy Ibáñez', 'Ibáñez', 'house|Ibanez'),
+          ('Beth Llewellyn McLaughlin', 'Llewellyn McLaughlin', 'house|McLaughlin'),
+          ('Oziel "Ozzie" Ochoa, Jr.', 'Ochoa, Jr.', 'house|Ochoa')]
+
+
+def fake_fetch(people, pools=None, fail_90=None):
+    """people: [(chamber letter, code, display, full)]; pools: {(leg, chamber): [LRL names]}; records requests."""
+    pools, calls = pools or {}, []
+
+    def table(names):
+        return '<tr><th>h</th></tr>' + ''.join(
+            f'''<tr><th><a href="memberDisplay.cfm?memberID={100 + i}">{n}</a></th><td></td><td>{i}</td><td>H</td><td>2019 - 2025</td>
+<td>86th - 89th</td><td>D</td><td>x</td><td>y</td></tr>''' for i, n in enumerate(names))
+
+    def fetch(url, data=None):
+        calls.append(url)
+        if 'Members.aspx' in url:
+            ch = url.split('Chamber=')[1]
+            if data is None:
+                return ''
+            return ''.join(f"MemberInfo.aspx?Leg=90&Chamber={c}&Code={code}'>{d}</a>" for c, code, d, _ in people if c == ch)
+        if 'MemberInfo.aspx' in url:
+            code = url.split('Code=')[1]
+            full = next(f for _, c, _, f in people if c == code)
+            return f'<h1>Information for Rep. {full}</h1>'
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        if 'leg' in query:
+            if query['leg'] == ['90'] and fail_90:
+                raise urllib.error.HTTPError(url, fail_90, 'x', {}, None)
+            return table(pools.get((query['leg'][0], query['chamber'][0]), []))
+        return '<tr><th>h</th></tr>'
+    fetch.calls = calls
+    return fetch
+
+
+def roster_people(extra=()):
+    filler = [('H', f'h{i}', f'Filler{i}', f'Fred Filler{i}') for i in range(140)]
+    filler += [('S', f's{i}', f'Senator{i}', f'Sam Senator{i}') for i in range(25)]
+    return filler + list(extra)
+
+
+class ElectNormalizeTests(unittest.TestCase):
+    def test_four_name_shapes_resolve(self):
+        for full, display, ballot_key in SHAPES:
+            member = {'full_name': full, 'display_name': display}
+            found = sm.elect_lookup(member, 'house|' + display, ELECT)
+            self.assertIs(found, ELECT['members'][ballot_key], display)
+            self.assertIs(sm.elect_entry(member, 'house|' + display, None, False, ELECT), found, display)
+
+    def test_ambiguous_or_wrong_given_name_matches_nothing(self):
+        member = {'full_name': 'Oziel Ochoa', 'display_name': 'Other'}
+        # Two same-chamber candidates that both pass same_person: no match.
+        two = {'members': {'house|Ochoa': {'ballot_name': 'OZIEL OCHOA'}, 'house|Ochoa, Oziel': {'ballot_name': 'OZIEL OCHOA'}}}
+        self.assertIsNone(sm.elect_lookup({'full_name': 'Oziel Ochoa', 'display_name': 'Ochoa, X'}, 'house|Ochoa, X', two))
+        one = {'members': {'house|Ochoa': {'ballot_name': 'OZIEL OCHOA'}}}
+        self.assertIsNotNone(sm.elect_lookup({'full_name': 'Oziel Ochoa', 'display_name': 'Ochoa, X'}, 'house|Ochoa, X', one))
+        # A different given name, or the other chamber, matches nothing.
+        self.assertIsNone(sm.elect_lookup({'full_name': 'Sandra Ibáñez', 'display_name': 'Ibáñez'}, 'house|Ibáñez', ELECT))
+        self.assertIsNone(sm.elect_lookup({'full_name': 'Sandy Ibáñez', 'display_name': 'Ibáñez'}, 'senate|Ibáñez', ELECT))
+        self.assertIsNone(sm.elect_lookup(member, 'house|Other', one))
+
+    def test_entry_owned_by_another_roster_member_is_not_borrowed(self):
+        member = {'full_name': 'Beth Llewellyn McLaughlin', 'display_name': 'Llewellyn McLaughlin'}
+        self.assertIsNone(sm.elect_lookup(member, 'house|Llewellyn McLaughlin', ELECT, {'house|McLaughlin'}))
+
+
+class BuildRequestTests(unittest.TestCase):
+    NEW = ('H', 'n1', 'Guerrero Sáenz', 'Stephanie Guerrero Sáenz')
+    GONE = ('H', 'n2', 'Nobody', 'Nora Nobody')
+
+    def searches(self, fetch):
+        return [u for u in fetch.calls if 'membersearch.cfm?last=' in u]
+
+    def test_elect_member_skips_search_and_unknown_member_searches(self):
+        fetch = fake_fetch(roster_people([self.NEW, self.GONE]))
+        out = sm.build(fetch, ELECT)
+        self.assertEqual([u.split('last=')[1] for u in self.searches(fetch)].count('Nobody'), 1)
+        self.assertFalse(any('Sáenz' in u or 'Saenz' in u for u in self.searches(fetch)))
+        self.assertEqual(out['members']['house|Guerrero Sáenz']['district'], '1')
+        self.assertEqual(out['members']['house|Guerrero Sáenz']['party'], 'Democratic')
+
+    def test_member_only_in_current_legislature_list_resolves_from_pool(self):
+        fetch = fake_fetch(roster_people([self.GONE]), {('90', 'H'): ['Nora Nobody']})
+        out = sm.build(fetch, {})
+        self.assertEqual(out['members']['house|Nobody']['lrl_id'], '100')
+        self.assertFalse(any('Nobody' in u for u in self.searches(fetch)))
+        self.assertEqual(sum('leg=90' in u for u in fetch.calls), 2)
+        self.assertEqual(sum('leg=89' in u for u in fetch.calls), 2)
+
+    def test_missing_current_legislature_list_does_not_abort(self):
+        fetch = fake_fetch(roster_people([self.NEW]), fail_90=404)
+        out = sm.build(fetch, ELECT)
+        self.assertEqual(out['members']['house|Guerrero Sáenz']['district'], '1')
+
+    def test_retryable_error_on_current_list_still_raises(self):
+        fetch = fake_fetch(roster_people(), fail_90=503)
+        with self.assertRaises(urllib.error.HTTPError):
+            sm.build(fetch, {})
 
 
 class ParseTests(unittest.TestCase):

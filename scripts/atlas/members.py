@@ -162,18 +162,55 @@ def load_elect(path: Path | None) -> dict:
     return data
 
 
-def elect_entry(member: dict, key: str, record: dict | None, same_chamber: bool, elect: dict) -> dict | None:
+def elect_lookup(member: dict, key: str, elect: dict, roster_keys: frozenset | set = frozenset()) -> dict | None:
+    """The members-elect entry for a roster member: the exact "<chamber>|<display name>" key, else the one same-chamber
+    entry whose surname tokens equal (or trail) the member's and whose ballot name is the same person. Accents, suffixes
+    and compound surnames spell differently between TLO and the election file ("Ibáñez" / "Ibanez"). An entry whose key
+    belongs to another roster member is never borrowed."""
+    entries = elect.get('members') or {}
+    if key in entries:
+        return entries[key]
+    chamber = key.split('|', 1)[0]
+    mine = tokens(member['display_name'].split(',')[0])
+    if not mine:
+        return None
+    found = []
+    for other, won in entries.items():
+        if other in roster_keys or other.split('|', 1)[0] != chamber:
+            continue
+        theirs = tokens(other.split('|', 1)[1].split(',')[0])
+        if not theirs or not (mine[-len(theirs):] == theirs or theirs[-len(mine):] == mine):
+            continue
+        if same_person(member['full_name'], member['display_name'], won.get('ballot_name', '')):
+            found.append(won)
+    return found[0] if len(found) == 1 else None
+
+
+def elect_entry(member: dict, key: str, record: dict | None, same_chamber: bool, elect: dict,
+                roster_keys: frozenset | set = frozenset()) -> dict | None:
     """The 2026 election result for a member LRL cannot place in this chamber: no record at all, or a record from
     the other chamber (a representative elected to the Senate). Used only when the ballot name agrees."""
     if record is not None and same_chamber:
         return None
-    won = (elect.get('members') or {}).get(key)
+    won = elect_lookup(member, key, elect, roster_keys)
     if not won:
         return None
     if not same_person(member['full_name'], member['display_name'], won.get('ballot_name', '')):
         print('Members-elect entry ignored, ballot name disagrees:', key, won.get('ballot_name'))
         return None
     return won
+
+
+def lrl_list(fetch: Fetcher, leg: str, chamber: str, tolerate_missing: bool) -> list[dict]:
+    url = LRL + 'membersearch.cfm?' + urllib.parse.urlencode({'leg': leg, 'chamber': chamber})
+    try:
+        return lrl_rows(fetch(url))
+    except urllib.error.HTTPError as exc:
+        # The LRL may not list the current legislature yet; a retryable error exhausted by Fetcher still raises.
+        if not tolerate_missing or exc.code in RETRY_STATUS:
+            raise
+        print(f'LRL has no {leg}th Legislature {chamber} list yet (HTTP {exc.code})')
+        return []
 
 
 SUFFIX_END = re.compile(r',?\s+(Jr\.?|Sr\.?|II|III|IV)\s*$')
@@ -197,9 +234,12 @@ def build(fetch: Fetcher, elect: dict | None = None) -> dict:
     elect = elect or {}
     members = tlo_roster(fetch)
     pool = {}
-    for chamber in 'HS':
-        for row in lrl_rows(fetch(LRL + 'membersearch.cfm?' + urllib.parse.urlencode({'leg': '89', 'chamber': chamber}))):
-            pool[row['lrl_id']] = row
+    previous = str(int(LEGISLATURE) - 1)
+    for leg in (previous, LEGISLATURE):
+        for chamber in 'HS':
+            for row in lrl_list(fetch, leg, chamber, tolerate_missing=leg == LEGISLATURE):
+                pool[row['lrl_id']] = row
+    roster_keys = {f"{m['chamber']}|{m['display_name']}" for m in members}
 
     def resolve(member: dict, candidates: list[dict]) -> dict | None:
         exact = [r for r in candidates if tokens(r['name']) == tokens(member['full_name'])]
@@ -211,18 +251,21 @@ def build(fetch: Fetcher, elect: dict | None = None) -> dict:
         if member['role'] == 'lieutenant_governor' or not member['full_name']:
             continue
         record = resolve(member, list(pool.values()))
+        key = f"{member['chamber']}|{member['display_name']}"
         if record is None:
-            surname = member['display_name'].split(',')[0]
-            history = lrl_rows(fetch(LRL + 'membersearch.cfm?' + urllib.parse.urlencode({'last': surname})))
-            record = resolve(member, history)
+            # A members-elect entry (ballot name agreeing) means a new member LRL cannot have: skip the search.
+            listed = elect_lookup(member, key, elect, roster_keys)
+            if not (listed and same_person(member['full_name'], member['display_name'], listed.get('ballot_name', ''))):
+                surname = member['display_name'].split(',')[0]
+                history = lrl_rows(fetch(LRL + 'membersearch.cfm?' + urllib.parse.urlencode({'last': surname})))
+                record = resolve(member, history)
         latest = record['stints'][0] if record and record['stints'] else None
         same_chamber = bool(latest and latest['chamber'] == member['chamber'])
-        key = f"{member['chamber']}|{member['display_name']}"
         party = PARTY.get(latest['party'], latest['party']) if latest and latest['party'] else None
         source = 'Texas Legislative Reference Library, latest recorded service' if party else None
         basis = 'service' if party else None
         district = latest['district'] if same_chamber else None
-        won = elect_entry(member, key, record, same_chamber, elect)
+        won = elect_entry(member, key, record, same_chamber, elect, roster_keys)
         if won:
             district = won.get('district')
             if not party or (won.get('party') and won['party'] != party):
