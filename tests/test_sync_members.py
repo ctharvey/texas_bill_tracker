@@ -145,6 +145,19 @@ class FetcherRetryTests(unittest.TestCase):
             sm.time.sleep = original
         self.assertEqual(len(calls), sm.ATTEMPTS)
 
+    def test_lrl_requests_are_spaced_by_the_host_delay(self):
+        fetch, calls = self.fetcher(['a', 'b', 'c'])
+        sleeps, original_sleep, original_clock = [], sm.time.sleep, sm.time.monotonic
+        sm.time.sleep, sm.time.monotonic = sleeps.append, lambda: 100.0
+        try:
+            fetch(sm.LRL + 'membersearch.cfm?last=A')
+            fetch(sm.LRL + 'membersearch.cfm?last=B')
+            fetch('https://x/')  # other hosts keep the Fetcher's own delay (0 here)
+        finally:
+            sm.time.sleep, sm.time.monotonic = original_sleep, original_clock
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleeps, [sm.HOST_DELAY['lrl.texas.gov']])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -35,6 +35,8 @@ SUFFIXES = {'jr', 'sr', 'ii', 'iii', 'iv'}
 PARTY = {'D': 'Democratic', 'R': 'Republican'}
 RETRY_STATUS = {429, 500, 502, 503, 504}
 ATTEMPTS, BACKOFF = 4, (5, 20, 60)  # seconds slept before attempts 2, 3 and 4
+# Minimum seconds between requests to a host. At 1 s the LRL answered 429 within a run's ~42 requests (2026-12-09).
+HOST_DELAY = {'lrl.texas.gov': 5.0}
 LINK = re.compile(r"MemberInfo\.aspx\?Leg=(\d+)&(?:amp;)?Chamber=([HS])&(?:amp;)?Code=(\w+)'>\s*([^<]+?)\s*</a>")
 
 
@@ -45,8 +47,9 @@ class Fetcher:
 
     def __call__(self, url: str, data: dict | None = None) -> str:
         body = urllib.parse.urlencode(data).encode() if data is not None else None
+        gap = max(self.delay, HOST_DELAY.get(urllib.parse.urlsplit(url).hostname or '', 0.0))
         for attempt in range(ATTEMPTS):
-            wait = self.last + self.delay - time.monotonic()
+            wait = self.last + gap - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             try:

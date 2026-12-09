@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09
+- The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
+
 ## 2026-12-07
 - MCP discovery and disclosure: `/.well-known/ai-catalog.json` (`scripts/api/ai-catalog.json`, AI Catalog v0.9, copied to `live/` with the other API docs; a Cloudflare rewrite serves it as `application/ai-catalog+json`) links the Server Card of the live endpoint `https://mcp.billatlas.org/mcp`. `api-catalog.json` gains an `/mcp` entry, `auth.md` an "MCP server" section (tools, rate limit, view-only keys, usage record), `openapi.json` the public files the tools read (members, history, statutes, brackets, Luna related/updates/status, law index and chapter Markdown, watchlist feed), `llms.txt` and `robots.txt` one line each. The Privacy Policy says what the MCP usage log records (updated December 7, 2026). The daily check probes the MCP server (`server/discover` and a `search_bills` call).
 - Bill authors listed with a suffix ("Ochoa, Jr.") now match the member roster, where TLO lists them as "Ochoa". `members.json` gains an `aliases` map (`house|Ochoa, Jr.` -> `house|Ochoa`) for members whose full name ends in Jr./Sr./II/III/IV. Bill pages, member feeds and pages, and the daily check try the exact name first, then the alias. Ochoa's 8 bills (e.g. HB1391) were unlinked and failed the daily check. Live after the next members job run.
@@ -99,10 +102,3 @@
 - Luna tags and extras load as 32 content-addressed shards instead of the whole map.
 - Security fixes M1 and M2: an edit link asks before joining, and a `__proto__` sort no longer crashes pages.
 - Today is back in the nav; search reuses each bill's search text between keystrokes (about 15 ms per keystroke).
-
-## 2026-11-14
-- Reader areas (#13): 29 audience-based areas with an Area filter, a dashboard card and links from bill pages.
-- Layout pass (#14) and review follow-ups (#15): faster first render, clearer empty states, two-column dashboard.
-- Accessibility: one visible focus ring, 4.5:1 text contrast, page titles and focus per view, a skip link, 24px targets.
-- Dark mode fixes for drop-downs and panels.
-
