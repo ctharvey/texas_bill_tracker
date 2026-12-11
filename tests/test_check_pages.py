@@ -188,7 +188,8 @@ class Fixtures(unittest.TestCase):
                 reports, skipped = cp.check_fixtures(share, cp.SITE)
                 with self.subTest(name):
                     kinds = {r['address'].split('/')[3] for r in reports}
-                    self.assertEqual(kinds, {'bill', 'law', 'member'})
+                    # No agent page lists here, so of the #56 pages only the review page, which needs none, is built.
+                    self.assertEqual(kinds, {'bill', 'law', 'member', 'review'})
                     self.assertGreater(len(reports), 100)
                     failing = [(r['address'], cp.all_failures(r)) for r in reports if cp.all_failures(r)]
                     self.assertEqual(failing, [])

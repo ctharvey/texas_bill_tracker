@@ -228,3 +228,100 @@ def write_view_pages(data: dict | None, share_dir: Path, site: str = SITE, shell
         if entry["view"] != "home":
             written.append(entry["view"])
     return written
+
+
+# The agencies, explorer and review pages (#56): live/share/agencies.html, explorer.html and review.html, served at
+# /agencies, /explorer and /review. Without them a crawler got the bare shell, titled and canonicalised as the home
+# page. /agencies is indexed and links every agency page; /explorer and /review stay out of the index (the explorer is
+# filterable, the review board is a live status that a copy would show out of date) but name their own address.
+HUB_VIEWS = {"agencies": "agencies", "explorer": "all", "review": "review"}  # File and path name -> the app's view.
+HUB_DESCRIPTIONS = {  # The app's own (src/core/routes.js), so the static head and the app's say the same.
+    "agencies": "Texas state agencies and the bills in the 90th Legislature that could affect each one.",
+    "explorer": "Search and filter every bill filed in the 90th Texas Legislature by topic, agency, chamber, party and stage.",
+    "review": "How far the full-text reviews of Texas bills have progressed, and what they found.",
+}
+_NOINDEX = "noindex, follow"
+
+
+def _hub_page(name: str, title: str, body: list[str], shell: str, site: str, robots: str | None = None,
+              jsonld: tuple[dict, ...] = ()) -> str:
+    url = f"{site}{name}"
+    head = page_head.head_html(title=title, description=HUB_DESCRIPTIONS[name], url=url, image=f"{site}{SITE_CARD}",
+                               jsonld=jsonld, robots=robots)
+    content = (f'\n<article class="{name}-page static-page" aria-label="{escape(title, {chr(34): "&quot;"})}">\n'
+               + "\n".join(body) + "\n</article>\n")
+    version = hashlib.sha256((head + content).encode()).hexdigest()[:12]
+    return pages.render_page(shell, head=f'{head}<meta name="page-version" content="{version}">', content=content,
+                             view=f"page:{HUB_VIEWS[name]}")
+
+
+def agencies_page(data: dict | None, snapshot: dict, shell: str, site: str = SITE) -> str:
+    """Every agency page, most bills first (the app's own order), each with how many bills could affect it."""
+    a = lambda value: escape(str(value), {'"': "&quot;"})
+    known = {b["id"] for b in snapshot.get("bills") or [] if isinstance(b, dict) and BILL_ID.fullmatch(str(b.get("id", "")))}
+    rows = [(key, name, sum(1 for b in set(bills) if b in known)) for key, name, bills in _group_entries(data, "agency")]
+    rows = sorted((r for r in rows if r[2]), key=lambda r: (-r[2], r[1].lower()))
+    title, url = "Texas state agencies", f"{site}agencies"
+    lead = (f"{len(rows)} Texas state agenc{'ies' if len(rows) != 1 else 'y'} could be affected by bills in the 90th "
+            "Texas Legislature. Each page lists those bills, newest action first." if rows
+            else "No bills in the 90th Texas Legislature are linked to a state agency yet.")
+    body = [f"<h1>{escape(title)}</h1>", f"<p>{escape(lead)}</p>",
+            "<p>These are possible effects, not confirmed legal obligations.</p>", f"<p>{escape(_GROUP_SOURCE)}</p>"]
+    if rows:
+        items = "\n".join(f'<li><a href="{a(f"{site}agency/{key}")}">{escape(name)}</a>: {n:,} bill{"s" if n != 1 else ""}</li>'
+                          for key, name, n in rows)
+        body += [f"<ul>\n{items}\n</ul>"]
+    page = page_head.collection(name=title, url=url, description=HUB_DESCRIPTIONS["agencies"],
+                                items=[f"{site}agency/{key}" for key, _n, _c in rows])
+    return _hub_page("agencies", title, body, shell, site,
+                     jsonld=(page, page_head.breadcrumbs(site, [("Agencies", url)])))
+
+
+def explorer_page(data: dict | None, snapshot: dict, shell: str, site: str = SITE) -> str:
+    """The explorer's landing page: what it searches and where to browse without it (topics, agencies, law, today)."""
+    a = lambda value: escape(str(value), {'"': "&quot;"})
+    total = len({b["id"] for b in snapshot.get("bills") or [] if isinstance(b, dict) and BILL_ID.fullmatch(str(b.get("id", "")))})
+    lead = (f"Search and filter all {total:,} bills filed in the 90th Texas Legislature by topic, agency, chamber, party "
+            "and stage." if total else HUB_DESCRIPTIONS["explorer"])
+    body = ["<h1>Bill explorer</h1>", f"<p>{escape(lead)}</p>",
+            "<p>Searching and filtering need JavaScript. Every bill is also listed under its topics and the agencies it "
+            "could affect.</p>",
+            "<ul>" + "".join(f'<li><a href="{a(site + path)}">{escape(label)}</a></li>' for path, label in
+                             (("today", "Today at the Lege"), ("agencies", "Texas state agencies"),
+                              ("law", "Texas law, by code"))) + "</ul>"]
+    known = {b["id"] for b in snapshot.get("bills") or [] if isinstance(b, dict) and BILL_ID.fullmatch(str(b.get("id", "")))}
+    topics = [(key, name, sum(1 for b in set(bills) if b in known)) for key, name, bills in _group_entries(data, "topic")]
+    if topics:
+        items = "\n".join(f'<li><a href="{a(f"{site}topic/{key}")}">{escape(name)}</a>: {n:,} bill{"s" if n != 1 else ""}</li>'
+                          for key, name, n in topics)
+        body += ["<h2>Bills by topic</h2>", f"<ul>\n{items}\n</ul>"]
+    return _hub_page("explorer", "Bill explorer", body, shell, site, robots=_NOINDEX)
+
+
+def review_page(shell: str, site: str = SITE) -> str:
+    """What the review page is, for a reader without the app; its live progress is the app's alone."""
+    a = lambda value: escape(str(value), {'"': "&quot;"})
+    body = ["<h1>Full-text review</h1>",
+            "<p>Luna, the AI model that reads each bill's full text, works through every bill filed in the 90th Texas "
+            "Legislature. This page shows which bills it has read, which it is working on and which are still waiting, "
+            "and is updated as the reviews run. It needs JavaScript.</p>",
+            f'<p><a href="{a(site + "about/method")}">How the atlas works</a> explains what the reviews add. Every '
+            f'bill is in the <a href="{a(site + "explorer")}">Bill explorer</a>.</p>']
+    return _hub_page("review", "Full-text review", body, shell, site, robots=_NOINDEX)
+
+
+def write_hub_pages(data: dict | None, snapshot: dict, share_dir: Path, site: str = SITE, shell: str | None = None,
+                    changed: list[str] | None = None) -> list[str]:
+    """share_dir/agencies.html, explorer.html and review.html; returns the sitemap paths of those written ("agencies";
+    the other two are not indexed, so they are neither listed nor sent to IndexNow). Without the shell nothing is
+    written; without the agent's lists only the review page is, and an old page is never removed, since the gateway
+    serves the app in its place only when the file is missing."""
+    if shell is None:
+        return []
+    share_dir.mkdir(parents=True, exist_ok=True)
+    _write_page(share_dir / "review.html", review_page(shell, site), "review", None)
+    if data is None:
+        return []
+    _write_page(share_dir / "explorer.html", explorer_page(data, snapshot, shell, site), "explorer", None)
+    _write_page(share_dir / "agencies.html", agencies_page(data, snapshot, shell, site), "agencies", changed)
+    return ["agencies"]
