@@ -52,6 +52,8 @@ export function chapterHead(codeName, chapter, heading, word = 'Chapter') {
 // The code index and a code's chapter list (build_feeds.law_codes_page, law_code_page).
 export const lawsHead = () => ({title: 'Texas law: the codes', description: null});
 export const lawCodeHead = codeName => ({title: clip(`${codeName.startsWith('Texas ') ? codeName : `Texas ${codeName}`}: every ${codeName.startsWith('Texas ') ? 'article' : 'chapter'}`, TITLE_MAX), description: null});
+// An article: its headline, and its summary as the description.
+export const articleHead = (title, summary) => ({title: clip(title, TITLE_MAX), description: summary ? clip(summary, DESCRIPTION_MAX) : null});
 // About pages and Today: the page heading without its full stop.
 export const headingHead = heading => ({title: String(heading || '').replace(/\.+$/, ''), description: null});
 
