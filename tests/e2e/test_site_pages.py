@@ -1,4 +1,4 @@
-"""SEO chunk 5: member, topic, agency, about, home and today pages arrive as the data run's static HTML (live/share,
+"""SEO chunk 5: member, topic, agency, about, home, today and agencies pages arrive as the data run's static HTML (live/share,
 served for the path as the gateway serves it when the file exists) and the app takes each one over in place: the
 static marker goes, the address stays (or gets the member's right slug), and the app's canonical is the page's own."""
 
@@ -26,6 +26,7 @@ PAGES = [
     ("/about/data", "about/data.html", "about:data", "Behind the tracker."),
     ("/", "home.html", "page:home", "This session, at a glance."),
     ("/today", "today.html", "page:today", "Today at the Lege."),
+    ("/agencies", "agencies.html", "page:agencies", "Follow the agencies."),
 ]
 
 
@@ -63,6 +64,23 @@ def test_static_page_is_taken_over_in_place(device, site_pages, path, file, view
     assert urlsplit(page.url).path == path  # no redirect
     expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", SITE + path)
     expect(page.locator('meta[name="robots"][content*="noindex"]')).to_have_count(0)
+
+
+@pytest.mark.parametrize("path,file,view", [("/explorer", "explorer.html", "page:all"), ("/review", "review.html", "page:review")],
+                         ids=["explorer.html", "review.html"])
+def test_unindexed_static_page_keeps_its_own_canonical(device, site_pages, path, file, view):
+    """#56: not indexed, but named as itself (not the home page) both in the static page and once the app takes over."""
+    static = (site_pages / file).read_text("utf-8")
+    assert VIEW.search(static).group(1) == view
+    assert CANONICAL.search(static).group(1) == path
+    assert '<meta name="robots" content="noindex, follow">' in static
+    served = serve_static(device, path, static)
+    page = device.open(path)
+    assert served == [path]
+    expect(page.locator("#dynamic-content[data-static-view]")).to_have_count(0)
+    assert urlsplit(page.url).path == path
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", SITE + path)
+    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, follow")
 
 
 def test_member_page_with_a_wrong_slug_gets_the_right_address(device, site_pages):

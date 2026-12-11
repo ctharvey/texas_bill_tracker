@@ -6,6 +6,8 @@ const ABOUT = new Set(['method', 'saving', 'data']);  // About pages with a stat
 const AGENCY_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const TOPIC_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const LAW_CODE = /^[A-Z]{2}$/;
+// Views with one static page each, by view name ('all' is the explorer at /explorer).
+const PAGES = new Set(['home', 'today', 'laws', 'agencies', 'review', 'all']);
 
 export function parseStaticView(value){
   const text=typeof value==='string'?value:'';
@@ -15,7 +17,7 @@ export function parseStaticView(value){
   if(kind==='bill')return BILL_ID.test(key)?{kind,key}:null;
   if(kind==='member')return MEMBER_CODE.test(key)?{kind,key}:null;
   if(kind==='about')return ABOUT.has(key)?{kind,key}:null;
-  if(kind==='page')return key==='home'||key==='today'||key==='laws'?{kind,key}:null;
+  if(kind==='page')return PAGES.has(key)?{kind,key}:null;
   if(kind==='agency')return AGENCY_ID.test(key)?{kind,key}:null;
   if(kind==='topic')return TOPIC_SLUG.test(key)?{kind,key}:null;
   if(kind==='code')return LAW_CODE.test(key)?{kind,key}:null;
