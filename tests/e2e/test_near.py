@@ -14,7 +14,6 @@ NEAR_KEY = "texas-bill-atlas-near-you-v1"
 AUSTIN = {"latitude": 30.2672, "longitude": -97.7431}    # House 49, Senate 14 (no senator in the roster), Travis
 ODESSA = {"latitude": 31.8457, "longitude": -102.3676}   # House 81 Landgraf, Senate 31 Sparks, Ector County
 OUTSIDE_TEXAS = {"latitude": 40.7128, "longitude": -74.0060}
-STUBBED_HOSTS = {"fonts.googleapis.com", "fonts.gstatic.com"}
 
 
 def authored_numbers(name, chamber):
@@ -137,7 +136,7 @@ def test_location_stays_on_the_device(device):
     assert "31.84" not in page.url and "102.36" not in page.url
     origin = device.site.base
     outside = [u for m, u in requests if not u.startswith(origin)]
-    assert {urlparse(u).hostname for u in outside} <= STUBBED_HOSTS, outside
+    assert not outside, outside  # fonts are self-hosted, so the page asks no other host for anything
     inside = [(m, u) for m, u in requests if u.startswith(origin)]
     assert any(u.endswith("/data/geo/districts.json") for m, u in inside)   # control: we did see local fetches
     assert all(m == "GET" for m, u in inside)
@@ -298,7 +297,7 @@ def test_address_lookup_uses_the_census_geocoder_and_keeps_only_districts(device
     origin = device.site.base
     # Only the census geocoder is contacted off-origin; nothing about the address reaches this site or /api/sync.
     hosts = {urlparse(u).hostname for m, u in requests if not u.startswith(origin)}
-    assert hosts <= STUBBED_HOSTS | {"geocoding.geo.census.gov"}, hosts
+    assert hosts <= {"geocoding.geo.census.gov"}, hosts
     assert_no_sync_traffic(requests)
     assert not [u for m, u in requests if u.startswith(origin) and ("Grant" in u or "79761" in u)]
 

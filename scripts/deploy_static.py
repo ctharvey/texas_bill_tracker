@@ -27,6 +27,8 @@ ASSETS = 'assets'
 PAGE_REFERENCES = ('./src/styles.css', './src/app.js')
 # Stable URLs the app shell and its lazy-loaded code can rely on, unlike assets/<digest>/.
 ENTRY_POINTS = ('app.css', 'boot.js')
+# styles.css loads its fonts from fonts/ beside it, so /app.css needs the files of src/fonts/ at /fonts/.
+FONTS = 'src/fonts/'
 SHELL = 'shell.html'
 # Slots scripts/pages.py fills to build a static page from the shell.
 MARKERS = ('head', 'heading', 'content')
@@ -86,8 +88,10 @@ def versioned_assets(bundle: dict[str, bytes]) -> tuple[str, dict[str, bytes]]:
 def entry_points(bundle: dict[str, bytes], digest: str) -> dict[str, bytes]:
     """Publish app.css and boot.js at the root so the page has an address that never changes with a release.
 
-    boot.js is a module that imports the current digest folder, so the browser follows it to the versioned code."""
-    return {'app.css': bundle['src/styles.css'], 'boot.js': f"import './{ASSETS}/{digest}/app.js';\n".encode()}
+    boot.js is a module that imports the current digest folder, so the browser follows it to the versioned code.
+    The fonts go to /fonts/, where app.css's relative url(fonts/...) finds them (as styles.css does in its folder)."""
+    fonts = {name[len('src/'):]: content for name, content in bundle.items() if name.startswith(FONTS)}
+    return {'app.css': bundle['src/styles.css'], 'boot.js': f"import './{ASSETS}/{digest}/app.js';\n".encode(), **fonts}
 
 
 def shell_page(index: bytes) -> bytes:

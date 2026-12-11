@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Bill pages are served at /bill/<ID>: relative URLs (./assets, ./live, ./api) resolve from the site root. -->
   <base href="/">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-wohutK6Dl1XNSe/qdRdgLvAYdDXFgXGZELRMbGHFVEg=' https://geocoding.geo.census.gov; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-wohutK6Dl1XNSe/qdRdgLvAYdDXFgXGZELRMbGHFVEg=' https://geocoding.geo.census.gov; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e9e1d0">
   <!--head-->
@@ -25,10 +25,6 @@
   <meta property="og:image:alt" content="Texas Bill Atlas: an independent tracker for the 90th Texas Legislature">
   <meta name="twitter:card" content="summary_large_image">
   <!--/head-->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Every theme's faces in one request; browsers download only the faces the active theme uses. -->
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Public+Sans:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Libre+Franklin:wght@600;800&family=Zilla+Slab:wght@600&display=swap" rel="stylesheet">
   <!-- The saved colour theme and light or dark, set before first paint (src/features/theme/model.js lists the same ids).
        Light unless the reader chose Dark, or Match device on a dark device. -->
   <script>(function(){var d=document.documentElement,p={};try{p=JSON.parse(localStorage.getItem('tx-bill-atlas-prefs-v1')||'null')||{}}catch(e){}var t=p.theme;if(['granite','lone-star','bluebonnet','ranch','warbler'].indexOf(t)>=0)d.dataset.palette=t;else if(t!=='current')d.dataset.palette='bluebonnet';var m=p.mode;if(m==='system')try{m=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){m='light'}d.dataset.mode=m==='dark'?'dark':'light'})()</script>
@@ -102,7 +98,7 @@
   <dialog class="disclaimer privacy" id="privacy" aria-labelledby="privacy-title">
     <div class="disclaimer-overline">TEXAS BILL ATLAS</div>
     <h2 id="privacy-title">Privacy Policy</h2>
-    <p><em>Last updated: December 7, 2026</em></p>
+    <p><em>Last updated: December 11, 2026</em></p>
     <p>Texas Bill Atlas is a free, independent, open-source project. We believe you should be able to research legislation without creating an account or providing personal information.</p>
     <h3>Information we collect</h3>
     <p>We do not require registration, names, email addresses, or other personal information to use the service.</p>
@@ -120,7 +116,7 @@
     <h3>Technical data</h3>
     <p>Our servers may temporarily process IP addresses and request information for security, rate limiting, and reliable operation.</p>
     <p>We do not use this information to build individual user profiles.</p>
-    <p>The site also loads certain external resources, including Google Fonts. Those providers may receive ordinary technical request information.</p>
+    <p>The site's fonts are served from billatlas.org itself, not from a third party. If you look up an address under Near you, the address is sent to the U.S. Census Bureau's geocoder to find your districts, and the Census Bureau may receive ordinary technical request information.</p>
     <h3>Third-party services</h3>
     <p>Links to government websites, GitHub, and other external services are governed by their respective privacy policies.</p>
     <h3>Changes</h3>
