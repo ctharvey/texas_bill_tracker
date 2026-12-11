@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape
 
 import pages
 import page_head
-from atlas.feeds.site import SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, clip
+from atlas.feeds.site import SHARE_TITLE_MAX, SITE, SITE_CARD, clip, describe
 from atlas.feeds.write import _write_page
 from atlas.feeds.statutes.parse import LAW_NAME, chapter_name, chapter_title
 from atlas.feeds.statutes.index import chapter_groups
@@ -74,8 +74,8 @@ def law_code_page(code: str, chapters: list[tuple[str, str]], counts: dict[str, 
     title = clip(f"{full}: every {word}", SHARE_TITLE_MAX)
     lead = (f"{_chapters(len(chapters), word)}. Bills in the 90th Legislature would change {len(changed)} of them."
             if changed else f"{_chapters(len(chapters), word)}. No bill in the 90th Legislature changes one yet.")
-    description = clip(f"Every {word} of the {full}, with the ones bills in the 90th Legislature would change. "
-                       f"{lead}", SHARE_DESCRIPTION_MAX)
+    description = describe(f"Every {word} of the {full}. {lead}",
+                           f"Each {word} lists the bills that would change it and links the official text.")
     rows = []
     for chapter, heading in chapters:
         n = counts.get(f"{code} {chapter}", 0)
@@ -106,8 +106,8 @@ def law_codes_page(codes: dict[str, list[tuple[str, str]]], counts: dict[str, in
     a = lambda value: escape(value, {'"': "&quot;"})
     url = f"{site}law"
     title = "Texas law: the codes"
-    description = clip(f"The {len(codes)} Texas codes this site follows, every chapter of each, and the chapters bills in "
-                       f"the 90th Legislature would change.", SHARE_DESCRIPTION_MAX)
+    description = describe(f"The {len(codes)} Texas codes this site follows, every chapter of each, and the chapters bills "
+                           f"in the 90th Legislature would change.", "Each links to the official statutes.")
     rows = []
     for code in sorted(codes, key=lambda c: LAW_NAME[c]):
         n = sum(1 for c, _t in codes[code] if counts.get(f"{code} {c}"))

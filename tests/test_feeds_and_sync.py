@@ -530,9 +530,10 @@ class SharePageTests(unittest.TestCase):
 
     def test_description_is_the_caption_or_a_labelled_ai_summary(self):
         self.assertEqual(self.meta(feeds_share.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}), 'og:description'),
-                         'Relating to ferries.')
+                         'HB 1. Relating to ferries.')
+        # A short AI line is followed by the official caption, which the title may have clipped.
         self.assertEqual(self.meta(feeds_share.share_page({'id': 'HB1', 'caption': 'Relating to ferries.'}, headline='Funds ferries.'),
-                                   'og:description'), 'AI summary: Funds ferries.')
+                                   'og:description'), 'HB 1. AI summary: Funds ferries. Official caption: Relating to ferries.')
 
     def test_headlines_come_from_extras_and_bad_files_mean_none(self):
         with tempfile.TemporaryDirectory() as tmp:

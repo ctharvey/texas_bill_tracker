@@ -74,7 +74,7 @@ class SectionPages(Fixture):
         self.assertIn('<a href="https://billatlas.org/law/GV/2271">', body)  # Its chapter, rendered on request too.
         self.assertNotIn('<ul>\n\n</ul>', body)
         description = re.search(r'<meta name="description" content="([^"]*)"', page)[1]
-        self.assertTrue(description.startswith('The current text of Government Code § 2271.001.'), description)
+        self.assertTrue(description.startswith('Government Code § 2271.001: Definitions. Its current text.'), description)
 
     def test_a_section_in_the_statute_index_lists_its_bills(self):
         # Between the index update and the data run writing its page, the on-demand page says the same thing.

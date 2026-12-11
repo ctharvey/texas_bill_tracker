@@ -7,9 +7,14 @@
    "number": "HB 1094",
    "caption": "Relating to state contracts with  and investments in certain companies that boycott Israel.",
    "headline": null,
+   "authors": [
+    "Patterson"
+   ],
+   "status": "Filed",
+   "filed_at": "2026-11-12",
    "expected": {
     "title": "HB 1094: Relating to state contracts with and investments in certain… · Texas Bill Atlas",
-    "description": "Relating to state contracts with and investments in certain companies that boycott Israel."
+    "description": "HB 1094 by Rep. Patterson · Filed Nov 12, 2026. Relating to state contracts with and investments in certain companies that boycott Israel."
    }
   },
   {
@@ -18,9 +23,15 @@
    "number": "SB 9",
    "caption": "Relating to water.",
    "headline": "Creates a new  water fund for rural areas.",
+   "authors": [
+    "Perry",
+    "Blanco"
+   ],
+   "status": "Referred to Water, Agriculture & Rural Affairs",
+   "filed_at": "2026-11-09",
    "expected": {
     "title": "SB 9: Relating to water. · Texas Bill Atlas",
-    "description": "AI summary: Creates a new water fund for rural areas."
+    "description": "SB 9 by Sens. Perry and Blanco · Referred to Water, Agriculture & Rural Affairs. AI summary: Creates a new water fund for rural areas."
    }
   },
   {
@@ -29,9 +40,12 @@
    "number": "HJR 3",
    "caption": "",
    "headline": null,
+   "authors": [],
+   "status": "",
+   "filed_at": "",
    "expected": {
     "title": "HJR 3: No caption available · Texas Bill Atlas",
-    "description": "No caption available"
+    "description": "HJR 3. No caption available"
    }
   },
   {

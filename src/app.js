@@ -281,7 +281,7 @@ function refreshNamedHeading(){
 function pageHead(view){
   if(view==='home')return {title:HOME_TITLE,description:HOME_DESCRIPTION};
   const bill=view==='bill'?state.bills.find(b=>b.id===state.openBill):null;
-  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline);
+  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline,bill);
   const member=view==='member'?memberByCode(state.roster,state.memberCode):null;
   if(member)return memberHead(memberTitle(member));
   const group=view==='agency'||view==='topic'?groupTitle(view):null;
