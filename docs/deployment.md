@@ -37,7 +37,8 @@ rollback and reconcile any sync writes before sending traffic back to an older d
 - **Site**: `texas-bill-atlas.timer` runs the deployer every two minutes. `deploy_static.py` fetches public GitHub
   `main`, takes `index.html`, everything under `src/` and `public/`, and six data files, requires an official-FTP
   snapshot of at least 1,000 bills, writes an immutable release, and switches `current` atomically. `src/` is also
-  copied to `assets/<digest>/` so browsers can cache scripts for a year. Each release gets a `live -> ../../live`
+  copied to `assets/<digest>/` so browsers can cache scripts for a year, and `src/fonts/` to `/fonts/`, beside the
+  stable `/app.css`. Each release gets a `live -> ../../live`
   symlink. The ten newest releases (plus the live one) are kept. A failed fetch or check leaves the last release up.
 - **Server jobs**: after a publish, the deployer leaves a marker in `/var/lib/texas-bill-atlas/refresh` for each job
   whose code or inputs changed (`JOB_INPUTS`). `texas-bill-refresh.path` starts `refresh_jobs.sh`, which reruns

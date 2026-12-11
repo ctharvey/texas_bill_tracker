@@ -142,9 +142,6 @@ if os.environ.get("TBA_E2E") == "1":
                                                timezone_id="America/Chicago", storage_state=storage,
                                                bypass_csp=not enforce_csp)
             self.context.clock.set_fixed_time(captured_at)
-            self.context.route("https://fonts.googleapis.com/**",
-                               lambda r: r.fulfill(status=200, body="", content_type="text/css"))
-            self.context.route("https://fonts.gstatic.com/**", lambda r: r.fulfill(status=404, body=""))
             self.context.route("https://geocoding.geo.census.gov/**", lambda r: r.abort())
             if accept_disclaimer:
                 self.context.add_init_script(f"localStorage.setItem('{DISCLAIMER_KEY}','x');")
