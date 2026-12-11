@@ -4,8 +4,11 @@
 // reader moves to another address. Pure apart from writeHead, so the node tests can import this file directly.
 
 export const SITE_NAME = 'Texas Bill Atlas';
+// The brand after a page's own title, which already says "Texas" (issue #55); scripts/page_head.py TITLE_BRAND.
+export const TITLE_BRAND = 'Bill Atlas';
+export const SESSION_YEAR = '2027';  // The 90th Legislature's regular session (build_feeds SESSION_YEAR).
 // index.html's <title> and description, which are home's head (tests/head.test.mjs keeps them equal).
-export const HOME_TITLE = 'Texas Bill Atlas · 90th Legislature';
+export const HOME_TITLE = `Texas Bill Tracker and Bill Lookup, ${SESSION_YEAR} Session · ${TITLE_BRAND}`;
 export const HOME_DESCRIPTION = 'An independent, source-linked tracker for Texas\'s 90th Legislature, with policy and agency impacts and transparent advancement signals.';
 export const SITE_CARD = 'https://billatlas.org/social-card.png';
 const TITLE_MAX = 70, DESCRIPTION_MAX = 200;  // build_feeds SHARE_TITLE_MAX, SHARE_DESCRIPTION_MAX.
@@ -26,14 +29,35 @@ export const titleCase = heading => squash(heading).split(' ').filter(Boolean)
   .map((w, i) => i && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase()
     : w.replace(/[A-Za-z]+/g, m => m[0].toUpperCase() + m.slice(1).toLowerCase())).join(' ');
 
-export const fullTitle = title => `${title} · ${SITE_NAME}`;
+export const fullTitle = title => `${title} · ${TITLE_BRAND}`;
+
+// build_feeds.bill_subject: "Relating to a mental health leave policy." -> "Mental health leave policy".
+export function billSubject(caption) {
+  const s = squash(caption).replace(/^relating to\s+(?:(?:a|an|the)\s+)?/i, '').replace(/\.+$/, '').trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : 'No caption available';
+}
+// build_feeds.sentence_case: "ASSAULT BY THE STATE OF TEXAS" -> "Assault by the state of Texas". Words with no vowel
+// ("DPS") and Roman numerals ("IV") keep their capitals; a heading already in mixed case is left as it is.
+const KEEP_CAPS = /^(?:[^AEIOUY]+|(?=[IVX]{2})X{0,3}(?:IX|IV|V?I{0,3}))$/;
+export function sentenceCase(heading) {
+  const s = squash(heading);
+  if (!s || /[a-z]/.test(s)) return s;
+  return s.replace(/[A-Z]+(?:['\u2019][A-Z]+)*/g, w => KEEP_CAPS.test(w) ? w : w.toLowerCase())
+    .replace(/\bunited states\b/g, 'United States').replace(/\btexas\b/g, 'Texas')
+    .replace(/[a-z]/, c => c.toUpperCase());
+}
+const withTexas = label => label.startsWith('Texas ') ? label : `Texas ${label}`;
 
 // Each returns {title, description} (description null: the caller keeps the route's).
 export function billHead(number, caption, headline) {
   const c = squash(caption) || 'No caption available';
-  return {title: clip(`${number}: ${c}`, TITLE_MAX), description: clip(headline ? `AI summary: ${squash(headline)}` : c, DESCRIPTION_MAX)};
+  return {title: clip(`Texas ${number} (${SESSION_YEAR}): ${billSubject(c)}`, TITLE_MAX), description: clip(headline ? `AI summary: ${squash(headline)}` : c, DESCRIPTION_MAX)};
 }
-export const memberHead = name => ({title: clip(name, TITLE_MAX), description: null});
+// "Rep. Sheryl Cole, Texas House District 46" (build_feeds.member_page).
+export function memberHead(name, chamber, district) {
+  const where = chamber === 'house' ? 'Texas House' : 'Texas Senate', d = String(district ?? '').trim();
+  return {title: clip(`${name}, ${where}${d ? ` District ${d}` : ''}`, TITLE_MAX), description: null};
+}
 export function groupHead(kind, name) {
   return {title: kind === 'topic' ? `${name}: Texas bills` : clip(`${name}: Texas bills that could affect it`, TITLE_MAX), description: null};
 }
@@ -42,11 +66,11 @@ export function lawHead(codeName, code, number, heading) {
   // The Constitution: number is "<article>.<section>" and the label is its citation ("Tex. Const. art. 8, § 1-b").
   const label = code === 'CN' ? `Tex. Const. art. ${number.split('.')[0]}, § ${number.split('.').slice(1).join('.')}`
     : `${codeName} ${code === 'CR' ? 'Art.' : '§'} ${number}`;
-  const name = squash(heading).replace(/\.+$/, '').trim();
-  return {title: clip(name ? `${label}: ${name}` : label, TITLE_MAX), description: null};
+  const name = sentenceCase(squash(heading).replace(/\.+$/, '').trim()), shown = code === 'CN' ? label.replace('Tex. Const.', 'Texas Constitution') : withTexas(label);
+  return {title: clip(name ? `${shown}: ${name}` : shown, TITLE_MAX), description: null};
 }
 export function chapterHead(codeName, chapter, heading, word = 'Chapter') {
-  const label = word === 'Article' ? `${codeName}, Article ${chapter}` : `${codeName} ${word} ${chapter}`, name = titleCase(heading);
+  const label = withTexas(word === 'Article' ? `${codeName}, Article ${chapter}` : `${codeName} ${word} ${chapter}`), name = titleCase(heading);
   return {title: clip(name ? `${label}: ${name}` : label, TITLE_MAX), description: null};
 }
 // The code index and a code's chapter list (build_feeds.law_codes_page, law_code_page).

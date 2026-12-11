@@ -283,7 +283,7 @@ function pageHead(view){
   const bill=view==='bill'?state.bills.find(b=>b.id===state.openBill):null;
   if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline);
   const member=view==='member'?memberByCode(state.roster,state.memberCode):null;
-  if(member)return memberHead(memberTitle(member));
+  if(member)return memberHead(memberTitle(member),member.chamber,member.district);
   const group=view==='agency'||view==='topic'?groupTitle(view):null;
   if(group)return groupHead(view,group);
   if(view==='statute'&&state.statuteKey&&state.statutes){

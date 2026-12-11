@@ -140,7 +140,7 @@ class AboutPages(unittest.TestCase):
         page = (self.tmp / 'about' / 'method.html').read_text('utf-8')
         self.assertIn('data-static-view="about:method"', page)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/about/method">', page)
-        self.assertIn('<title>How the atlas works · Texas Bill Atlas</title>', page)
+        self.assertIn('<title>How the atlas works · Bill Atlas</title>', page)
         self.assertIn('<!--heading--><h1 id="page-title">How the atlas works.</h1><p id="page-subtitle">Signals &amp; '
                       'uncertainty.</p><!--/heading-->', page)
         self.assertNotIn('class="page-heading" hidden', page)
@@ -182,7 +182,7 @@ class HomeAndToday(unittest.TestCase):
         feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
         today = (self.tmp / 'today.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/today">', today)
-        self.assertIn('<title>Today at the Lege · Texas Bill Atlas</title>', today)
+        self.assertIn('<title>Today at the Lege · Bill Atlas</title>', today)
         self.assertIn('data-static-view="page:today"', today)
         self.assertEqual(today.count('rel="canonical"'), 1)
 

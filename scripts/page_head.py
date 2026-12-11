@@ -9,6 +9,8 @@ import json
 from xml.sax.saxutils import escape  # As build_feeds: &, < and > (and " in attributes); apostrophes stay as they are.
 
 SITE_NAME = "Texas Bill Atlas"
+# The brand after a page's own title: the page part already says "Texas" (issue #55).
+TITLE_BRAND = "Bill Atlas"
 CARD_SIZE = ("1200", "630")
 # The icon links index.html keeps in its head slot (scripts/pages.py replaces the whole slot).
 SHELL_ICONS = "\n".join(('<link rel="icon" href="/favicon.ico" sizes="32x32">',
@@ -21,8 +23,8 @@ def attr(value: object) -> str:
 
 
 def page_title(title: str) -> str:
-    """'HB 5: Relating to ...' -> 'HB 5: Relating to ... · Texas Bill Atlas' (the app's document.title format)."""
-    return f"{title} · {SITE_NAME}"
+    """'Texas HB 5 (2027): Water' -> 'Texas HB 5 (2027): Water · Bill Atlas' (the app's document.title format)."""
+    return f"{title} · {TITLE_BRAND}"
 
 
 def meta_tags(*, title: str, description: str, og_url: str, image: str, image_alt: str = SITE_NAME,

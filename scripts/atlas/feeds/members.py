@@ -174,7 +174,8 @@ def member_page(member: dict, bills: list[tuple[dict, str]], shell: str, site: s
         party=str(member["party"]) if member.get("party") and member.get("party_basis") != "election" else None)
     trail = page_head.breadcrumbs(site, [(title, url)])
     head = page_head.head_html(
-        title=clip(title, SHARE_TITLE_MAX), description=description, url=url, image=f"{site}{SITE_CARD}",
+        title=clip(f"{title}, {chamber} District {district}" if district else f"{title}, {chamber}", SHARE_TITLE_MAX),
+        description=description, url=url, image=f"{site}{SITE_CARD}",
         og_type="profile", jsonld=(profile, trail),
         links=(f'<link rel="alternate" type="application/rss+xml" title="{a(title)}" href="{a(feed)}">',))
     body = [f"<h1>{escape(title)}</h1>", f"<p>{escape(where)}</p>"]

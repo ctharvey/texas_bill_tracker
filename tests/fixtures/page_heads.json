@@ -8,7 +8,7 @@
    "caption": "Relating to state contracts with  and investments in certain companies that boycott Israel.",
    "headline": null,
    "expected": {
-    "title": "HB 1094: Relating to state contracts with and investments in certain… · Texas Bill Atlas",
+    "title": "Texas HB 1094 (2027): State contracts with and investments in… · Bill Atlas",
     "description": "Relating to state contracts with and investments in certain companies that boycott Israel."
    }
   },
@@ -19,7 +19,7 @@
    "caption": "Relating to water.",
    "headline": "Creates a new  water fund for rural areas.",
    "expected": {
-    "title": "SB 9: Relating to water. · Texas Bill Atlas",
+    "title": "Texas SB 9 (2027): Water · Bill Atlas",
     "description": "AI summary: Creates a new water fund for rural areas."
    }
   },
@@ -30,7 +30,7 @@
    "caption": "",
    "headline": null,
    "expected": {
-    "title": "HJR 3: No caption available · Texas Bill Atlas",
+    "title": "Texas HJR 3 (2027): No caption available · Bill Atlas",
     "description": "No caption available"
    }
   },
@@ -40,8 +40,9 @@
    "chamber": "house",
    "full_name": "Daniel Alders",
    "expected": {
-    "title": "Rep. Daniel Alders · Texas Bill Atlas"
-   }
+    "title": "Rep. Daniel Alders, Texas House District 6 · Bill Atlas"
+   },
+   "district": "6"
   },
   {
    "kind": "member",
@@ -49,7 +50,18 @@
    "chamber": "senate",
    "full_name": "Donna Campbell",
    "expected": {
-    "title": "Sen. Donna Campbell · Texas Bill Atlas"
+    "title": "Sen. Donna Campbell, Texas Senate District 25 · Bill Atlas"
+   },
+   "district": "25"
+  },
+  {
+   "kind": "member",
+   "code": "A9999",
+   "chamber": "house",
+   "full_name": "Ann Smith",
+   "district": "",
+   "expected": {
+    "title": "Rep. Ann Smith, Texas House · Bill Atlas"
    }
   },
   {
@@ -57,7 +69,7 @@
    "key": "energy-and-utilities",
    "name": "Energy & utilities",
    "expected": {
-    "title": "Energy & utilities: Texas bills · Texas Bill Atlas"
+    "title": "Energy & utilities: Texas bills · Bill Atlas"
    }
   },
   {
@@ -65,7 +77,7 @@
    "key": "txdot",
    "name": "Texas Department of Transportation",
    "expected": {
-    "title": "Texas Department of Transportation: Texas bills that could affect it · Texas Bill Atlas"
+    "title": "Texas Department of Transportation: Texas bills that could affect it · Bill Atlas"
    }
   },
   {
@@ -73,7 +85,7 @@
    "key": "tea",
    "name": "Texas Education Agency",
    "expected": {
-    "title": "Texas Education Agency: Texas bills that could affect it · Texas Bill Atlas"
+    "title": "Texas Education Agency: Texas bills that could affect it · Bill Atlas"
    }
   },
   {
@@ -83,7 +95,7 @@
    "code_name": "Government Code",
    "h": "CERTAIN PERSONS INELIGIBLE",
    "expected": {
-    "title": "Government Code § 403.606: CERTAIN PERSONS INELIGIBLE · Texas Bill Atlas"
+    "title": "Texas Government Code § 403.606: Certain persons ineligible · Bill Atlas"
    }
   },
   {
@@ -93,7 +105,7 @@
    "code_name": "Code of Criminal Procedure",
    "h": "COMMUNITY SUPERVISION; ELIGIBILITY FOR CERTAIN DEFENDANTS CONVICTED OF OFFENSES.",
    "expected": {
-    "title": "Code of Criminal Procedure Art. 42.12: COMMUNITY SUPERVISION… · Texas Bill Atlas"
+    "title": "Texas Code of Criminal Procedure Art. 42.12: Community supervision… · Bill Atlas"
    }
   },
   {
@@ -103,7 +115,17 @@
    "code_name": "Penal Code",
    "h": "",
    "expected": {
-    "title": "Penal Code § 46.06 · Texas Bill Atlas"
+    "title": "Texas Penal Code § 46.06 · Bill Atlas"
+   }
+  },
+  {
+   "kind": "law",
+   "code": "CN",
+   "number": "8.1-b",
+   "code_name": "Texas Constitution",
+   "h": "HOMESTEAD EXEMPTIONS",
+   "expected": {
+    "title": "Texas Constitution art. 8, § 1-b: Homestead exemptions · Bill Atlas"
    }
   },
   {
@@ -113,7 +135,7 @@
    "code_name": "Penal Code",
    "h": "ASSAULTIVE OFFENSES AGAINST THE PERSON",
    "expected": {
-    "title": "Penal Code Chapter 22: Assaultive Offenses Against the Person · Texas Bill Atlas"
+    "title": "Texas Penal Code Chapter 22: Assaultive Offenses Against the Person · Bill Atlas"
    }
   },
   {
@@ -123,7 +145,7 @@
    "code_name": "Health and Safety Code",
    "h": "NON-PROFIT CLEAN AIR AND WATER AUTHORITIES FOR THE STATE",
    "expected": {
-    "title": "Health and Safety Code Chapter 382: Non-Profit Clean Air and Water… · Texas Bill Atlas"
+    "title": "Texas Health and Safety Code Chapter 382: Non-Profit Clean Air and… · Bill Atlas"
    }
   },
   {
@@ -133,7 +155,7 @@
    "code_name": "Penal Code",
    "h": "",
    "expected": {
-    "title": "Penal Code Chapter 46 · Texas Bill Atlas"
+    "title": "Texas Penal Code Chapter 46 · Bill Atlas"
    }
   }
  ]

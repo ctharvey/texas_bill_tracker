@@ -56,7 +56,7 @@ test('labels, files and official links', () => {
   assert.equal(statuteFile('CN 8.1-b'), 'CN-8.1-b.json');
   assert.equal(officialStatuteUrl('CN 8.1-b'), 'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm#8.1-b');
   assert.equal(officialStatuteUrl('CN 8'), 'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm');
-  assert.equal(lawHead('Texas Constitution', 'CN', '8.1-b', 'HOMESTEADS').title, 'Tex. Const. art. 8, \u00a7 1-b: HOMESTEADS');
+  assert.equal(lawHead('Texas Constitution', 'CN', '8.1-b', 'HOMESTEADS').title, 'Texas Constitution art. 8, \u00a7 1-b: Homesteads');
   assert.equal(chapterHead('Texas Constitution', '8', 'TAXATION AND REVENUE', 'Article').title,
     'Texas Constitution, Article 8: Taxation and Revenue');
   assert.equal(lawCodeHead('Texas Constitution').title, 'Texas Constitution: every article');
