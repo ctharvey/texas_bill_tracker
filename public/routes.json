@@ -50,6 +50,12 @@
    "indexable": true
   },
   {
+   "view": "priority",
+   "path": "/priority-bills",
+   "match": "^/priority-bills$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",

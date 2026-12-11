@@ -59,7 +59,7 @@ between files without reinstalling units. A push that changes a job's code or in
   rendered on request by the sync service (`scripts/law_on_demand.py`, `noindex, follow`, never in the sitemap), and
   a key not in `live/law` gets a 404.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
-  laws list sections and chapters, groups list topics and agencies, pages list home, today and about). Each entry's `lastmod` comes from
+  laws list sections and chapters, groups list topics and agencies, pages list home, today, priority-bills and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups,
   home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
 - Share-card inputs `live/og/cards.json`, and bill art `live/og/art/<ID>.jpg` with `art.json`.
@@ -97,9 +97,9 @@ state file it purges every prefix.
   only where `cards.json` shows a new version. A bill with art in `scripts/og_art/<ID>.jpg` gets a poster card. npm
   packages are installed on the VPS once per lockfile with `sudo sh scripts/install_og_deps.sh`; the unit refuses to
   run without them.
-- **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home and Today views,
-  which it pre-renders into `data/pages.json`; the data job writes those into the site's static `/` and `/today`
-  pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
+- **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home, Today and Priority bills views,
+  which it pre-renders into `data/pages.json`; the data job writes those into the site's static `/`, `/today` and
+  `/priority-bills` pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
   to write a Markdown and JSON page per bill, index pages per filter, district pages, `llms.txt`, `robots.txt`,
   `sitemap.xml` and `index.html`. Search (`agent.billatlas.org/search`) is served by the sync service
   (`scripts/atlas/search.py`).
