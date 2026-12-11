@@ -12,7 +12,7 @@ def test_groups_and_today_in_the_nav(device, viewport):
     expect(page.locator(".nav-label")).to_have_text(["BROWSE", "YOURS", "ABOUT"])
     if viewport == "desktop":
         expect(page.locator("#nav-more")).to_be_hidden()
-        expect(page.locator(".sidebar [data-view]")).to_have_count(11)
+        expect(page.locator(".sidebar [data-view]")).to_have_count(12)
 
 
 def test_phone_bottom_bar_and_more_sheet(device, viewport):
@@ -26,7 +26,7 @@ def test_phone_bottom_bar_and_more_sheet(device, viewport):
     more = page.locator("#nav-more")
     more.click()
     expect(more).to_have_attribute("aria-expanded", "true")
-    expect(page.locator(".sidebar [data-view]:visible")).to_have_count(11)
+    expect(page.locator(".sidebar [data-view]:visible")).to_have_count(12)
     page.keyboard.press("Escape")
     expect(more).to_have_attribute("aria-expanded", "false")
     more.click()

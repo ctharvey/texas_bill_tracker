@@ -186,18 +186,19 @@ def write_about_pages(data: dict | None, share_dir: Path, site: str = SITE, shel
     return [f"about/{e['view']}" for e in entries]
 
 
-# Home and Today (SEO chunk 5 phase 4): live/share/home.html (served at /) and live/share/today.html (/today), the app's
-# own views as the agent build drew them at the snapshot's time (scripts/build_agent.mjs viewPages).
-VIEW_PAGES = {"home": "/", "today": "/today"}
+# Home, Today and Priority bills (SEO chunk 5 phase 4): live/share/home.html (served at /), live/share/today.html
+# (/today) and live/share/priority-bills.html (/priority-bills), the app's own views as the agent build drew them at the
+# snapshot's time (scripts/build_agent.mjs viewPages). Each other than home is named for its path.
+VIEW_PAGES = {"home": "/", "today": "/today", "priority": "/priority-bills"}
 
 
 def view_page(entry: dict, shell: str, site: str = SITE) -> str:
-    """Home keeps the shell's own head (index.html's title, canonical and cards); Today gets its own."""
+    """Home keeps the shell's own head (index.html's title, canonical and cards); the others get their own."""
     view, (title, subtitle) = entry["view"], entry["heading"]
     if view == "home":  # index.html's own head, plus the site's WebSite and its search.
         head = pages.slot_text(shell, "head").rstrip("\n") + "\n" + page_head.jsonld_script(page_head.website(site)) + "\n"
     else:
-        url, name = f"{site}today", title.rstrip(".")
+        url, name = site + VIEW_PAGES[view].lstrip("/"), title.rstrip(".")
         description = clip(entry.get("description") or subtitle, SHARE_DESCRIPTION_MAX)
         head = page_head.head_html(title=name, description=description, url=url, image=f"{site}{SITE_CARD}",
                                    jsonld=(page_head.breadcrumbs(site, [(name, url)]),))
@@ -210,9 +211,10 @@ def view_page(entry: dict, shell: str, site: str = SITE) -> str:
 
 def write_view_pages(data: dict | None, share_dir: Path, site: str = SITE, shell: str | None = None,
                      changed: list[str] | None = None) -> list[str]:
-    """share_dir/home.html and share_dir/today.html; returns the sitemap paths of those written ("today"; home is
-    always listed). Without the shell or the agent's file nothing is written; an old page is never removed, since the
-    gateway serves the app in its place only when the file is missing."""
+    """share_dir/home.html and one file per other view named for its path (today.html, priority-bills.html); returns
+    the sitemap paths of those written ("today", "priority-bills"; home is always listed). Without the shell or the
+    agent's file nothing is written; an old page is never removed, since the gateway serves the app in its place only
+    when the file is missing."""
     if shell is None:
         return []
     written = []
@@ -223,8 +225,8 @@ def write_view_pages(data: dict | None, share_dir: Path, site: str = SITE, shell
         if not (isinstance(entry.get("html"), str) and entry["html"].strip() and isinstance(heading, list)
                 and len(heading) == 2 and all(isinstance(h, str) and h for h in heading)):
             continue
-        _write_page(share_dir / f"{entry['view']}.html", view_page(entry, shell, site),
-                    "" if entry["view"] == "home" else entry["view"], changed)
-        if entry["view"] != "home":
-            written.append(entry["view"])
+        name = "home" if entry["view"] == "home" else entry["path"].lstrip("/")
+        _write_page(share_dir / f"{name}.html", view_page(entry, shell, site), "" if name == "home" else name, changed)
+        if name != "home":
+            written.append(name)
     return written
