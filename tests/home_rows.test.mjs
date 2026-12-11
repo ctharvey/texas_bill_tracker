@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {POLICY_AREAS} from '../src/taxonomy.js';
-import {TOPIC_HUES, topicHue, plainTitle, daysUntil, subjectKicker, partyLetter} from '../src/features/home/rows.js';
+import {TOPIC_HUES, topicHue, plainTitle, daysUntil, subjectKicker, partyLetter, nextMilestone, SESSION_START} from '../src/features/home/rows.js';
 
 test('party marker: R and D only, nothing for other or unknown parties', () => {
   assert.deepEqual(['Republican', 'Democratic', 'Libertarian', '', null, undefined].map(partyLetter), ['R', 'D', '', '', '', '']);
@@ -29,6 +29,16 @@ test('days until the session counts whole days and stops at zero', () => {
   assert.equal(daysUntil('2027-01-12', '2027-01-12'), 0);
   assert.equal(daysUntil('2027-02-01', '2027-01-12'), 0);
   assert.equal(daysUntil('bad', '2027-01-12'), 0);
+});
+
+test('the home milestone moves on once each session date passes', () => {
+  assert.equal(SESSION_START, '2027-01-12');
+  assert.equal(nextMilestone('2026-12-11').date, '2027-01-12');
+  assert.equal(nextMilestone('2027-01-12').date, '2027-01-12');  // the day itself still shows it
+  assert.equal(nextMilestone('2027-01-13').date, '2027-03-12');
+  assert.match(nextMilestone('2027-01-13').label, /file bills/);
+  assert.equal(nextMilestone('2027-03-13').date, '2027-05-31');
+  assert.equal(nextMilestone('2027-06-15').date, '2027-05-31');  // after sine die the last one stays
 });
 
 test('subject kicker: structured terms grouped by first level, index names and "General" left out', () => {
