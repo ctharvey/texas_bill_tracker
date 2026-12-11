@@ -74,7 +74,7 @@ def not_found_page(site: str = feeds_site.SITE) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Not in our copy of Texas law · Texas Bill Atlas</title>
+<title>Not in our copy of Texas law · Bill Atlas</title>
 </head>
 <body>
 <h1>Not in our copy of Texas law</h1>

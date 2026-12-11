@@ -45,8 +45,9 @@ def serve_static(device, path, body):
 
 
 def name_in(page_title):
-    """'Education: Texas bills · Texas Bill Atlas' -> 'Education'; 'Sen. Jose Menendez · Texas Bill Atlas' -> as is."""
-    return html.unescape(page_title).split(" · ")[0].split(": ")[0]
+    """'Education: Texas bills · Bill Atlas' -> 'Education'; 'Sen. Jose Menendez, Texas Senate District 26 · Bill Atlas'
+    -> 'Sen. Jose Menendez'."""
+    return html.unescape(page_title).split(" · ")[0].split(": ")[0].split(", Texas ")[0]
 
 
 @pytest.mark.parametrize("path,file,view,title", PAGES, ids=[p[1] for p in PAGES])
@@ -135,6 +136,6 @@ def test_moving_in_the_app_writes_the_new_pages_head(device, site_pages):
     expect(page.locator('meta[property="og:url"]')).to_have_attribute("content", f"{SITE}/bill/{bill}")
     expect(page.locator('meta[name="robots"]')).to_have_count(0)
     page.locator('[data-view="all"]').first.click()  # The explorer: filterable, so not indexed.
-    expect(page).to_have_title("Bill explorer · Texas Bill Atlas")
+    expect(page).to_have_title("Bill explorer · Bill Atlas")
     expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, follow")
     expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", f"{SITE}/")

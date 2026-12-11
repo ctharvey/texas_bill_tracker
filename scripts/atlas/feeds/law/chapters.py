@@ -155,7 +155,8 @@ def law_chapter_page(key: str, g: dict, heading: str = "", site: str = SITE, she
     name = title_case(heading)
     label = chapter_name(code, chapter) if code == "CN" else f"{code_name} Chapter {chapter}"
     unit = "article" if code == "CN" else "chapter"
-    title = clip(f"{label}: {name}" if name else label, SHARE_TITLE_MAX)
+    shown = label if label.startswith("Texas ") else f"Texas {label}"  # The title says "Texas" (issue #55).
+    title = clip(f"{shown}: {name}" if name else shown, SHARE_TITLE_MAX)
     whole = g["whole"]
     sections = {k: v for k, v in sorted(g["sections"].items()) if v[0]}
     bill_ids = sorted({b for b, _ in whole} | {b for pairs, _s, _h in sections.values() for b, _ in pairs},

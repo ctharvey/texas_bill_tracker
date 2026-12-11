@@ -15,7 +15,8 @@ import pages
 import page_head
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SESSION_YEAR, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS,
+    bill_number, bill_subject, clip
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.statutes.parse import _latest_text, plain_text
@@ -183,7 +184,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     url, target = f"{site}bill/{bill_id}", f"{site}#bill?id={bill_id}"
-    title = clip(f"{bill_number(bill_id)}: {caption}", SHARE_TITLE_MAX)
+    title = clip(f"Texas {bill_number(bill_id)} ({SESSION_YEAR}): {bill_subject(caption)}", SHARE_TITLE_MAX)
     # The official caption is in the title; an AI-written line is labelled as one.
     description = clip(f"AI summary: {headline}" if headline else caption, SHARE_DESCRIPTION_MAX)
     # The bill's own card once the drawer has made it (the version in the URL is the one on disk), else the site card.
