@@ -116,7 +116,8 @@ class SharedFixture(unittest.TestCase):
     def built(self, c):
         k = c['kind']
         if k == 'bill':
-            return feeds_share.share_page({'id': c['id'], 'caption': c['caption']}, headline=c['headline'])
+            return feeds_share.share_page({'id': c['id'], 'caption': c['caption'], 'authors': c['authors'],
+                                             'status': c['status'], 'filed_at': c['filed_at']}, headline=c['headline'])
         shell = deploy.shell_page((ROOT / 'index.html').read_bytes()).decode()
         if k == 'member':
             return feeds_members.member_page({'code': c['code'], 'chamber': c['chamber'], 'full_name': c['full_name'], 'district': '6'},
