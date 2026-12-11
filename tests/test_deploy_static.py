@@ -1,5 +1,6 @@
 """Versioned asset folders written by the static deployer."""
 from pathlib import Path
+import os
 import posixpath
 import re
 import subprocess
@@ -124,7 +125,10 @@ class VersionedAssetTests(unittest.TestCase):
                 deploy.versioned_assets(bundle({'index.html': page}))
 
 
-class CarryPreviousAssetsTests(unittest.TestCase):
+class CarryRecentAssetsTests(unittest.TestCase):
+    NOW = 2_000_000_000.0
+    DAY = 86400
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.current, self.staging = self.root / 'current', self.root / 'staging'
@@ -133,15 +137,48 @@ class CarryPreviousAssetsTests(unittest.TestCase):
             (self.current / name).parent.mkdir(parents=True, exist_ok=True)
             (self.current / name).write_bytes(content)
         self.old = old
+        os.utime(self.current / 'assets' / old, (self.NOW - 400 * self.DAY,) * 2)  # live since long ago
         self.staging.mkdir()
 
-    def test_keeps_the_previous_release_folder(self):
-        deploy.carry_previous_assets(self.current, self.staging, 'f' * 16)
-        self.assertEqual((self.staging / 'assets' / self.old / 'app.js').read_bytes(), b"import {x} from './prefs.js';")
+    def retired(self, digest: str, days_ago: float) -> Path:
+        folder = self.current / 'assets' / digest
+        folder.mkdir(parents=True)
+        (folder / 'app.js').write_bytes(b'old')
+        os.utime(folder, (self.NOW - days_ago * self.DAY,) * 2)
+        return folder
 
-    def test_skips_the_same_folder_and_a_first_release(self):
-        deploy.carry_previous_assets(self.current, self.staging, self.old)
-        deploy.carry_previous_assets(self.root / 'missing', self.staging, 'f' * 16)
+    def carry(self, digest: str = 'f' * 16, current: Path | None = None) -> None:
+        deploy.carry_recent_assets(current or self.current, self.staging, digest, now=self.NOW)
+
+    def test_keeps_the_previous_release_folder_and_stamps_when_it_was_replaced(self):
+        self.carry()
+        kept = self.staging / 'assets' / self.old
+        self.assertEqual((kept / 'app.js').read_bytes(), b"import {x} from './prefs.js';")
+        self.assertEqual(kept.stat().st_mtime, self.NOW)
+
+    def test_keeps_folders_replaced_within_the_window_and_drops_older_ones(self):
+        self.retired('a' * 16, deploy.ASSET_DAYS - 1)
+        self.retired('b' * 16, deploy.ASSET_DAYS + 1)
+        self.carry()
+        kept = self.staging / 'assets' / ('a' * 16)
+        self.assertEqual((kept / 'app.js').read_bytes(), b'old')
+        self.assertEqual(kept.stat().st_mtime, self.NOW - (deploy.ASSET_DAYS - 1) * self.DAY)  # not restamped
+        self.assertFalse((self.staging / 'assets' / ('b' * 16)).exists())
+
+    def test_files_are_hard_linked_not_copied(self):
+        self.carry()
+        source = self.current / 'assets' / self.old / 'app.js'
+        self.assertTrue(os.path.samefile(source, self.staging / 'assets' / self.old / 'app.js'))
+
+    def test_skips_the_new_release_folder(self):
+        self.retired('a' * 16, 1)
+        self.carry('a' * 16)
+        self.assertFalse((self.staging / 'assets' / ('a' * 16)).exists())
+        self.assertTrue((self.staging / 'assets' / self.old).is_dir())
+
+    def test_skips_the_live_folder_when_the_release_is_unchanged_and_a_first_release(self):
+        self.carry(self.old)
+        self.carry(current=self.root / 'missing')
         self.assertFalse((self.staging / 'assets').exists())
 
 
