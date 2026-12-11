@@ -23,7 +23,7 @@ const RENAMED = {outlook: {'Not rated': 'No hearing yet'}};
 const SORT_NAME = /^[a-z]{1,20}$/;
 const usable = (name, value) => name !== 'sort' || SORT_NAME.test(value);
 const current = (name, value) => Object.hasOwn(RENAMED, name) && Object.hasOwn(RENAMED[name], value) ? RENAMED[name][value] : value;
-export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data'];
+export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'articles', 'article'];
 const LAW_CODE = /^[A-Z]{2}$/;
 const LAW_SECTION = /^\d+[A-Z]?(?:\.\d+[A-Z]?)+$/;  // The statute index's section numbers (build_feeds.SECTION_NUM).
 const LAW_CHAPTER = /^\d+[A-Z]?$/;  // A chapter: a section number before its first dot ("46", "12A").
@@ -40,6 +40,7 @@ const SYNC_KEY = /^[A-Za-z0-9_-]{22}$/;
 const MEMBER_CODE = /^A\d{3,5}$/;  // Texas Legislature Online member code
 const AGENCY_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const TOPIC_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const ARTICLE_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;  // src/articles/index.js names each article's slug.
 
 export const isBillId = id => typeof id === 'string' && BILL_ID.test(id);
 export const MAX_FOLLOWS = 200;
@@ -94,7 +95,8 @@ export function parseHash(hash) {
     member: view === 'member' && MEMBER_CODE.test(member) ? member : null,
     agency: view === 'agency' && AGENCY_ID.test(agency) ? agency : null, topic: view === 'topic' && TOPIC_SLUG.test(topic) ? topic : null,
     statute: chapter || (view === 'statute' && LAW_CODE.test(law) && validSection(law, sec) && sec.length <= 16 ? `${law} ${sec}` : null),
-    lawCode: view === 'lawcode' && LAW_CODE.test(law) ? law : null};
+    lawCode: view === 'lawcode' && LAW_CODE.test(law) ? law : null,
+    article: view === 'article' && ARTICLE_SLUG.test(topic) ? topic : null};
 }
 
 // The filters of the views that keep them in the address, defaults left out.
@@ -120,13 +122,14 @@ function contextParts(view, {list = null, bill = null, sync = null} = {}) {
 }
 
 // `sync` is only ever a view-only key; edit keys are never written into the address bar.
-export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null} = {}) {
+export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, article = null, scope = null} = {}) {
   const parts = [...filterParts(view, filters), ...scopePart(view, scope)];
   if (view === 'bill' && isBillId(bill)) parts.push(`id=${bill}`);
   if (view === 'member' && MEMBER_CODE.test(member || '')) parts.push(`code=${member}`);
   if (view === 'agency' && AGENCY_ID.test(agency || '')) parts.push(`id=${agency}`);
   if (view === 'topic' && TOPIC_SLUG.test(topic || '')) parts.push(`slug=${topic}`);
   if (view === 'lawcode' && LAW_CODE.test(lawCode || '')) parts.push(`law=${lawCode}`);
+  if (view === 'article' && ARTICLE_SLUG.test(article || '')) parts.push(`slug=${article}`);
   const [law, sec] = String(statute || '').split(' ');
   const chapter = view === 'statute' && LAW_CODE.test(law || '') && validChapter(law, sec || '') && sec.length <= 8;
   if (chapter) parts.push(`law=${law}`, `ch=${sec}`);
@@ -146,6 +149,7 @@ const MEMBER_PATH = /^\/member\/([A-Za-z]\d{3,5})(?:\/[^/]*)?\/?$/;  // The slug
 const AGENCY_PATH = /^\/agency\/([A-Za-z0-9][A-Za-z0-9-]{0,40})\/?$/;
 const TOPIC_PATH = /^\/topic\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;
 const CODE_PATH = /^\/law\/([A-Za-z]{2})\/?$/;  // A code's chapter list (/law/PE); /law itself is a fixed route.
+const ARTICLE_PATH = /^\/articles\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;  // One article; /articles itself is a fixed route.
 const CONTEXT = new Set(['list', 'bill', 'sync']);
 
 // The fragment's list, bill and sync on a path address; anything else in it is ignored (the path decides the view).
@@ -157,7 +161,7 @@ function contextFrom(hash) {
 // Whether a same-site path is one of the app's own views (opened in place), not a file such as /live/feeds/HB1.xml.
 export function isAppPath(pathname) {
   const path = String(pathname || '');
-  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH].some(re => re.test(path));
+  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, ARTICLE_PATH].some(re => re.test(path));
 }
 
 export function parseLocation(pathname, hash, search = '') {
@@ -177,6 +181,7 @@ export function parseLocation(pathname, hash, search = '') {
   if ((m = AGENCY_PATH.exec(path))) return keyed(at('agency', [`id=${m[1].toLowerCase()}`]), p => p.agency);
   if ((m = TOPIC_PATH.exec(path))) return keyed(at('topic', [`slug=${m[1].toLowerCase()}`]), p => p.topic);
   if ((m = CODE_PATH.exec(path))) return keyed(at('lawcode', [`law=${m[1].toUpperCase()}`]), p => p.lawCode);
+  if ((m = ARTICLE_PATH.exec(path))) return keyed(at('article', [`slug=${m[1].toLowerCase()}`]), p => p.article);
   const route = routeForPath(path);
   const raw = String(hash || '').replace(/^#/, '');
   // A fragment naming a view is an old link (#today, #all?topic=Water, #?query=x), wherever it lands: pasted on /explorer
@@ -236,6 +241,7 @@ export function buildUrl(view, filters, options = {}) {
   if (view === 'agency' && AGENCY_ID.test(options.agency || '')) return `/agency/${options.agency}${fragment}`;
   if (view === 'topic' && TOPIC_SLUG.test(options.topic || '')) return `/topic/${options.topic}${fragment}`;
   if (view === 'lawcode' && LAW_CODE.test(options.lawCode || '')) return `/law/${options.lawCode}${fragment}`;
+  if (view === 'article' && ARTICLE_SLUG.test(options.article || '')) return `/articles/${options.article}${fragment}`;
   const route = routeForView(view);
   // A keyed view without its key keeps the old form, which opens the explorer.
   if (!route?.path) return `/${buildHash(view, filters, options)}`;
