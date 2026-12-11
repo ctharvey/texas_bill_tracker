@@ -3,10 +3,10 @@
 import {chicagoDate, highestNumberFirst, activityOn, latestActivityDay, topicCounts, groupByActionType} from '../../taxonomy.js';
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
-import {topicHue} from '../home/rows.js';
+import {topicHue, SESSION_START} from '../home/rows.js';
 import {dateText} from '../../core/format.js';
 
-// Remove this line once the Legislature is in session and the view has real floor and hearing content.
+// Shown until the session convenes (SESSION_START, Austin time); remove once the view has floor and hearing content.
 const TODAY_INTERIM_NOTE='The 90th Legislature convenes in January 2027; floor calendars and hearings will appear here then.';
 
 // The Today view's day and rows, shared by its markup and "Copy page for AI".
@@ -41,7 +41,7 @@ export function todayMarkup({todayRow}){
     return part.length?`<section class="today-group"><h3>${esc(g.label)} <span>${g.rows.length}</span></h3>${part.map(r=>todayRow(r,{by:true})).join('')}</section>`:'';
   }).join('');
   return `<div class="section-head"><div><div class="section-overline">${day===today?'TODAY':'MOST RECENT ACTIVITY'}</div><h2>${esc(dateText(day))}</h2></div><span class="subtitle">${shown.length} ${shown.length===1?'bill':'bills'} with recorded action</span></div>
-    <div class="info-callout today-note">${note?`<p>${note}</p>`:''}<p>${esc(TODAY_INTERIM_NOTE)}</p></div>
+    ${note||today<SESSION_START?`<div class="info-callout today-note">${note?`<p>${note}</p>`:''}${today<SESSION_START?`<p>${esc(TODAY_INTERIM_NOTE)}</p>`:''}</div>`:''}
     ${!rows.length?'':state.lunaPending?`<div style="visibility:hidden">${bar+chips}</div>`:bar+chips}${sections||'<div class="empty-state"><h3>No activity to show</h3><p>Nothing is recorded for this day yet.</p></div>'}
     ${shown.length>state.todayLimit?`<button class="outline-button" id="today-more">Show 100 more · showing ${state.todayLimit} of ${shown.length}</button>`:''}`;
 }
