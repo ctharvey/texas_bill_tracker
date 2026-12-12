@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-12
+- Light-mode contrast (#32): the Atlas accent is a shade darker (`#07767a`, was `#087d7a`), so teal text on teal tints (filter and topic chips, selected scope, near-me rows and counts) reaches 4.5:1 (was 4.2 to 4.4). Agency hit counts and near-me captions use 70% ink (was 62%, 3.8 to 4.5 on the page background). Companion-bill notes use the theme's muted colour (was a fixed `#7d8c99`, 3.5). The sidebar count is 90% nav ink (granite was 3.9). The watched star uses the gold token in light mode (2.3 to 2.9 before; it is an icon, so 3:1 applies), dark mode keeps its colour. `tests/contrast.test.mjs` checks the theme tokens and these pairs for all six palettes, light and dark. Body text stays 14px.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
