@@ -153,7 +153,14 @@ export function applyLunaTags(bill, entry, registryNames = {}) {
   if (has('policy_tags')) { out.topics = col('policy_tags', x => x?.tag); fields.push('topics'); }
   const scope = entry.all_state_agencies?.applies === true;
   if (has('agencies') || entry.all_state_agencies != null) {
-    const list = has('agencies') ? entry.agencies.filter(a => a && typeof a.id === 'string' && a.id !== 'null' && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    const resolved = a => a && typeof a.id === 'string' && a.id !== '' && a.id !== 'null';
+    const list = has('agencies') ? entry.agencies.filter(a => resolved(a) && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    // An agency Luna names without a registry id ("the department") may be one the caption already found, so it
+    // never replaces it: the caption-inferred agencies Luna did not list are kept, still labelled as caption tags.
+    if (has('agencies') && entry.agencies.some(a => a && !resolved(a))) {
+      const listed = new Set(list.map(a => a.id));
+      for (const a of bill.agencies || []) if (a && a.id !== SCOPE_AGENCY_ID && !listed.has(a.id)) { list.push(a); listed.add(a.id); }
+    }
     if (scope) list.push({id:SCOPE_AGENCY_ID, name:AGENCY_NAME[SCOPE_AGENCY_ID], relationship:'direct', reason:entry.all_state_agencies.explanation || '', source:'luna'});
     out.agencies = list; fields.push('agencies');
   }

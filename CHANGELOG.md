@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-12
+- An agency Luna names without a registry id ("the department", "the commission") no longer wipes out the agencies the caption found (#25). `applyLunaTags` (`src/taxonomy.js`) keeps every caption-inferred agency Luna did not list whenever Luna's list has an id-less entry; those keep their caption label ("Possible" or "Direct"), not "Luna". On the 2026-12-12 live data this gives back 86 agencies on 81 bills, 38 of which had been left with no agency at all (THECB 29, TEA 15, TDLR 11, TDCJ 7, others). A Luna list whose entries all have ids still replaces the caption's, as before. The agent build uses the same function, so its pages change with it (golden `build_agent.json` regenerated). App and agent build only; live from the next data run after a push to `main`.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
