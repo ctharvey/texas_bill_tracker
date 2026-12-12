@@ -13,7 +13,8 @@ from atlas.feeds.site import (
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
 from atlas.feeds.statutes.parse import (
-    CN_SECTION, LAW_NAME, _bill_order, _law_chapter_title, _open_law, chapter_name, law_path, official_law_url
+    CN_SECTION, LAW_NAME, _bill_order, _law_chapter_title, _open_law, chapter_name, chapter_title, law_path,
+    official_law_url
 )
 from atlas.feeds.statutes.index import _DAY, chapter_groups
 from atlas.feeds.members import MEMBER_FEED_ITEMS
@@ -68,6 +69,18 @@ def chapter_label(code: str, chapter: str, heading: str = "") -> str:
 def _chapter_heading(g: dict, law, code: str, chapter: str) -> str:
     return g["h"] or _law_chapter_title(law, code, chapter)
 
+
+def chapter_versions(law, code: str, chapter: str) -> list[tuple[str, list]]:
+    """Every chapter current law has with this number (#21): [(title-cased heading, [[number, "Sec. ..." heading]])],
+    the main chapter first, or [] when there is only one. Separate bills enacted them; the copy keeps "491.v2"."""
+    if law is None:
+        return []
+    try:
+        found = law.chapter_versions(code, chapter)
+    except (OSError, ValueError, KeyError):
+        return []
+    return [(title_case(chapter_title(e.get("heading") or "")), e.get("sections") or []) for _c, e in found] \
+        if len(found) > 1 else []
 
 def _section_short(code: str, number: str) -> str:
     if code == "CN":  # "8.1-b" or the copy's "1-b": the section within its article.
@@ -144,11 +157,13 @@ def write_law_chapter_feeds(snapshot: dict, index: dict, out_dir: Path, site: st
 
 
 def law_chapter_page(key: str, g: dict, heading: str = "", site: str = SITE, shell: str | None = None,
-                     robots: str | None = None, all_sections: list | None = None) -> str:
+                     robots: str | None = None, all_sections: list | None = None,
+                     versions: list[tuple[str, list]] | None = None) -> str:
     """The page at /law/<CODE>/<chapter>, built like law_page. The standalone page still sends people to the old
     #chapter address: pointed at its own path, it would reload itself once the gateway serves it to everyone.
     robots and all_sections ([[number, "Sec. ..." heading]] from the law copy) are for a page rendered on request
-    (scripts/law_on_demand.py): every section of the chapter is listed so any one can be opened and followed."""
+    (scripts/law_on_demand.py): every section of the chapter is listed so any one can be opened and followed.
+    versions (chapter_versions) lists every chapter current law has with this number, each with its sections (#21)."""
     code, chapter = key.split(" ")
     code_name = LAW_NAME[code]
     url, target = f"{site}law/{code}/{chapter}", f"{site}#chapter?law={code}&ch={chapter}"
@@ -184,14 +199,21 @@ def law_chapter_page(key: str, g: dict, heading: str = "", site: str = SITE, she
             rows.append(f'<li><a href="{a(f"{site}{law_path(code, number)}")}">{escape(_section_short(code, number))}</a>'
                         f"{': ' + escape(shead) if shead else ''}: {who}</li>")
         body += ["<h3>Sections bills change</h3>", "<ul>\n" + "\n".join(rows) + "\n</ul>"]
-    if all_sections:
-        # The Constitution's copy numbers sections within the article and keeps their case ("1-b", "3a").
-        full = (lambda n: f"{chapter}.{n}") if code == "CN" else (lambda n: n.upper())
-        number_ok = _CN_LOCAL.fullmatch if code == "CN" else (lambda n: _SECTION_NUMBER.fullmatch(n.upper()))
-        rows = [f'<li><a href="{a(site + law_path(code, full(str(s[0]))))}">{escape(_section_short(code, str(s[0])))}</a>'
-                f"{': ' + escape(_section_name(s[1])) if _section_name(s[1]) else ''}</li>"
-                for s in all_sections if isinstance(s, (list, tuple)) and len(s) >= 2 and number_ok(str(s[0]))]
-        body += [f"<h3>Sections in this {unit}</h3>", "<ul>\n" + "\n".join(rows) + "\n</ul>"]
+    # The Constitution's copy numbers sections within the article and keeps their case ("1-b", "3a").
+    full = (lambda n: f"{chapter}.{n}") if code == "CN" else (lambda n: n.upper())
+    number_ok = _CN_LOCAL.fullmatch if code == "CN" else (lambda n: _SECTION_NUMBER.fullmatch(n.upper()))
+    listed = lambda found: "<ul>\n" + "\n".join(
+        f'<li><a href="{a(site + law_path(code, full(str(s[0]))))}">{escape(_section_short(code, str(s[0])))}</a>'
+        f"{': ' + escape(_section_name(s[1])) if _section_name(s[1]) else ''}</li>"
+        for s in found if isinstance(s, (list, tuple)) and len(s) >= 2 and number_ok(str(s[0]))) + "\n</ul>"
+    if versions:  # Separate bills enacted chapters with this number: each one and its sections (#21).
+        body += [f"<h3>{unit[0].upper()}{unit[1:]} {escape(chapter)} · {len(versions)} versions in current law</h3>",
+                 f"<p>Separate laws enacted more than one {unit} numbered {escape(chapter)}, and their sections often "
+                 "share numbers. A section's page shows every version of it.</p>"]
+        for n, (version_name, version_sections) in enumerate(versions, 1):
+            body += [f"<h4>Version {n}{': ' + escape(version_name) if version_name else ''}</h4>", listed(version_sections)]
+    elif all_sections:
+        body += [f"<h3>Sections in this {unit}</h3>", listed(all_sections)]
     body += ["<p>Bills are matched to sections automatically from their text and can be missed, for example when a bill "
              "renumbers sections or uses unusual wording. No bill listed here does not mean no bill changes this "
              f"{unit}.</p>"]
@@ -240,7 +262,8 @@ def write_law_chapter_pages(index: dict, out_dir: Path, site: str = SITE,
         keep.setdefault(code, set()).add(f"{chapter}.html")
         folder = out_dir / code
         folder.mkdir(parents=True, exist_ok=True)
-        if _write_page(folder / f"{chapter}.html", law_chapter_page(key, g, _chapter_heading(g, law, code, chapter), site, shell),
+        if _write_page(folder / f"{chapter}.html", law_chapter_page(key, g, _chapter_heading(g, law, code, chapter), site, shell,
+                                                                    versions=chapter_versions(law, code, chapter)),
                        f"law/{code}/{chapter}", changed):
             written += 1
         else:
