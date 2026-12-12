@@ -15,6 +15,7 @@ from atlas.feeds.site import SITE
 from atlas.feeds.rss import load_reviews, write_feeds
 from atlas.feeds.statutes.index import write_statutes
 from atlas.feeds.members import load_roster, write_member_feeds, write_member_pages
+from atlas.feeds.ranges import write_range_pages
 from atlas.feeds.site_pages import bill_groups, load_site_pages, write_about_pages, write_group_pages, write_view_pages
 from atlas.feeds.share import (
     LIVE_SNAPSHOT, load_headlines, load_rendered, submit_indexnow, write_bill_art, write_og_cards, write_share_pages
@@ -113,6 +114,7 @@ def main() -> int:
     groups += write_about_pages(site_pages, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += write_view_pages(site_pages, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += code_paths
+    groups += write_range_pages(snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     write_sitemaps(args.sitemap or args.snapshot.parent / "sitemap.xml", snapshot, args.site, law_keys, members, groups,
                    reviews, statute_index, args.snapshot.parent / "law", roster, site_pages)
     if not args.no_indexnow and args.site == SITE and args.snapshot == LIVE_SNAPSHOT:

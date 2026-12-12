@@ -26,6 +26,8 @@ PAGES = [
     ("/about/data", "about/data.html", "about:data", "Behind the tracker."),
     ("/", "home.html", "page:home", "This session, at a glance."),
     ("/today", "today.html", "page:today", "Today at the Lege."),
+    ("/bills", "bills.html", "page:bills", "Bills by number."),
+    ("/bills/hb/100", "bills/hb/100.html", "range:HB-100", None),
 ]
 
 

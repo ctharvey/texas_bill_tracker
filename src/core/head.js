@@ -52,6 +52,9 @@ export function chapterHead(codeName, chapter, heading, word = 'Chapter') {
 // The code index and a code's chapter list (build_feeds.law_codes_page, law_code_page).
 export const lawsHead = () => ({title: 'Texas law: the codes', description: null});
 export const lawCodeHead = codeName => ({title: clip(`${codeName.startsWith('Texas ') ? codeName : `Texas ${codeName}`}: every ${codeName.startsWith('Texas ') ? 'article' : 'chapter'}`, TITLE_MAX), description: null});
+// Bills by number (build_feeds ranges.index_page, range_page).
+export const billsHead = () => ({title: 'Texas bills by number', description: null});
+export const rangeHead = (label, typeName) => ({title: clip(`${label}: Texas ${typeName}`, TITLE_MAX), description: null});
 // About pages and Today: the page heading without its full stop.
 export const headingHead = heading => ({title: String(heading || '').replace(/\.+$/, ''), description: null});
 
