@@ -57,34 +57,47 @@ def load_taxonomy_lists(path: Path = TAXONOMY_LISTS) -> dict:
     return lists
 
 
-def load_registry(path: Path = TAXONOMY_LISTS) -> list[dict]:
-    """The app's agency register, in its order, from the file the browser imports."""
+def _agency_pair(pair, size: int) -> None:
+    if (not isinstance(pair, list) or len(pair) != size or not all(isinstance(x, str) and x for x in pair[:2])
+            or (size == 3 and (not isinstance(pair[2], int) or isinstance(pair[2], bool) or pair[2] < 2))):
+        raise ValueError("Invalid agency entry")
+
+
+def latest_agency_edition(path: Path = TAXONOMY_LISTS) -> int:
+    """The newest agency list edition: 1 is `agencies`, and each `agencies_added` entry names the edition it joined."""
+    return max([1] + [pair[2] for pair in load_taxonomy_lists(path).get("agencies_added") or []
+                      if isinstance(pair, list) and len(pair) == 3 and isinstance(pair[2], int)])
+
+
+def load_registry(path: Path = TAXONOMY_LISTS, edition: int | None = None) -> list[dict]:
+    """The app's agency register, in its order, from the file the browser imports, as of an agency list edition
+    (default: the latest). The list is part of every Luna request, so a stored review is revisited with the edition
+    it was made with (atlas.review.editions): bodies added later reach a bill only when it is reviewed afresh (a new
+    bill or version) or chosen for a rerun, never by re-reviewing every bill at once (#25)."""
+    lists = load_taxonomy_lists(path)
     registry = {}
-    for pair in load_taxonomy_lists(path)["agencies"]:
-        if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(x, str) and x for x in pair):
-            raise ValueError("Invalid agency pair")
+    for pair in lists["agencies"]:
+        _agency_pair(pair, 2)
         if pair[0] in registry:
             raise ValueError(f"Duplicate agency id {pair[0]}")
         registry[pair[0]] = {"id": pair[0], "name": pair[1]}
     if "all-state-agencies" not in registry or len(registry) < 2:
         raise ValueError("Registry is missing scope or agency entries")
+    added = lists.get("agencies_added") or []
+    if not isinstance(added, list):
+        raise ValueError("`agencies_added` must be a list")
+    for pair in added:
+        _agency_pair(pair, 3)
+        if pair[0] in registry:
+            raise ValueError(f"Duplicate agency id {pair[0]}")
+        if edition is None or pair[2] <= edition:
+            registry[pair[0]] = {"id": pair[0], "name": pair[1]}
     return list(registry.values())
 
 
 def load_publish_registry(path: Path = TAXONOMY_LISTS) -> list[dict]:
-    """The agency register plus `agencies_name_only`: what published tags may name. Name-only bodies are matched by
-    name at publish time (atlas.review.publish.agencies) and are never sent to Luna: load_registry() is part of every
-    request, so adding to it would make every stored review due again (#25)."""
-    registry = list(load_registry(path))  # a new list: callers (and tests) may hold the one load_registry returned
-    known = {a["id"] for a in registry}
-    for pair in load_taxonomy_lists(path).get("agencies_name_only") or []:
-        if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(x, str) and x for x in pair):
-            raise ValueError("Invalid agency pair")
-        if pair[0] in known:
-            raise ValueError(f"Duplicate agency id {pair[0]}")
-        known.add(pair[0])
-        registry.append({"id": pair[0], "name": pair[1]})
-    return registry
+    """What published tags may name: every agency, whichever edition added it."""
+    return list(load_registry(path))  # a new list: callers (and tests) may hold the one load_registry returned
 
 
 def document_from_pages(bill_id: str, session: str, version: str, pages: list[str]) -> dict:
