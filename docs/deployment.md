@@ -40,7 +40,9 @@ rollback and reconcile any sync writes before sending traffic back to an older d
   copied to `assets/<digest>/` so browsers can cache scripts for a year. Each release gets a `live -> ../../live`
   symlink. The ten newest releases (plus the live one) are kept. A failed fetch or check leaves the last release up.
 - **Server jobs**: after a publish, the deployer leaves a marker in `/var/lib/texas-bill-atlas/refresh` for each job
-  whose code or inputs changed (`JOB_INPUTS`). `texas-bill-refresh.path` starts `refresh_jobs.sh`, which reruns
+  whose code or inputs changed (`JOB_INPUTS`) since the last commit whose refresh it requested, kept in
+  `/var/lib/texas-bill-atlas/refresh-base` and moved only after the markers are written, so a crash in between is
+  requested again on the next run. `texas-bill-refresh.path` starts `refresh_jobs.sh`, which reruns
   members, law, data, agent and share cards in that order; after a successful agent run it reruns data so the
   static home and Today pages carry the new agent pages. The review unit is never started this way. By hand:
   `sudo -u texas-bill-atlas touch /var/lib/texas-bill-atlas/refresh/{data,agent,og}`.
