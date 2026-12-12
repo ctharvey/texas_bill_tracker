@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-12
+- Sections of the most-searched codes (Penal, Family, Transportation and Property: `SEARCH_CODES` in `scripts/atlas/feeds/statutes/parse.py`) are indexable even when no bill changes them (#60). Their on-demand pages (`scripts/law_on_demand.py`) drop `noindex` (meta tag and `X-Robots-Tag`), and the laws sitemap lists every section the law copy holds for those codes, with the code's `copied_at` day. Chapter pages and every other code stay `noindex, follow`. This reverses the earlier choice to keep untouched sections out of search; watch crawl stats and the law sitemap in Search Console before widening the list (candidates: Code of Criminal Procedure, Education). Pages change when the sync service is released; the sitemap with the next data run.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.

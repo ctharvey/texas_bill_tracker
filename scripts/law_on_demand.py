@@ -3,8 +3,10 @@
 The data run writes a static page (live/share/law/<CODE>/<key>.html) only for sections and chapters a bill changes.
 The gateway sends every other /law/<CODE>/<key> address here (scripts/sync_service.py). The page is built by the same
 law_page (atlas/feeds/law/pages.py) and law_chapter_page (atlas/feeds/law/chapters.py) inside the current site shell,
-so the app takes it over the same way, but it is marked noindex: these pages are for following a law until a bill
-changes it, not for search. A key that is not in our law copy gets a real 404.
+so the app takes it over the same way. Most are marked noindex: these pages are for following a law until a bill
+changes it. Sections of the most-searched codes (statutes.parse.SEARCH_CODES, #60) are the exception: they are
+indexable and listed in the laws sitemap, so a search for "texas penal code 49.04" can find the current text and the
+bills that would change it. Chapter pages stay noindex. A key that is not in our law copy gets a real 404.
 """
 from __future__ import annotations
 
@@ -29,6 +31,11 @@ CN_PATH = re.compile(r"/law/([Cc][Nn])/(" + feeds_statutes_parse.CN_ARTICLE + r"
 KEY_MAX = 16  # The app's longest section key (src/prefs.js).
 HTML = "text/html; charset=utf-8"
 PAGE_HEADERS = {"Content-Type": HTML, "Cache-Control": "no-cache", "X-Robots-Tag": ROBOTS}
+
+
+def section_robots(code: str) -> str | None:
+    """The robots value for an on-demand section page: None (indexable) for a search code, else noindex."""
+    return None if code in feeds_statutes_parse.SEARCH_CODES else ROBOTS
 
 
 class Unavailable(Exception):
@@ -121,7 +128,10 @@ class LawPages:
         canonical = "/" + feeds_statutes_parse.law_path(code, key)
         if path != canonical:
             return 301, {"Location": canonical, "Content-Type": HTML, "Cache-Control": "no-cache"}, b""
-        return 200, dict(PAGE_HEADERS), page.encode("utf-8")
+        headers = dict(PAGE_HEADERS)
+        if "." in key and section_robots(code) is None:
+            del headers["X-Robots-Tag"]
+        return 200, headers, page.encode("utf-8")
 
     def section(self, law: LawCopy, shell: str, sections: dict, code: str, number: str) -> tuple[str, str] | None:
         """(page, the key's canonical number) or None. Keys are upper case; a Constitution key takes the copy's case
@@ -141,7 +151,7 @@ class LawPages:
         chapters = {f"{code} {own_chapter}"} if law.chapter(code, own_chapter) else set()
         return feeds_law_pages.law_page(f"{code} {number}", index_entry if isinstance(index_entry, dict) else {},
                                     feeds_statutes_parse.LAW_NAME[code], current, self.site, shell, chapters,
-                                    robots=ROBOTS), number
+                                    robots=section_robots(code)), number
 
     def chapter(self, law: LawCopy, shell: str, groups: dict, code: str, number: str) -> tuple[str, str] | None:
         found = law.chapter(code, number)
