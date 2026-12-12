@@ -56,8 +56,10 @@ between files without reinstalling units. A push that changes a job's code or in
   `/law/<CODE>/<section>` to everyone by the gateway: the bills that change the section, its current text from
   `live/law` (up to 3,000 characters; new sections have none) and the official link. Pages for sections no bill
   changes any more are removed. Written quietly after the statute index. A section or chapter with no page here is
-  rendered on request by the sync service (`scripts/law_on_demand.py`, `noindex, follow`, never in the sitemap), and
-  a key not in `live/law` gets a 404.
+  rendered on request by the sync service (`scripts/law_on_demand.py`), and a key not in `live/law` gets a 404. Those
+  pages are `noindex, follow` and not in the sitemap, except sections of the search codes (`SEARCH_CODES` in
+  `scripts/atlas/feeds/statutes/parse.py`: Penal, Family, Transportation and Property, #60), which are indexable and
+  all listed in the laws sitemap with the code's `copied_at` day. Their chapter pages stay noindex.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics and agencies, pages list home, today and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups,

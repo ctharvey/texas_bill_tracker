@@ -143,5 +143,53 @@ class Files(unittest.TestCase):
             feeds_sitemaps.render_urlset(rows + [(SITE + "bill/HB0", None)])
 
 
+def write_search_copy(root: Path) -> Path:
+    """A law copy with a Penal Code (a search code: #60), a versioned chapter and a Government Code chapter."""
+    law = root / "law"
+    for code, chapters in {"PE": {"46": ["46.01", "46.06"], "49": ["49.04", "49.04"], "49.v2": ["49.99"]},
+                           "GV": {"403": ["403.606"]}}.items():
+        (law / code).mkdir(parents=True)
+        (law / code / "index.json").write_text(json.dumps({"code": code, "chapters": {
+            n: {"heading": f"CHAPTER {n}.", "file": f"{code}/{n}.md", "sections": [[s, f"Sec. {s}."] for s in ids]}
+            for n, ids in chapters.items()}}), "utf-8")
+    (law / "index.json").write_text(json.dumps({"codes": {"PE": {"copied_at": "2026-11-20T03:00:00Z"},
+                                                          "GV": {"copied_at": "2026-11-21"}}}), "utf-8")
+    return law
+
+
+class SearchCodes(unittest.TestCase):
+    """Sections of the most-searched codes are listed even when no bill changes them (#60)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.law = write_search_copy(self.root)
+
+    def test_every_search_code_section_in_the_copy_once_without_versioned_chapters(self):
+        self.assertEqual(feeds_sitemaps.search_law_keys(self.law), ["PE 46.01", "PE 46.06", "PE 49.04"])
+        self.assertEqual(feeds_sitemaps.search_law_keys(self.law, ("GV",)), ["GV 403.606"])
+        self.assertEqual(feeds_sitemaps.search_law_keys(None), [])
+        self.assertEqual(feeds_sitemaps.search_law_keys(self.root / "missing"), [])
+
+    def test_a_code_the_top_index_does_not_list_or_cannot_read_is_skipped(self):
+        (self.law / "index.json").write_text(json.dumps({"codes": {"GV": {}}}), "utf-8")
+        self.assertEqual(feeds_sitemaps.search_law_keys(self.law), [])
+        (self.law / "index.json").write_text(json.dumps({"codes": {"PE": {}}}), "utf-8")
+        (self.law / "PE" / "index.json").write_text("not json", "utf-8")
+        self.assertEqual(feeds_sitemaps.search_law_keys(self.law), [])
+
+    def test_the_laws_sitemap_lists_them_with_the_copy_day_beside_the_bill_sections(self):
+        path = self.root / "sitemap.xml"
+        feeds_sitemaps.write_sitemaps(path, BILLS, SITE, ["PE 46.06"], index=INDEX, law_dir=self.law)
+        child = ET.fromstring((self.root / "sitemaps" / "laws.xml").read_text("utf-8"))
+        rows = {u.findtext("s:loc", namespaces=NS): u.findtext("s:lastmod", namespaces=NS) for u in child.findall("s:url", NS)}
+        self.assertEqual(rows[SITE + "law/PE/46.06"], "2026-11-20")  # A bill's first-seen day is older than the copy.
+        self.assertEqual(rows[SITE + "law/PE/46.01"], "2026-11-20")
+        self.assertEqual(rows[SITE + "law/PE/49.04"], "2026-11-20")
+        self.assertNotIn(SITE + "law/GV/403.606", rows)  # Not a search code: still only on its own page, noindex.
+        self.assertNotIn(SITE + "law/PE/49.99", rows)
+        self.assertEqual(len([u for u in child.findall("s:url", NS)]), len(rows))  # No duplicates.
+
+
 if __name__ == "__main__":
     unittest.main()

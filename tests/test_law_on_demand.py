@@ -1,5 +1,6 @@
 """Law sections and chapters with no static page, rendered on request by the sync service (law_on_demand.py):
-noindex, self canonical, current text, a real 404 for keys not in the law copy."""
+noindex (except the search codes' sections, #60), self canonical, current text, a real 404 for keys not in the law
+copy."""
 import http.client
 import json
 from pathlib import Path
@@ -240,6 +241,57 @@ class Addresses(Fixture):
         with self.assertRaises(svc.Rejected) as caught:
             app.handle('GET', '/law/GV/403', {}, None, '203.0.113.9')
         self.assertEqual(caught.exception.status, 404)
+
+
+class SearchCodes(Fixture):
+    """Sections of the most-searched codes are indexable even when no bill changes them (#60); their chapters and every
+    other code stay noindex."""
+
+    def setUp(self):
+        super().setUp()
+        (self.law / 'PE').mkdir()
+        heading = 'CHAPTER 49. INTOXICATION AND ALCOHOLIC BEVERAGE OFFENSES'
+        (self.law / 'PE' / '49.md').write_text(
+            f'# Penal Code, {heading}\n\n## Sec. 49.04. DRIVING WHILE INTOXICATED. A person commits an offense if '
+            'the person is intoxicated while operating a motor vehicle in a public place.\n\n', 'utf-8')
+        (self.law / 'PE' / 'index.json').write_text(json.dumps({'code': 'PE', 'chapters': {'49': {
+            'heading': heading, 'file': 'PE/49.md', 'sha256': 'c' * 64,
+            'sections': [['49.04', 'Sec. 49.04. DRIVING WHILE INTOXICATED.']]}}}), 'utf-8')
+        top = self.law / 'index.json'
+        index = json.loads(top.read_text('utf-8'))
+        index['codes']['PE'] = {'name': 'Penal Code'}
+        top.write_text(json.dumps(index), 'utf-8')
+
+    def test_the_search_codes_start_with_the_most_searched(self):
+        self.assertEqual(lod.feeds_statutes_parse.SEARCH_CODES, ('PE', 'FA', 'TN', 'PR'))
+        self.assertIsNone(lod.section_robots('PE'))
+        self.assertEqual(lod.section_robots('GV'), 'noindex, follow')
+
+    def test_a_penal_code_section_no_bill_changes_is_indexable(self):
+        status, headers, page = self.get('/law/PE/49.04')
+        self.assertEqual(status, 200)
+        self.assertNotIn('X-Robots-Tag', headers)
+        self.assertNotIn('name="robots"', head(page))
+        self.assertIn('<link rel="canonical" href="https://billatlas.org/law/PE/49.04">', head(page))
+        self.assertIn('A person commits an offense if the person is intoxicated', content(page))
+        self.assertIn('No bill in the 90th Legislature changes this section yet', content(page))
+
+    def test_it_passes_the_crawl_checker_as_an_indexable_page(self):
+        _status, _headers, page = self.get('/law/PE/49.04')
+        found = cp.inspect(page, SITE + 'law/PE/49.04')
+        self.assertEqual(found['failures'], [])
+        self.assertNotIn('noindex', found['robots'] or '')
+
+    def test_its_chapter_and_other_codes_stay_noindex(self):
+        status, headers, page = self.get('/law/PE/49')
+        self.assertEqual((status, headers['X-Robots-Tag']), (200, 'noindex, follow'))
+        self.assertIn('<meta name="robots" content="noindex, follow">', head(page))
+        self.assertEqual(self.get('/law/GV/2271.001')[1]['X-Robots-Tag'], 'noindex, follow')
+
+    def test_a_redirect_and_a_404_are_unchanged(self):
+        self.assertEqual(self.get('/law/pe/49.04')[1]['Location'], '/law/PE/49.04')
+        status, headers, _page = self.get('/law/PE/49.99')
+        self.assertEqual((status, headers['X-Robots-Tag']), (404, 'noindex'))
 
 
 class OverHttp(Fixture):
