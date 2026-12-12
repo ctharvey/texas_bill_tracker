@@ -48,8 +48,10 @@ const toArray = value => Array.isArray(value) ? value : typeof value === 'string
 // The agency register and policy areas live in taxonomy_lists.js (strict JSON after `export default`), which the
 // Python extraction and classification read too. Agency order: the all-agencies scope tag (a virtual tag kept in the
 // same filter vocabulary), the named agencies, the rest of the Comptroller's register of state agencies by number
-// (data/agency_register.json), then state bodies with no Comptroller number of their own.
-export const AGENCIES = lists.agencies.map(([id, name]) => ({id, name}));
+// (data/agency_register.json), then state bodies with no Comptroller number of their own. `agencies_name_only` follows:
+// bodies tagged only when Luna names them (matched by name when tags are published). They are left out of Luna's
+// requests, since the agency list is part of every request and changing it would make every review due again (#25).
+export const AGENCIES = [...lists.agencies, ...(lists.agencies_name_only || [])].map(([id, name]) => ({id, name}));
 
 export const AGENCY_NAME = Object.fromEntries(AGENCIES.map(a => [a.id, a.name]));
 
