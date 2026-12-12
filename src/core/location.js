@@ -96,8 +96,28 @@ export function applyLocation(initial){
   const back=view!=='bill'&&billReturn?.scrollY!==undefined&&currentUrl(view)===billReturn.url?billReturn:null;
   if(back){state.visibleCount=Math.max(state.visibleCount,back.visibleCount);billReturn=null}
   setView(view,false,{focus:!back});
-  if(back)window.scrollTo({top:back.scrollY,behavior:'instant'});
+  if(back)restoreScroll(back.scrollY);
   return p.sync;
+}
+
+// Back at the place a bill was opened from (#18). Under load the page can still be settling when it is redrawn (late
+// rows, fonts, a redraw as data arrives), and a scroll made before it is tall enough lands short: the browser stops
+// at the bottom it has then. So the place is set again on each frame it has drifted, for up to `ms`, and never again
+// once the reader scrolls, taps, clicks or presses a key.
+const READER_INPUT=['wheel','touchstart','pointerdown','keydown'];
+export function restoreScroll(y,ms=1000){
+  window.scrollTo({top:y,behavior:'instant'});
+  const until=performance.now()+ms;
+  let done=false;
+  const stop=()=>{done=true;for(const t of READER_INPUT)removeEventListener(t,stop,true)};
+  for(const t of READER_INPUT)addEventListener(t,stop,{capture:true,passive:true});
+  const step=()=>{
+    if(done)return;
+    if(performance.now()>until){stop();return}
+    if(Math.abs(window.scrollY-y)>1)window.scrollTo({top:y,behavior:'instant'});
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // The scope written into the explorer's address: none for a shared list, which always shows its bills.
