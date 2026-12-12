@@ -33,6 +33,19 @@ class NameKeyTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
 
 
+class Issue25NameTests(unittest.TestCase):
+    """#25: names Luna gave without an id (live tags, 2026-12-12) that are other names for listed agencies."""
+
+    def test_other_names_link_to_listed_agencies(self):
+        for name, registry_id in [("Public Safety Commission", "dps"), ("Texas Juvenile Justice Board", "tx-juvenile"),
+                                  ("Commissioner of Insurance", "tdi"), ("Adjutant General", "tmd"),
+                                  ("Title IV-D agency", "attorney-general"), ("Texas Lottery Commission", "tdlr")]:
+            self.assertEqual(named(name), registry_id, name)
+
+    def test_a_body_a_bill_would_create_stays_unmapped(self):
+        self.assertIsNone(named("Texas Redistricting Commission"))
+
+
 class UnmappedNameTests(unittest.TestCase):
     def test_a_listed_name_gets_its_id(self):
         self.assertEqual(named("Department of Family and Protective Services"), "dfps")
