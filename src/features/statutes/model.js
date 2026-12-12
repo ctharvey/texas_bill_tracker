@@ -1,4 +1,5 @@
 import {parseParagraph} from '../billtext/model.js';
+import {titleCase} from '../../core/head.js';
 
 // ---- Statutes: the sections of Texas law each bill changes (live/statutes, built by scripts/build_feeds.py) ----
 
@@ -325,6 +326,33 @@ export function lawChapterOutline(markdown) {
     const headingOf = line => (/^([^a-z]+)\.(?:\s|$)/.exec(line)?.[1] ?? line).replace(/\.$/, '').trim();
     for (const m of text.matchAll(/^## (?:Sec|Art)\. (\S+?)\.\s+([^\n]*)$/gm)) sections.push([m[1], headingOf(m[2])]);
     return {heading: title ? title[1].replace(/\.$/, '').trim() : '', sections};
+}
+
+// The chapter files current law has for one chapter number (#21): the chapter as the copy stores it, then the ones
+// separate bills enacted with the same number, which the copy keeps as "491.v2", "491.v3" (the top index,
+// live/law/index.json, lists every file under codes[CODE].headings). Without that index: the number and its lower case.
+export function lawChapterFiles(top, code, chapter) {
+    const headings = top?.codes?.[code]?.headings;
+    const low = String(chapter).toLowerCase();
+    if (!headings || typeof headings !== 'object') return [...new Set([String(chapter), low])];
+    const main = Object.keys(headings).find(k => k.toLowerCase() === low);
+    if (!main) return [];
+    // Chapter ids are a number and maybe a letter ("30a"), so the main id needs no escaping.
+    const later = Object.keys(headings).map(k => [k, k.startsWith(`${main}.v`) && /^\d+$/.test(k.slice(main.length + 2)) ? +k.slice(main.length + 2) : 0])
+        .filter(([, n]) => n).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    return [main, ...later];
+}
+
+// Labels for every version of a section (#21), from [{heading, count}] per chapter file it is in: versions in
+// different chapters are named by their chapter's heading, several in one chapter "Version 2".
+export function lawVersionLabels(files, word = 'Chapter', chapter = '') {
+    const many = files.filter(f => f.count > 0).length > 1;
+    return files.flatMap(f => Array.from({length: f.count}, (_, i) => {
+        const parts = [];
+        if (many) parts.push(`${word} ${chapter}${f.heading ? `: ${titleCase(f.heading)}` : ''}`);
+        if (f.count > 1) parts.push(`${many ? 'version' : 'Version'} ${i + 1}`);
+        return parts.join(', ');
+    }));
 }
 
 // ---- Law heading search (live/law/search, written by scripts/sync_law.py): one file per 3-letter word prefix ----

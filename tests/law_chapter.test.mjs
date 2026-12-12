@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cleanSearches, parseHash, buildHash, buildUrl} from '../src/prefs.js';
 import {isLawFollowQuery, isChapterKey, chapterOf, lawFollowBills, lawFirstSeen, lawFollowSearch, statuteLabel, lawChapterOutline,
-  lawSearchTerms, lawSearchPrefixes, lawSearchMatches} from '../src/features/statutes/model.js';
+  lawSearchTerms, lawSearchPrefixes, lawSearchMatches, lawChapterFiles, lawVersionLabels} from '../src/features/statutes/model.js';
 import {state} from '../src/core/state.js';
 import {searchCounts} from '../src/features/sync/lists.js';
 import {statuteMarkup, statuteHintMarkup} from '../src/features/statutes/view.js';
@@ -142,4 +142,70 @@ test('an exact chapter query in the explorer shows only the bills that change so
   state.statutes = index({'PE 46.02': {h: 'X', b: [['HB1', 'm']]}});
   assert.match(statuteHintMarkup([], 'PE 46'), /Showing only bills that change something in <a[^>]*>Penal Code chapter 46<\/a>\. Open it/);
   assert.match(statuteHintMarkup([], 'PE 47'), /: none yet\./);
+});
+
+
+// #21: separate bills enacted chapters (and sections) with one number; the law copy keeps "491.v2", "491.v3".
+const versionsTop = {codes: {HS: {headings: {'491': 'CHAPTER 491. IBOGAINE TREATMENT', '491.v3': 'CHAPTER 491. C',
+  '491.v2': 'CHAPTER 491. B', '4910': 'CHAPTER 4910. OTHER', '491.v10': 'CHAPTER 491. D'}}}};
+
+test('every file of a chapter number comes from the top index, main chapter first then by version', () => {
+  assert.deepEqual(lawChapterFiles(versionsTop, 'HS', '491'), ['491', '491.v2', '491.v3', '491.v10']);
+  assert.deepEqual(lawChapterFiles(versionsTop, 'HS', '4910'), ['4910']);
+  assert.deepEqual(lawChapterFiles(versionsTop, 'HS', '12'), [], 'not in the copy');
+  assert.deepEqual(lawChapterFiles({codes: {CR: {headings: {'30a': 'X'}}}}, 'CR', '30A'), ['30a'], 'the stored case');
+  assert.deepEqual(lawChapterFiles(null, 'CR', '30A'), ['30A', '30a'], 'without the index: the number and its lower case');
+});
+
+test('versions are named by their chapter heading across chapters, "Version 2" within one', () => {
+  assert.deepEqual(lawVersionLabels([{heading: 'IBOGAINE TREATMENT', count: 1}, {heading: 'SUN PROTECTION', count: 1}], 'Chapter', '491'),
+    ['Chapter 491: Ibogaine Treatment', 'Chapter 491: Sun Protection']);
+  assert.deepEqual(lawVersionLabels([{heading: 'GENERAL PROVISIONS', count: 2}], 'Chapter', '43'), ['Version 1', 'Version 2']);
+  assert.deepEqual(lawVersionLabels([{heading: 'A', count: 2}, {heading: 'B', count: 0}, {heading: 'C', count: 1}], 'Chapter', '7'),
+    ['Chapter 7: A, version 1', 'Chapter 7: A, version 2', 'Chapter 7: C']);
+});
+
+test('a chapter and an untouched section show every version current law has with their number', async () => {
+  state.bills = [];
+  state.statutes = index({});
+  state.searches = [];
+  const files = {
+    '/live/law/HS/491.md': '# Health and Safety Code, CHAPTER 491. IBOGAINE TREATMENT\n\n## Sec. 491.001. DEFINITIONS. Ibogaine means a drug.',
+    '/live/law/HS/491.v2.md': '# Health and Safety Code, CHAPTER 491. PATIENT ACCESS TO SUN PROTECTION PRODUCTS\n\n## Sec. 491.001. DEFINITIONS. Sun protection product means a lotion.\n\n## Sec. 491.009. RULES. The commissioner may adopt rules.',
+  };
+  const top = {codes: {HS: {headings: {'491': 'CHAPTER 491. IBOGAINE TREATMENT', '491.v2': 'CHAPTER 491. PATIENT ACCESS TO SUN PROTECTION PRODUCTS'}}}};
+  const real = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = String(url).replace(/^\./, '');
+    if (path === '/live/law/index.json') return {ok: true, json: async () => top};
+    return files[path] ? {ok: true, text: async () => files[path], headers: {get: () => null}} : {ok: false, status: 404};
+  };
+  try {
+    state.view = 'statute';
+    state.statuteKey = 'HS 491';
+    statuteMarkup();
+    for (let i = 0; i < 5; i++) await tick();
+    let html = statuteMarkup();
+    assert.match(html, /2 versions in current law/);
+    assert.match(html, /Version 1: Ibogaine Treatment · 1 section</);
+    assert.match(html, /Version 2: Patient Access to Sun Protection Products · 2 sections[\s\S]*§ 491\.009/);
+    assert.doesNotMatch(html, /All \d+ sections in this chapter/);
+
+    state.statuteKey = 'HS 491.001';
+    statuteMarkup();
+    for (let i = 0; i < 5; i++) await tick();
+    html = statuteMarkup();
+    assert.match(html, /Current law has 2 sections with this number/);
+    assert.match(html, /Current law · Chapter 491: Ibogaine Treatment[\s\S]*Ibogaine means a drug[\s\S]*Current law · Chapter 491: Patient Access to Sun Protection Products[\s\S]*Sun protection product means a lotion/);
+
+    state.statuteKey = 'HS 491.009';
+    statuteMarkup();
+    for (let i = 0; i < 5; i++) await tick();
+    html = statuteMarkup();
+    assert.match(html, /The commissioner may adopt rules/, 'a section only a later version has');
+    assert.doesNotMatch(html, /sections with this number/);
+  } finally {
+    globalThis.fetch = real;
+    state.statuteKey = null;
+  }
 });
