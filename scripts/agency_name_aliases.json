@@ -22,5 +22,11 @@
  {"alias": "TEA", "registry_id": "tea", "note": "Register 701."},
  {"alias": "HHSC", "registry_id": "hhsc", "note": "Register 529."},
  {"alias": "TCEQ", "registry_id": "tceq", "note": "Register 582."},
- {"alias": "DPS", "registry_id": "dps", "note": "Register 405."}
+ {"alias": "DPS", "registry_id": "dps", "note": "Register 405."},
+ {"alias": "Public Safety Commission", "registry_id": "dps", "note": "Governing body of DPS (Government Code 411.003)."},
+ {"alias": "Texas Juvenile Justice Board", "registry_id": "tx-juvenile", "note": "Governing body of the Texas Juvenile Justice Department."},
+ {"alias": "Commissioner of Insurance", "registry_id": "tdi", "note": "Heads the Texas Department of Insurance (Insurance Code 31.021)."},
+ {"alias": "Adjutant General", "registry_id": "tmd", "note": "Heads the Texas Military Department."},
+ {"alias": "Title IV-D agency", "registry_id": "attorney-general", "note": "The attorney general's office is the state's child support (Title IV-D) agency (Family Code 231.001)."},
+ {"alias": "Texas Lottery Commission", "registry_id": "tdlr", "note": "The lottery moved to TDLR when SB 3070 (89R, 2025) abolished the commission."}
 ]
