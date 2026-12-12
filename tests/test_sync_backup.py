@@ -143,3 +143,37 @@ def test_columns_match_the_service_schema(tmp_path):
     conn = sqlite3.connect(db)
     assert [row[1] for row in conn.execute("PRAGMA table_info(lists)")] == sync_backup.COLUMNS
     conn.close()
+
+
+def test_prune_deletes_backups_older_than_the_limit_by_the_time_in_their_names(tmp_path, capsys):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    names = ["sync-20261123T173449Z.sqlite3", "sync-20261205T040000Z.sqlite3", "sync-20261206T040500Z.sqlite3",
+             "sync-20261212T040000Z.sqlite3"]
+    for name in names:
+        (backups / name).write_bytes(b"x")
+    # Not backups: a half-written copy, a note and a misnamed file stay whatever their age.
+    for name in (".sync-20261101T000000Z.partial", "notes.txt", "sync-old.sqlite3"):
+        (backups / name).write_bytes(b"x")
+    now = sync_backup.taken_at(backups / "sync-20261212T040000Z.sqlite3") + 300  # Dec 12, 04:05 UTC
+    deleted, kept = sync_backup.prune(backups, 7, now=now)
+    # Dec 5 04:00 is 7 days and 5 minutes old: past the limit. Dec 6 04:05 is inside it.
+    assert [p.name for p in deleted] == names[:2]
+    assert [p.name for p in kept] == names[2:]
+    assert sorted(p.name for p in backups.iterdir()) == sorted(
+        names[2:] + [".sync-20261101T000000Z.partial", "notes.txt", "sync-old.sqlite3"])
+
+
+def test_prune_command_reports_counts_and_refuses_a_zero_day_limit(tmp_path, capsys):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    (backups / "sync-20200101T000000Z.sqlite3").write_bytes(b"x")
+    assert sync_backup.main(["prune", "--dir", str(backups), "--keep-days", "0"]) == 1
+    assert (backups / "sync-20200101T000000Z.sqlite3").exists()
+    assert sync_backup.main(["prune", "--dir", str(backups)]) == 0
+    assert "prune: deleted=1 kept=0 keep_days=7" in capsys.readouterr().out
+    assert not any(backups.iterdir())
+
+
+def test_prune_of_a_missing_folder_deletes_nothing(tmp_path):
+    assert sync_backup.prune(tmp_path / "none", 7) == ([], [])
