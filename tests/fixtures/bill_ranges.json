@@ -1,0 +1,14 @@
+{
+  "about": "Bill-number ranges both sides must name the same way: scripts/atlas/feeds/ranges.py and src/core/ranges.js.",
+  "cases": [
+    {"id": "HB1", "key": "HB-1", "path": "/bills/hb/1", "label": "HB 1–99"},
+    {"id": "HB99", "key": "HB-1", "path": "/bills/hb/1", "label": "HB 1–99"},
+    {"id": "HB100", "key": "HB-100", "path": "/bills/hb/100", "label": "HB 100–199"},
+    {"id": "HB1042", "key": "HB-1000", "path": "/bills/hb/1000", "label": "HB 1000–1099"},
+    {"id": "SJR7", "key": "SJR-1", "path": "/bills/sjr/1", "label": "SJR 1–99"},
+    {"id": "SR12345", "key": "SR-12300", "path": "/bills/sr/12300", "label": "SR 12300–12399"},
+    {"id": "HB0", "key": null},
+    {"id": "XB5", "key": null},
+    {"id": "hb5", "key": null}
+  ]
+}

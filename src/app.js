@@ -18,10 +18,12 @@ import {options} from './features/explorer/controls.js';
 import {agenciesMarkup, filterAgencyCards, showAgencyChoices, hideAgencyChoices, setAgencySort, pickAgency, handleAgencyKeydown} from './features/agencies/view.js';
 import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged} from './features/explorer/view.js';
 import {statuteLabel, isChapterKey, chapterWord, LAW_CODE_NAMES} from './features/statutes/model.js';
-import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead} from './core/head.js';
+import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead} from './core/head.js';
 import {loadStatutes, statuteMarkup} from './features/statutes/view.js';
 import {lawsMarkup, lawCodeMarkup, lawCodeTitle} from './features/lawcodes/view.js';
 import {stageFiles} from './features/stages/view.js';
+import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.js';
+import {TYPE_NAME} from './core/ranges.js';
 import {exportMarkup} from './features/export/view.js';
 import {methodMarkup} from './features/pages/method.js';
 import {savingMarkup} from './features/pages/saving.js';
@@ -254,13 +256,14 @@ function setNavOpen(open){
   const more=$('#nav-more');more.setAttribute('aria-expanded',String(open));more.querySelector('.nav-more-label').textContent=open?'Close':'More';
 }
 // push=true adds a history entry (opening a bill page), so the browser's Back returns to the page before it.
-const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports'};
+const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',bills:'Bills by number',billrange:'Bills by number'};
 // The tab title names the page (and the bill or member), so history, tabs and screen readers can tell views apart.
 function namedHeading(view){
   if(view==='member'){const m=memberByCode(state.roster,state.memberCode);return m?esc(memberTitle(m)):null}
   if(view==='agency'||view==='topic'){const t=groupTitle(view);return t?esc(t):null}
   if(view==='statute'&&state.statuteKey&&state.statutes)return esc(statuteLabel(state.statuteKey,state.statutes.codes));
   if(view==='lawcode'){const t=lawCodeTitle();return t?esc(t):null}
+  if(view==='billrange'){const t=rangeTitle();return t?esc(t):null}
   return null;
 }
 // The subtitle names what a law page shows (a section, a chapter or article, the Constitution); null keeps the view's.
@@ -292,6 +295,8 @@ function pageHead(view){
       :lawHead(name,code,number,state.statutes.sections?.[key]?.h||'');
   }
   if(view==='laws')return lawsHead();
+  if(view==='bills')return billsHead();
+  if(view==='billrange'&&rangeTitle())return rangeHead(rangeTitle(),TYPE_NAME[state.billRange.split('-')[0]]);
   if(view==='lawcode'&&LAW_CODE_NAMES[state.lawCode])return lawCodeHead(LAW_CODE_NAMES[state.lawCode]);
   if(['today','method','saving','data'].includes(view))return headingHead(viewHeading(view)[0]);
   return {title:PAGE_NAMES[view]||'Bill explorer',description:null};
@@ -396,6 +401,8 @@ function registerViews(){
   registerView('laws',{heading:['Texas law.','Every chapter of the Texas codes this site follows, and the ones bills are changing.'],render:lawsMarkup});
   registerView('lawcode',{heading:['One Texas code.','Every chapter of a Texas code, and the ones bills in the 90th Legislature would change.'],render:lawCodeMarkup});
   registerView('bill',{heading:['One bill.','Its summary, text, changes to law, people, agencies and sources.'],render:()=>'<article class="bill-page" id="bill-page" aria-label="Bill details"></article>',after:fillBillPage});
+  registerView('bills',{heading:['Bills by number.','Every bill and resolution in the 90th Legislature, by number, in pages of 100.'],render:billsIndexMarkup});
+  registerView('billrange',{heading:['Bills by number.','The bills numbered in one range of 100, lowest number first.'],render:rangeMarkup});
   registerView('agencies',{heading:['Follow the agencies.','Explore where legislation might land across Texas government.'],render:agenciesMarkup});
   registerView('review',{heading:['Full-text review.','Which bills Luna has read in full, which it is working on, and what is still waiting.'],render:reviewMarkup});
   registerView('method',{heading:ABOUT_HEADINGS.method,render:methodMarkup});

@@ -991,3 +991,7 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 @media(prefers-contrast:more){
   .bill-description,.method-card p,.tools-note,.area-audience,.home-counts{color:var(--ink)}
 }
+
+/* Bills by number (/bills): each type's ranges in a wrapping row. */
+.range-list{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;list-style:none;margin:.4rem 0 1rem;padding:0}
+.range-type h3 .subtitle{font-weight:400;margin-left:.35rem}

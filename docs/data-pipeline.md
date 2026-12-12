@@ -58,10 +58,15 @@ between files without reinstalling units. A push that changes a job's code or in
   changes any more are removed. Written quietly after the statute index. A section or chapter with no page here is
   rendered on request by the sync service (`scripts/law_on_demand.py`, `noindex, follow`, never in the sitemap), and
   a key not in `live/law` gets a 404.
+- Bill-number pages (with the shell only, `scripts/atlas/feeds/ranges.py`): `live/share/bills.html` at `/bills` lists
+  each bill type's ranges with their counts, and `live/share/bills/<type>/<start>.html` at `/bills/hb/1000` lists the
+  bills numbered HB 1000 to 1099, lowest first (the first range of each type is `/bills/<type>/1`, numbers 1 to 99). A
+  range that empties is removed. Bill pages in the shell link to their range, and their breadcrumb runs Home > Bills by
+  number > the range > the bill.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
-  laws list sections and chapters, groups list topics and agencies, pages list home, today and about). Each entry's `lastmod` comes from
-  data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups,
-  home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
+  laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today and about). Each entry's `lastmod` comes from
+  data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
+  and bill-number pages by their own bills, home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
 - Share-card inputs `live/og/cards.json`, and bill art `live/og/art/<ID>.jpg` with `art.json`.
 - Statutes: `live/statutes/` lists the law sections each bill amends, adds or repeals, with the quoted wording.
 - Population limits: `live/brackets/` lists each population test and the places that meet it under the 2020 Census

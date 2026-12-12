@@ -15,6 +15,7 @@ from atlas.feeds.statutes.parse import LAW_NAME, STATUTE_KEY, law_path
 from atlas.feeds.statutes.index import _DAY, chapter_groups
 from atlas.feeds.members import member_bills, member_path
 from atlas.feeds.site_pages import _group_entries
+from atlas.feeds.ranges import bill_ranges, range_path
 
 
 # Sitemaps: live/sitemap.xml is an index of live/sitemaps/<name>.xml (SEO chunk 7). Every lastmod comes from data.
@@ -68,8 +69,8 @@ def sitemap_entries(snapshot: dict, site: str = SITE, law_keys=(), members=(), p
                     index: dict | None = None, copied: dict[str, str] | None = None, roster: dict | None = None,
                     pages_data: dict | None = None) -> dict[str, list[tuple[str, str | None]]]:
     """Child name -> sorted (loc, lastmod) rows. Bills: valid ids; laws: sections in law_keys, the chapter pages
-    write_law_chapter_pages writes and the law/ paths (code pages); members: the coded ones given; groups: topic/ and
-    agency/ paths; pages: home and the other paths (today, about/*)."""
+    write_law_chapter_pages writes and the law/ paths (code pages); members: the coded ones given; groups: bills, bills/,
+    topic/ and agency/ paths; pages: home and the other paths (today, about/*)."""
     reviews, copied, index = reviews or {}, copied or {}, index if isinstance(index, dict) else {}
     marks: dict[str, str | None] = {}
     for bill in snapshot.get("bills") or []:
@@ -92,7 +93,10 @@ def sitemap_entries(snapshot: dict, site: str = SITE, law_keys=(), members=(), p
     for kind in ("topic", "agency"):
         for key, _name, bill_ids in _group_entries(pages_data, kind):
             grouped[f"{kind}/{key}"] = _newest(marks.get(b) for b in bill_ids)
+    for key, bills in bill_ranges(snapshot).items():
+        grouped[range_path(key)] = _newest(marks.get(b["id"]) for b in bills)
     newest = _newest(marks.values())
+    grouped["bills"] = newest
     by_code: dict[str, list] = {}
     for key, g in chapter_groups(index).items():
         by_code.setdefault(key[:2], []).append(chapter_lastmod(g, key[:2], copied))
@@ -102,7 +106,7 @@ def sitemap_entries(snapshot: dict, site: str = SITE, law_keys=(), members=(), p
             days = ([*by_code.get(code, []), copied.get(code)] if code
                     else [d for v in by_code.values() for d in v] + list(copied.values()))
             rows["laws"].append((site + path, _newest(days)))
-        elif path in grouped or path.split("/")[0] in ("topic", "agency"):
+        elif path in grouped or path.split("/")[0] in ("topic", "agency", "bills"):
             rows["groups"].append((site + path, grouped.get(path)))
         else:
             rows["pages"].append((site + path, newest if path == "today" else None))
