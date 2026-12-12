@@ -44,10 +44,13 @@ def load_headlines(path: Path | None) -> dict[str, str]:
 LEGISLATION_TYPES = (("HJR", "Joint resolution"), ("SJR", "Joint resolution"), ("HCR", "Concurrent resolution"),
                      ("SCR", "Concurrent resolution"), ("HB", "Bill"), ("SB", "Bill"), ("HR", "Resolution"), ("SR", "Resolution"))
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+BILL_LAWS_MAX = 100  # Law links listed on a bill page, and carried in its JSON-LD.
 
 
-def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
-    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it."""
+def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, str]] | None = None) -> dict:
+    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it.
+    laws: the (url path, label, kind) law links the page shows (bill_law_links), carried as legislationChanges, the
+    same ones and no others; each is identified as its own law page identifies itself."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "").split())
     official = f"https://capitol.texas.gov/BillLookup/History.aspx?LegSess=90R&Bill={bill_id}"
@@ -76,6 +79,10 @@ def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
         data["workExample"] = {"@type": "LegislationObject", "name": str(latest.get("name") or latest["code"]),
                                "encodingFormat": "text/markdown", "contentUrl": f"{site}live/text/{bill_id}/{latest['code']}.md",
                                "legislationLegalValue": "https://schema.org/UnofficialLegalValue"}
+    shown = (laws or [])[:BILL_LAWS_MAX]
+    if shown:
+        data["legislationChanges"] = [{"@type": "Legislation", "legislationIdentifier": label, "url": f"{site}{path}"}
+                                      for path, label, _kind in shown]
     return data  # page_head.jsonld_script escapes "<" for the page.
 
 
@@ -106,8 +113,6 @@ def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bo
         shown += len(plain_text(text))
     return "\n".join(parts), False
 
-
-BILL_LAWS_MAX = 100
 
 
 def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, str] | None, in_app: bool = False,
@@ -193,7 +198,8 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     # /bill/<ID>?c=<version> address. The canonical link stays plain for search engines.
     og_url = f"{url}?c={image_v}" if image_v else url
     markdown = f'<link rel="alternate" type="text/markdown" href="{page_head.attr(f"{AGENT_SITE}bills/{bill_id}.md")}">'
-    jsonld = (legislation_jsonld(bill, site),
+    # Only the shell page lists the laws (share_body below), so only it states them.
+    jsonld = (legislation_jsonld(bill, site, laws if shell is not None else None),
               page_head.breadcrumbs(site, [("Bill explorer", f"{site}explorer"), (bill_number(bill_id), url)]))
     head_args = dict(title=title, description=description, url=url, image=image, image_alt=image_alt, og_url=og_url,
                      jsonld=jsonld)
