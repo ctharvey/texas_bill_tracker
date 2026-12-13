@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-13
+- Status badges (#61): the data run writes `live/badge/<ID>.svg` for every bill, a small badge with the bill number and its latest stage ("HB 1 | Referred to committee"), coloured by stage and updated each run. Bill pages gain an "Embed or cite this bill" box under Sources with a copyable HTML snippet (the badge linked to the bill page), a Markdown version and a plain citation. No script, cookie or iframe on the embedding site. Served from `/live/badge/`, so no gateway change is needed.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
