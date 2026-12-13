@@ -58,6 +58,13 @@ between files without reinstalling units. A push that changes a job's code or in
   changes any more are removed. Written quietly after the statute index. A section or chapter with no page here is
   rendered on request by the sync service (`scripts/law_on_demand.py`, `noindex, follow`, never in the sitemap), and
   a key not in `live/law` gets a 404.
+- County pages (#63, `scripts/atlas/feeds/counties.py`, with the shell): `live/share/counties.html` (`/counties`) and
+  `live/share/county/<slug>.html` (`/county/fort-bend`) for all 254 counties in `data/geo/districts.json` (`--districts`).
+  Each lists the bills that name the county or a city in it (Luna's review places and the caption, as Near you
+  matches), the bills whose own new or changed population limits list it (`live/brackets/index.json`, 40 counties or
+  fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
+  `noindex, follow` and not in the sitemap. The bracket index is now built before these pages; its status line still
+  prints last. `src/features/county/view.js` draws the same page in the app.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics and agencies, pages list home, today and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups,

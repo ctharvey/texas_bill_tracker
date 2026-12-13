@@ -13,14 +13,14 @@ import {followButton, memberFeedHref} from '../follows/view.js';
 
 // Only the district tables (about 240 KB), not the maps; reused when Near you already loaded everything.
 let tablesLoading=null;
-function districtTables(){
+export function districtTables(){
   if(state.nearGeo?.tables)return state.nearGeo.tables;
   if(state.geoTables)return state.geoTables;
   if(!tablesLoading)tablesLoading=fetch(NEAR_FILES.tables,{signal:timeoutSignal(15000)})
     .then(r=>{if(!r.ok)throw httpError(r);return r.json()})
     .then(t=>{if(t?.format!=='texas-bill-districts-v1')throw Error('Unrecognized district tables');state.geoTables=t})
     .catch(error=>console.warn('District tables unavailable',error.message))
-    .finally(()=>{if(state.view==='member')renderContent()});
+    .finally(()=>{if(['member','county','counties'].includes(state.view))renderContent()});
   return null;
 }
 export function memberData(m){
