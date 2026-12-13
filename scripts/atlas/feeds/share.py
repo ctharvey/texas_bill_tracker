@@ -18,6 +18,7 @@ from atlas.feeds.site import (
     BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
 )
 from atlas.feeds.write import _write_page, write_if_changed
+from atlas.feeds.badges import embed_html
 from atlas.feeds.statutes.parse import _latest_text, plain_text
 from atlas.feeds.members import bill_member_paths
 
@@ -168,6 +169,7 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
     links += [f'<li><a href="{a(f"{AGENT_SITE}bills/{bill_id}.md")}">Record, history and review for AI agents</a></li>',
               f'<li><a href="{a(official)}">Official bill history on Texas Legislature Online</a></li>']
     out += ["<h2>Links</h2>", "<ul>\n" + "\n".join(links) + "\n</ul>",
+            *embed_html(bill_id, caption if caption != "No caption available" else "", site),
             "<p>Texas Bill Atlas is an independent research tool, not an official state website.</p>"]
     return "\n".join(out)
 
