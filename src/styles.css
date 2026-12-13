@@ -991,3 +991,9 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 @media(prefers-contrast:more){
   .bill-description,.method-card p,.tools-note,.area-audience,.home-counts{color:var(--ink)}
 }
+
+/* County pages (#63): the county index in columns, the members as a plain list. */
+.county-list{columns:14rem auto;column-gap:2rem;padding-left:1.1rem;margin:1rem 0}
+.county-list li{break-inside:avoid;margin:.15rem 0}
+.county-members{padding-left:1.1rem;margin:.5rem 0}
+.county-members li{margin:.25rem 0}

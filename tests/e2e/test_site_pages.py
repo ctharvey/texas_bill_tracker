@@ -26,6 +26,8 @@ PAGES = [
     ("/about/data", "about/data.html", "about:data", "Behind the tracker."),
     ("/", "home.html", "page:home", "This session, at a glance."),
     ("/today", "today.html", "page:today", "Today at the Lege."),
+    ("/counties", "counties.html", "page:counties", "Texas counties."),
+    ("/county/harris", "county/harris.html", "county:harris", "One county."),
 ]
 
 

@@ -50,6 +50,12 @@
    "indexable": true
   },
   {
+   "view": "counties",
+   "path": "/counties",
+   "match": "^/counties$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",
@@ -107,6 +113,12 @@
    "view": "topic",
    "path": "/topic/<slug>",
    "match": "^/topic/[a-z0-9][a-z0-9-]{0,79}$",
+   "indexable": true
+  },
+  {
+   "view": "county",
+   "path": "/county/<slug>",
+   "match": "^/county/[a-z]+(-[a-z]+)*$",
    "indexable": true
   },
   {

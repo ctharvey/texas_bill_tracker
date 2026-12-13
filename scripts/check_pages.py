@@ -126,7 +126,8 @@ def ld_types(blocks: list[str]) -> list[str]:
 EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation", "BreadcrumbList"),
                "member": ("ProfilePage", "BreadcrumbList"), "topic": ("CollectionPage", "BreadcrumbList"),
                "agency": ("CollectionPage", "BreadcrumbList"), "about": ("BreadcrumbList",),
-               "today": ("BreadcrumbList",), "": ("WebSite",)}
+               "today": ("BreadcrumbList",), "": ("WebSite",),
+               "counties": ("CollectionPage", "BreadcrumbList"), "county": ("CollectionPage", "BreadcrumbList")}
 
 
 def expected_ld(url: str) -> tuple[str, ...]:
@@ -269,12 +270,16 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
         return site
     if rel == "today":
         return f"{site}today"
+    if rel == "counties":
+        return f"{site}counties"
     if len(parts) == 1:
         return f"{site}bill/{parts[0]}"
     if len(parts) == 3 and parts[0] == "law" and parts[1] == "CN" and "." in parts[2]:  # A Constitution section.
         return f"{site}law/CN/{parts[2].replace('.', '/', 1)}"
     if len(parts) == 3 and parts[0] == "law":  # A section or a chapter: the gateway serves both.
         return f"{site}law/{parts[1]}/{parts[2]}"
+    if len(parts) == 2 and parts[0] == "county" and re.fullmatch(r"[a-z]+(?:-[a-z]+)*", parts[1]):  # #63.
+        return f"{site}county/{parts[1]}"
     if rel == "law/index":
         return f"{site}law"
     if len(parts) == 2 and parts[0] == "law" and re.fullmatch(r"[A-Z]{2}", parts[1]):  # A code page.
