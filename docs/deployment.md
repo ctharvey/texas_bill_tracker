@@ -121,6 +121,35 @@ has finished. It needs no server access and writes nothing; the GitHub Actions c
 - FAIL "tests on the last push": `gh run list --workflow Tests -L 5`, then `gh run view <id> --log-failed`.
 - The limits are the constants at the top of the script; its tests are `tests/test_daily_check*.py`.
 
+## Caselaw releases
+
+Court-decision counts (`/live/caselaw/`) are built offline, not on the server.
+
+1. Run `scripts/build_caselaw_index.py` where the pinned corpora live. It writes a bundle directory named by its release ID.
+2. Upload the bundle to private storage. The data run publishes whichever bundle the activation pointer selects.
+3. Every data run checks the bundle against the live law copy, so a bundle is published only while it matches.
+
+Only the data run writes `live/caselaw/`, so these files purge like the other data-run files. The publisher is `scripts/atlas/caselaw/publish.py`, called from `build_feeds.py`. It prints a `Caselaw:` line only when something changed or failed, and it never stops the data run.
+
+| Path | Contents |
+|---|---|
+| `/var/lib/texas-bill-atlas/caselaw/bundles/<release>/` | Uploaded bundles (`index.json`, `manifest.json`, `sections/`), private |
+| `/var/lib/texas-bill-atlas/caselaw/active` | Activation pointer: the release ID to publish. Absent means caselaw is off. |
+| `live/caselaw/index.json` | Public count index for the published release |
+| `live/caselaw/releases/<release>/` | Public section lists and manifest. A superseded release is kept 7 days, then pruned. |
+| `live/caselaw/status.json` | Publisher state for the daily check (`active`, `disabled`, `law_mismatch`, `error_kept`, `error_withdrawn`) |
+
+Run every command below as the service account, for example `sudo -u texas-bill-atlas sh -c '...'`. Use the code from the deployed commit (`git archive` of `main`, as in the units). `<input>` is `/var/lib/texas-bill-atlas/caselaw`.
+
+- **Upload:** copy the bundle to `<input>/bundles/.upload-<release>`, then `mv` it to `<input>/bundles/<release>`. A half-copied directory never carries a release name.
+- **Validate and activate:** `python3 scripts/atlas/caselaw/publish.py activate --input <input> <release>`. This validates checksums, counts, the release ID and the corpus pins. The pointer is written only if the bundle passes. Publication happens on the next data run. To publish now, run `touch /var/lib/texas-bill-atlas/refresh/data`.
+- **Disable:** `python3 scripts/atlas/caselaw/publish.py disable --input <input>`. The next data run removes the public index and every public release, and the purge clears them from the edge.
+- **Roll back or restore:** `activate` any bundle still under `bundles/`. Keep old bundles there; they are the restore points.
+- **When the law copy changes:** a release is tied to the exact bytes of `live/law/<CODE>/index.json` for all 28 codes (manifest `law_snapshot.sha256`). Once the law job changes them, the next data run withdraws caselaw (`status.json` state `law_mismatch`). To restore it, rebuild the bundle against the new law copy, then upload and activate it.
+- **Bad bundle:** if the selected bundle fails validation, the current public release stays up while it still matches the law copy (`error_kept`). Otherwise it is withdrawn (`error_withdrawn`).
+- **New host (SSD Nodes):** create `<input>` with `install -d -m 750 -o texas-bill-atlas -g texas-bill-atlas`. Copy `bundles/` and `active` from the old host. Then let the first data run republish. No unit changes are needed: the data unit already reads `/var/lib` and writes only `live/`.
+- **Cloudflare:** add `/live/caselaw/*` to the "files only the data run writes" cache rule. The first purge after `caselaw/` joined `purge_cache.PATHS` clears every prefix once.
+
 ## Rollback
 
 Stop `texas-bill-atlas.timer`, point a temporary relative symlink at a kept `releases/<commit>`, and rename it over
