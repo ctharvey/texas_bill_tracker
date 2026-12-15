@@ -148,7 +148,7 @@ Run every command below as the service account, for example `sudo -u texas-bill-
 - **When the law copy changes:** a release is tied to the exact bytes of `live/law/<CODE>/index.json` for all 28 codes (manifest `law_snapshot.sha256`). Once the law job changes them, the next data run withdraws caselaw (`status.json` state `law_mismatch`). To restore it, rebuild the bundle against the new law copy, then upload and activate it.
 - **Bad bundle:** if the selected bundle fails validation, the current public release stays up while it still matches the law copy (`error_kept`). Otherwise it is withdrawn (`error_withdrawn`).
 - **New host (SSD Nodes):** create `<input>` with `install -d -m 750 -o texas-bill-atlas -g texas-bill-atlas`. Copy `bundles/` and `active` from the old host. Then let the first data run republish. No unit changes are needed: the data unit already reads `/var/lib` and writes only `live/`.
-- **Cloudflare:** add `/live/caselaw/*` to the "files only the data run writes" cache rule. The first purge after `caselaw/` joined `purge_cache.PATHS` clears every prefix once.
+- **Cloudflare:** `/live/caselaw/*` is in the "files only the data run writes" cache rule (added 2026-12-14, ruleset version 8). Publish only through the data run: a manual `publish.py publish` skips the purge, and the edge would keep serving the old files for up to 30 days. The first purge after `caselaw/` joined `purge_cache.PATHS` clears every prefix once.
 
 ## Rollback
 
