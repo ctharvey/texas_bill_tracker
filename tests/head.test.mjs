@@ -9,7 +9,7 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/page_heads.json', im
 
 // The same inputs as tests/test_page_head.py gives build_feeds, through the app's head builders.
 function head(c) {
-  if (c.kind === 'bill') return billHead(c.number, c.caption, c.headline);
+  if (c.kind === 'bill') return billHead(c.number, c.caption, c.headline, c);
   if (c.kind === 'member') return memberHead(memberTitle(c));
   if (c.kind === 'topic' || c.kind === 'agency') return groupHead(c.kind, c.name);
   if (c.kind === 'law') return lawHead(c.code_name, c.code, c.number, c.h);

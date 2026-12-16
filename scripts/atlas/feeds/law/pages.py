@@ -10,7 +10,8 @@ from xml.sax.saxutils import escape
 import pages
 import page_head
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip, describe,
+    fit_list, named, title_case
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
@@ -84,17 +85,22 @@ def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str
     bills = [b for b in entry.get("b") or [] if isinstance(b, list) and len(b) == 2 and BILL_ID.fullmatch(str(b[0]))]
     # Feeds are written only for law that bills change (write_law_feeds): no bills, no link.
     feed = f"{site}live/feeds/law/{code}-{number}.xml" if bills else ""
-    listed = ", ".join(f"{bill_number(b)} ({LAW_KIND_WORDS.get(k, 'changes')})" for b, k in bills[:6])
-    more = f" and {len(bills) - 6} more" if len(bills) > 6 else ""
     count = (f"{len(bills)} bill{'s' if len(bills) != 1 else ''} in the 90th Legislature would change this section"
              if bills else "No bill in the 90th Legislature changes this section yet")
     # Only bills add it and current law has no such section: a proposed new section, nothing to compare against.
     proposed = bool(bills) and all(k == "n" for _, k in bills) and not current
     what = ("A proposed new section, not in current law yet: read each bill's version." if proposed
             else "See each bill's wording next to today's law.")
-    description = clip(f"{count}: {listed}{more}. {what}" if bills else
-                       f"The current text of {label}. {count}: follow it in Texas Bill Atlas to see when one does.",
-                       SHARE_DESCRIPTION_MAX)
+    # Named, so sections changed by the same bill don't share a description; the bills and whether the section is new
+    # come before the name in what has to fit.
+    shown_name = title_case(name) if name.isupper() else name
+    note = "A proposed new section, not in current law yet." if proposed else ""
+    changes = f"{len(bills)} bill{'s' if len(bills) != 1 else ''} in the 90th Legislature would change it"
+    description = (fit_list(lambda listed: describe(named(label, shown_name, f"{changes}: {listed}. {note}"),
+                                                    "" if proposed else "See each bill's wording next to today's law."),
+                            [f"{bill_number(b)} ({LAW_KIND_WORDS.get(k, 'changes')})" for b, k in bills]) if bills else
+                   describe(named(label, shown_name, f"Its current text. {count}."),
+                            "Follow it in Texas Bill Atlas to see when one does."))
     a = lambda value: escape(value, {'"': "&quot;"})
     items = "\n".join(f'<li><a href="{a(f"{site}bill/{b}")}">{escape(bill_number(b))}</a> '
                       f'{LAW_KIND_WORDS.get(k, "changes")} this section</li>' for b, k in bills)

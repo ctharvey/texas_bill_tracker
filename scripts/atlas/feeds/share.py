@@ -15,7 +15,8 @@ import pages
 import page_head
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip, describe,
+    first_fit
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.statutes.parse import _latest_text, plain_text
@@ -85,6 +86,33 @@ AGENT_SITE = "https://agent.billatlas.org/"
 
 def _names(value: object) -> list[str]:
     return [str(v).strip() for v in value if str(v).strip()] if isinstance(value, list) else []
+
+
+def bill_description(bill: dict, caption: str, headline: str | None = None) -> str:
+    """"HB 5 by Rep. Smith · Filed Nov 12, 2026. AI summary: ..." The number, authors and stage are the official record;
+    an AI-written line is labelled as one, and without one the official caption follows. Facts drop out, stage first,
+    when the line would not fit."""
+    number = bill_number(bill["id"])
+    authors = _names(bill.get("authors"))
+    if not authors and isinstance(bill.get("author"), str) and not bill["author"].startswith("Author not"):
+        authors = [n.strip() for n in bill["author"].split("|") if n.strip()]  # As the app's memberNames.
+    authors = list(dict.fromkeys(authors))
+    house = bill["id"].startswith("H")
+    if not authors:
+        by = ""
+    elif len(authors) == 1:
+        by = f" by {'Rep.' if house else 'Sen.'} {authors[0]}"
+    elif len(authors) == 2:
+        by = f" by {'Reps.' if house else 'Sens.'} {authors[0]} and {authors[1]}"
+    else:
+        by = f" by {'Rep.' if house else 'Sen.'} {authors[0]} and {len(authors) - 1} others"
+    status = " ".join(str(bill.get("status") or "").split())
+    filed = _long_date(bill.get("filed_at"))
+    stage = f"{status} {filed}" if status == "Filed" and filed else status
+    core = f"AI summary: {headline}" if headline else caption
+    text = first_fit(f"{number}{by} · {stage}. {core}" if stage else "", f"{number}{by}. {core}", f"{number}. {core}")
+    # A short AI line leaves room for the official caption, which the title may have clipped.
+    return describe(text, fill=f"Official caption: {caption}") if headline else text
 
 
 def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bool]:
@@ -184,8 +212,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     url, target = f"{site}bill/{bill_id}", f"{site}#bill?id={bill_id}"
     title = clip(f"{bill_number(bill_id)}: {caption}", SHARE_TITLE_MAX)
-    # The official caption is in the title; an AI-written line is labelled as one.
-    description = clip(f"AI summary: {headline}" if headline else caption, SHARE_DESCRIPTION_MAX)
+    description = bill_description(bill, caption, headline)
     # The bill's own card once the drawer has made it (the version in the URL is the one on disk), else the site card.
     image = f"{site}live/og/{bill_id}.png?v={image_v}" if image_v else f"{site}{SITE_CARD}"
     image_alt = clip(f"{bill_number(bill_id)}: {caption}", SHARE_DESCRIPTION_MAX) if image_v else "Texas Bill Atlas"

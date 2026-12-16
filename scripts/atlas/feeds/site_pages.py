@@ -9,7 +9,9 @@ from xml.sax.saxutils import escape
 
 import pages
 import page_head
-from atlas.feeds.site import BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, bill_number, clip
+from atlas.feeds.site import (
+    BILL_ID, DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, bill_number, clip, describe, fit_list
+)
 from atlas.feeds.write import _write_page
 from atlas.feeds.members import MEMBER_CAPTION_MAX
 
@@ -79,8 +81,15 @@ def group_page(kind: str, key: str, name: str, bill_ids: list[str], by_id: dict[
         title = clip(f"{name}: Texas bills that could affect it", SHARE_TITLE_MAX)
         lead = (f"{total} bill{'s' if total != 1 else ''} in the 90th Texas Legislature could affect the {name}." if total
                 else f"No bills in the 90th Texas Legislature are linked to the {name} yet.")
-    listed = ", ".join(bill_number(b["id"]) for b in bills[:6]) + (f" and {total - 6} more" if total > 6 else "")
-    description = clip(f"{lead} {listed}." if total else lead, SHARE_DESCRIPTION_MAX)
+    if total:
+        # As many bill numbers as fit; with few bills, the newest one's caption fills the room.
+        caption = bills[0].get("caption") or bills[0].get("title") or ""
+        fill = f"{bill_number(bills[0]['id'])}: {caption}" if caption else ""
+        description = (describe(f"{lead} {fill or bill_number(bills[0]['id']) + '.'}") if total == 1 else
+                       fit_list(lambda listed: describe(lead, f"{listed}.", fill=fill),
+                                [bill_number(b["id"]) for b in bills]))
+    else:
+        description = describe(lead)
     shown = bills[:GROUP_PAGE_BILLS]
     about = {"@type": "GovernmentOrganization", "name": name} if kind == "agency" else None
     page = page_head.collection(name=title, url=url, description=description, about=about,
@@ -145,7 +154,7 @@ ABOUT_VIEWS = ("method", "saving", "data")
 def about_page(entry: dict, shell: str, site: str = SITE) -> str:
     """One about page inside the site shell, with the app's heading in the heading slot."""
     view, (title, subtitle) = entry["view"], entry["heading"]
-    url, description = f"{site}about/{view}", clip(entry.get("description") or subtitle, SHARE_DESCRIPTION_MAX)
+    url, description = f"{site}about/{view}", clip(entry.get("description") or subtitle, DESCRIPTION_MAX)
     name = title.rstrip(".")
     head = page_head.head_html(title=name, description=description, url=url, image=f"{site}{SITE_CARD}",
                                jsonld=(page_head.breadcrumbs(site, [(name, url)]),))
@@ -198,7 +207,7 @@ def view_page(entry: dict, shell: str, site: str = SITE) -> str:
         head = pages.slot_text(shell, "head").rstrip("\n") + "\n" + page_head.jsonld_script(page_head.website(site)) + "\n"
     else:
         url, name = f"{site}today", title.rstrip(".")
-        description = clip(entry.get("description") or subtitle, SHARE_DESCRIPTION_MAX)
+        description = clip(entry.get("description") or subtitle, DESCRIPTION_MAX)
         head = page_head.head_html(title=name, description=description, url=url, image=f"{site}{SITE_CARD}",
                                    jsonld=(page_head.breadcrumbs(site, [(name, url)]),))
     heading = f'<h1 id="page-title">{escape(title)}</h1><p id="page-subtitle">{escape(subtitle)}</p>'

@@ -8,7 +8,8 @@ from xml.sax.saxutils import escape
 
 import page_head
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip, describe, fit_list,
+    named, title_case
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
@@ -27,14 +28,6 @@ from atlas.feeds.law.pages import (
 # set chapter_groups gives); the app address is #chapter?law=PE&ch=46.
 _LAW_CHAPTER_FEED_NAME = re.compile(r"([A-Z]{2})-(\d+[A-Z]?)\.xml")
 _LAW_CHAPTER_PAGE_NAME = re.compile(r"\d+[A-Z]?\.html")
-_SMALL_WORDS = {"of", "and", "the", "for", "to", "in", "by", "or", "a", "an", "on", "with", "under", "from", "as", "at"}
-
-
-def title_case(heading: str) -> str:
-    """"WEAPONS" -> "Weapons", "OFFENSES AGAINST THE PERSON" -> "Offenses Against the Person"."""
-    words = re.sub(r"\s+", " ", heading or "").strip().split(" ")
-    return " ".join(w.lower() if i and w.lower() in _SMALL_WORDS else re.sub(r"[A-Za-z]+", lambda m: m.group(0).capitalize(), w)
-                    for i, w in enumerate(words) if w)
 
 
 def _natural(number: str) -> list[tuple[int, str]]:
@@ -163,9 +156,13 @@ def law_chapter_page(key: str, g: dict, heading: str = "", site: str = SITE, she
     feed = f"{site}live/feeds/law/{code}-{chapter}.xml" if bill_ids else ""  # As law_page.
     count = (f"{len(bill_ids)} bill{'s' if len(bill_ids) != 1 else ''} in the 90th Legislature would change something "
              f"in this {unit}" if bill_ids else f"No bill in the 90th Legislature changes this {unit} yet")
-    description = clip(f"{count}. Follow it in Texas Bill Atlas to see when another bill does." if bill_ids else
-                       f"The sections of {label}. {count}: follow it in Texas Bill Atlas to see when one does.",
-                       SHARE_DESCRIPTION_MAX)
+    # Named, so no two chapters share a description: "Penal Code Chapter 46: Weapons. 2 bills ... : HB 1, SB 2."
+    changes = f"{len(bill_ids)} bill{'s' if len(bill_ids) != 1 else ''} in the 90th Legislature would change it"
+    description = (fit_list(lambda listed: describe(named(label, name, f"{changes}: {listed}."),
+                                                    "Follow it to see when another bill does."),
+                            [bill_number(b) for b in bill_ids]) if bill_ids else
+                   describe(named(label, name, f"Every section of this {unit}. {count}."),
+                            "Follow it in Texas Bill Atlas to see when one does."))
     a = lambda value: escape(value, {'"': "&quot;"})
     body = [f"<h1>{escape(label)}{': ' + escape(name) if name else ''}</h1>",
             f'<p><a href="{a(target)}">Open {escape(label)} in Texas Bill Atlas</a> to follow it: anything a bill '
