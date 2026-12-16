@@ -21,6 +21,8 @@ hours old.
 - **Near you**: your House member and Senator, their bills, and bills naming your county or city. Location stays in
   the browser.
 - Member pages for every legislator, with tenure, district and bills by role.
+- **Articles**: short, plain-language write-ups of bills, linked from each bill's page and from the pages of its
+  authors and sponsors. To add one, see [src/articles/index.js](src/articles/index.js).
 - No accounts. Watchlists, followed legislators and saved searches live in the browser, and can move by link, file
   or an optional private sync link. Every bill and legislator has an RSS feed.
 
