@@ -216,8 +216,6 @@ class _Worker:
         errors = []
         try:
             context.clock.set_fixed_time(datetime.fromisoformat(self.captured_at.replace("Z", "+00:00")))
-            context.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
-            context.route("https://fonts.gstatic.com/**", lambda r: r.fulfill(status=404, body=""))
             context.route("https://geocoding.geo.census.gov/**", lambda r: r.abort())
             # The random and one-per-session decorations (armadillo, sine die petals, warbler flight) would land in some
             # snapshots and not others; mark them seen, as the app does after showing them once.

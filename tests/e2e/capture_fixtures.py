@@ -64,8 +64,6 @@ def main() -> int:
             browser = harness.launch(p)
             ctx = browser.new_context(viewport={"width": 1366, "height": 900})
             ctx.route("**/live/**", record)
-            ctx.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
-            ctx.route("https://fonts.gstatic.com/**", lambda r: r.fulfill(status=404, body=""))
             ctx.add_init_script("localStorage.setItem('tx-bill-atlas-disclaimer-v1','x');")
             page = ctx.new_page()
             page.goto(site.base + "#all", wait_until="networkidle")

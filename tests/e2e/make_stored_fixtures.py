@@ -49,8 +49,6 @@ def main() -> int:
         ctx = browser.new_context(viewport={"width": 1366, "height": 900}, locale="en-US", timezone_id="America/Chicago",
                                   geolocation=AUSTIN, permissions=["geolocation"], accept_downloads=True)
         ctx.clock.set_fixed_time(captured_at)
-        ctx.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
-        ctx.route("https://fonts.gstatic.com/**", lambda r: r.fulfill(status=404, body=""))
         ctx.route("https://geocoding.geo.census.gov/**", lambda r: r.abort())
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))

@@ -194,6 +194,27 @@ class EntryPointTests(unittest.TestCase):
         self.assertNotEqual(first['boot.js'], second['boot.js'])
         self.assertEqual(first['app.css'], second['app.css'])
 
+    def test_fonts_are_published_beside_app_css(self):
+        files = deploy.entry_points(bundle({'src/fonts/a-latin-wght-normal.woff2': b'wOF2'}), 'a' * 16)
+        self.assertEqual(files['fonts/a-latin-wght-normal.woff2'], b'wOF2')
+        self.assertEqual(files['app.css'], b'body{}')
+
+    def test_every_font_the_stylesheet_names_is_published_for_both_stylesheets(self):
+        # styles.css is served at assets/<digest>/styles.css (the app) and as /app.css (static pages); a relative url()
+        # must find its file beside both.
+        published = deploy.release_files(tracked_files())
+        sources = {name: (ROOT / name).read_bytes() for name in published if name.startswith('src/')}
+        urls = set(re.findall(r'url\(([^)]+)\)', sources['src/styles.css'].decode()))
+        fonts = {url for url in urls if url.endswith('.woff2')}
+        self.assertTrue(fonts)
+        _, versioned = deploy.versioned_assets(sources | {'index.html': INDEX})
+        digest = next(name.split('/')[1] for name in versioned if name.startswith('assets/'))
+        root = deploy.entry_points(sources, digest)
+        for url in fonts:
+            self.assertFalse(url.startswith(('/', 'http', "'", '"')), url)
+            self.assertIn(f'assets/{digest}/{url}', versioned)
+            self.assertIn(url, root)
+
 
 SHELL_INDEX = (b'<div class="page-heading"><div><!--heading--><h1>x</h1><!--/heading--></div></div>\n'
                b'<!--head--><title>x</title><!--/head-->\n' + INDEX
