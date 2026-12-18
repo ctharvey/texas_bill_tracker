@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,9 @@ DATA_FILES = ('data/members.json', 'data/geo/districts.json', 'data/geo/house.js
 SNAPSHOT = 'data/bills.json'
 KEEP_RELEASES = 10
 ASSETS = 'assets'
+# Days an assets/<digest>/ folder stays published after its release is replaced (#58): Googlebot renders pages well
+# after fetching the HTML and was getting 404s on JS and CSS when only the previous release's folder was kept.
+ASSET_DAYS = 30
 PAGE_REFERENCES = ('./src/styles.css', './src/app.js')
 # Stable URLs the app shell and its lazy-loaded code can rely on, unlike assets/<digest>/.
 ENTRY_POINTS = ('app.css', 'boot.js')
@@ -107,15 +111,42 @@ def shell_page(index: bytes) -> bytes:
     return page
 
 
-def carry_previous_assets(current: Path, staging: Path, digest: str) -> None:
-    # A page loaded from the previous release may still be fetching its assets when current switches.
+def link_or_copy(source: str, target: str) -> None:
+    """Hard-link an asset file (they are never changed in place), copying where the filesystem refuses."""
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
+def carry_recent_assets(current: Path, staging: Path, digest: str, now: float | None = None,
+                        days: int = ASSET_DAYS) -> None:
+    """Keep every assets/<digest>/ folder that stopped being live less than `days` ago.
+
+    Google renders a page some time after it fetched the HTML, and a browser may still be loading the previous
+    release when current switches, so both need the folder that page named. A folder's mtime is the time it stopped
+    being live: the outgoing release's own folder is stamped now, and copytree keeps the stamp on later carries.
+    Files are hard-linked, so a folder costs its bytes once however many releases keep it."""
+    now = time.time() if now is None else now
     try:
         index = (current / 'index.html').read_text(encoding='utf-8')
     except OSError:
         return
     match = re.search(r'\./' + ASSETS + r'/([0-9a-f]{16})/app\.js', index)
-    if match and match.group(1) != digest and (current / ASSETS / match.group(1)).is_dir():
-        shutil.copytree(current / ASSETS / match.group(1), staging / ASSETS / match.group(1))
+    outgoing = match.group(1) if match else None
+    try:
+        folders = [p for p in (current / ASSETS).iterdir() if p.is_dir() and re.fullmatch(r'[0-9a-f]{16}', p.name)]
+    except OSError:
+        return
+    for folder in folders:
+        if folder.name == digest:
+            continue
+        if folder.name != outgoing and now - folder.stat().st_mtime > days * 86400:
+            continue
+        target = staging / ASSETS / folder.name
+        shutil.copytree(folder, target, copy_function=link_or_copy)
+        if folder.name == outgoing:
+            os.utime(target, (now, now))
 
 
 # Server jobs, and the paths in main each one runs or reads. After a publish that changes any of them the deployer
@@ -214,7 +245,7 @@ def main() -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
                 path.chmod(0o644)
-            carry_previous_assets(current, staging, digest)
+            carry_recent_assets(current, staging, digest)
             # Server-written data (live/bills.json, live/luna/tags.json) outlives releases.
             (staging / 'live').symlink_to(Path('..') / '..' / 'live', target_is_directory=True)
             if not release.exists():

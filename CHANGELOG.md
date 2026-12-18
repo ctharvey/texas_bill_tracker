@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-11
+- Old script and style folders stay up for 30 days after a deploy (#58). The deployer kept only the previous release's `assets/<digest>/` folder, so Googlebot, which renders a page some time after fetching it, got about 50 to 80 404s a week on JS and CSS. Each release now carries every folder replaced in the last 30 days (`ASSET_DAYS` in `scripts/deploy_static.py`; a folder's mtime records when it was replaced), hard-linked, so a folder's ~0.7 MB is stored once however many releases keep it. Live once the deployer is reinstalled in `/usr/local/lib/texas-bill-atlas/` and a new commit is published.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
