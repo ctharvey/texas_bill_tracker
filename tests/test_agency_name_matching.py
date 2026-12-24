@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from atlas.extraction import extract_bill as detailed  # noqa: E402
 from atlas.review.publish import agencies as review_publish_agencies  # noqa: E402
 
-NAMES = {a["id"]: a["name"] for a in detailed.load_registry() if a["id"] != "all-state-agencies"}
+NAMES = {a["id"]: a["name"] for a in detailed.load_publish_registry() if a["id"] != "all-state-agencies"}
 
 
 def agency(name, registry_id=None, impact="direct"):
@@ -31,6 +31,34 @@ class NameKeyTests(unittest.TestCase):
     def test_listed_names_do_not_collide(self):
         keys = [review_publish_agencies.agency_name_key(n) for n in NAMES.values()]
         self.assertEqual(len(keys), len(set(keys)))
+
+
+class Issue25NameTests(unittest.TestCase):
+    """#25: names Luna gave without an id (live tags, 2026-12-12) that now get one when tags are published."""
+
+    def test_name_only_bodies_get_their_id(self):
+        for name, registry_id in [("Legislative Redistricting Board", "legislative-redistricting-board"),
+                                  ("University Interscholastic League", "uil"),
+                                  ("Texas Maternal Mortality and Morbidity Review Committee", "mmmrc"),
+                                  ("Texas Indigent Defense Commission", "tidc"),
+                                  ("Texas Council for Developmental Disabilities", "tcdd"),
+                                  ("Texas School Safety Center", "school-safety-center"),
+                                  ("Correctional Managed Health Care Committee", "cmhcc"),
+                                  ("Texas Forensic Science Commission", "forensic-science-commission"),
+                                  ("Brazos River Authority", "brazos-river-authority"),
+                                  ("Lower Colorado River Authority", "lcra"),
+                                  ("Nueces River Authority", "nueces-river-authority"),
+                                  ("Trinity River Authority of Texas", "trinity-river-authority")]:
+            self.assertEqual(named(name), registry_id, name)
+
+    def test_other_names_link_to_listed_agencies(self):
+        for name, registry_id in [("Public Safety Commission", "dps"), ("Texas Juvenile Justice Board", "tx-juvenile"),
+                                  ("Commissioner of Insurance", "tdi"), ("Adjutant General", "tmd"),
+                                  ("Title IV-D agency", "attorney-general"), ("Texas Lottery Commission", "tdlr")]:
+            self.assertEqual(named(name), registry_id, name)
+
+    def test_a_body_a_bill_would_create_stays_unmapped(self):
+        self.assertIsNone(named("Texas Redistricting Commission"))
 
 
 class UnmappedNameTests(unittest.TestCase):

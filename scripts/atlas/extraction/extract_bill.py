@@ -71,6 +71,22 @@ def load_registry(path: Path = TAXONOMY_LISTS) -> list[dict]:
     return list(registry.values())
 
 
+def load_publish_registry(path: Path = TAXONOMY_LISTS) -> list[dict]:
+    """The agency register plus `agencies_name_only`: what published tags may name. Name-only bodies are matched by
+    name at publish time (atlas.review.publish.agencies) and are never sent to Luna: load_registry() is part of every
+    request, so adding to it would make every stored review due again (#25)."""
+    registry = list(load_registry(path))  # a new list: callers (and tests) may hold the one load_registry returned
+    known = {a["id"] for a in registry}
+    for pair in load_taxonomy_lists(path).get("agencies_name_only") or []:
+        if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(x, str) and x for x in pair):
+            raise ValueError("Invalid agency pair")
+        if pair[0] in known:
+            raise ValueError(f"Duplicate agency id {pair[0]}")
+        known.add(pair[0])
+        registry.append({"id": pair[0], "name": pair[1]})
+    return registry
+
+
 def document_from_pages(bill_id: str, session: str, version: str, pages: list[str]) -> dict:
     if not re.fullmatch(r"(?:HB|SB|HJR|SJR|HCR|SCR|HR|SR)[1-9]\d{0,4}", bill_id):
         raise ValueError("Invalid bill ID")
