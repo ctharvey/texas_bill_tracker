@@ -15,7 +15,7 @@ export function parseStaticView(value){
   if(kind==='bill')return BILL_ID.test(key)?{kind,key}:null;
   if(kind==='member')return MEMBER_CODE.test(key)?{kind,key}:null;
   if(kind==='about')return ABOUT.has(key)?{kind,key}:null;
-  if(kind==='page')return key==='home'||key==='today'||key==='laws'?{kind,key}:null;
+  if(kind==='page')return key==='home'||key==='today'||key==='laws'||key==='priority'?{kind,key}:null;
   if(kind==='agency')return AGENCY_ID.test(key)?{kind,key}:null;
   if(kind==='topic')return TOPIC_SLUG.test(key)?{kind,key}:null;
   if(kind==='code')return LAW_CODE.test(key)?{kind,key}:null;

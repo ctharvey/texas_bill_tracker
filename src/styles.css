@@ -902,6 +902,8 @@ a.stat-tile:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--surface
 .static-page{padding-top:24px}.static-page h1{font:var(--head-weight) clamp(22px,2.6vw,30px)/1.25 var(--font-head);letter-spacing:-.03em;margin:0 0 16px;text-wrap:balance}.static-page dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;font-size:var(--fs-xs);margin:0 0 18px}.static-page dt{font-weight:700;color:color-mix(in srgb,var(--ink) 70%,var(--surface))}.static-page dd{margin:0}.static-page p,.static-page li{font-size:var(--fs-sm);line-height:1.6}.static-page a{color:var(--teal);text-decoration:underline}
 @media(max-width:760px){.method-grid{grid-template-columns:1fr}}
 .method-grid{grid-template-columns:minmax(0,760px)}
+/* Priority bills (features/priority): one method card per list. */
+.priority-list h3 .status-pill{margin-left:6px;vertical-align:middle}.priority-items{padding-left:22px;font-size:var(--fs-xs);line-height:1.7;margin:10px 0 0}.priority-sources{margin-top:10px!important}.priority-past{margin-top:34px}
 @media(max-width:760px){.sharing-options{grid-template-columns:1fr}.static-page dl{grid-template-columns:1fr;gap:2px}.static-page dd{margin-bottom:8px}}
 @media(max-width:600px){
   .hearing-guide ol{grid-template-columns:1fr}

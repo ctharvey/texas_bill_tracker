@@ -80,7 +80,7 @@ test('every old #view link opens the same view as its path', () => {
   const old = {home: '', today: '#today', all: '#all?topic=Water&sort=latest', local: '#local', watchlist: '#watchlist?party=D',
     following: '#following', agencies: '#agencies', review: '#review', method: '#method', saving: '#saving', export: '#export',
     data: '#data', bill: '#bill?id=hb5', statute: '#statute?law=PE&sec=46.06', member: '#member?code=A4395', agency: '#agency?id=tceq', topic: '#topic?slug=energy-and-utilities',
-    laws: '#laws', lawcode: '#lawcode?law=PE'};
+    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority'};
   assert.deepEqual(Object.keys(old).sort(), [...VIEWS].sort());
   for (const [view, hash] of Object.entries(old)) {
     const p = parseLocation('/', hash);

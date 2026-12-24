@@ -18,6 +18,7 @@ import {dataMarkup} from '../src/features/pages/data.js';
 import {ABOUT_HEADINGS, PAGE_HEADINGS} from '../src/features/pages/headings.js';
 import {homeMarkup, todayRow} from '../src/features/home/view.js';
 import {todayMarkup} from '../src/features/today/view.js';
+import {priorityMarkup} from '../src/features/priority/view.js';
 import {reviewParts} from '../src/features/review/view.js';
 
 export const SITE = 'https://billatlas.org/';
@@ -438,7 +439,8 @@ export function atTime(iso, draw) {
   try { return draw(); } finally { globalThis.Date = Real; }
 }
 
-// Home and Today as a first-time visitor's app draws them at the snapshot's time (nothing watched or followed).
+// Home, Today and Priority bills as a first-time visitor's app draws them at the snapshot's time (nothing watched or
+// followed).
 export function viewPages({bills, snapshot, tags = null, roster = null, status = null}) {
   const keys = ['bills', 'meta', 'luna', 'roster', 'reviewStatus', 'todayTopic', 'todayLimit', 'todayAllTopics'];
   const saved = Object.fromEntries(keys.map(k => [k, state[k]]));
@@ -450,7 +452,8 @@ export function viewPages({bills, snapshot, tags = null, roster = null, status =
   try {
     const page = (view, html) => ({view, path: view === 'home' ? '/' : routeForView(view).path, heading: PAGE_HEADINGS[view],
       description: routeForView(view).description || '', html});
-    return atTime(snapshot.generated_at, () => [page('home', homeMarkup()), page('today', todayMarkup({todayRow}))]);
+    return atTime(snapshot.generated_at, () => [page('home', homeMarkup()), page('today', todayMarkup({todayRow})),
+      page('priority', priorityMarkup())]);
   } finally { Object.assign(state, saved); }
 }
 
