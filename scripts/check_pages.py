@@ -127,7 +127,8 @@ def ld_types(blocks: list[str]) -> list[str]:
 EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation", "BreadcrumbList"),
                "member": ("ProfilePage", "BreadcrumbList"), "topic": ("CollectionPage", "BreadcrumbList"),
                "agency": ("CollectionPage", "BreadcrumbList"), "about": ("BreadcrumbList",),
-               "today": ("BreadcrumbList",), "agencies": ("CollectionPage", "BreadcrumbList"),
+               "today": ("BreadcrumbList",), "priority-bills": ("BreadcrumbList",),
+               "agencies": ("CollectionPage", "BreadcrumbList"),
                "bills": ("CollectionPage", "BreadcrumbList"), "": ("WebSite",)}
 
 
@@ -269,7 +270,7 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
     parts = rel.split("/")
     if rel == "home":
         return site
-    if rel in ("today", "agencies", "explorer", "review"):
+    if rel in ("today", "agencies", "explorer", "review", "priority-bills"):
         return f"{site}{rel}"
     if rel == "bills":
         return f"{site}bills"

@@ -12,7 +12,7 @@ export const ROUTES = [
   {view: 'following', path: '/following', indexable: false, description: 'The legislators, laws and searches you follow, saved in this browser.'},
   {view: 'agencies', path: '/agencies', indexable: true, description: 'Texas state agencies and the bills in the 90th Legislature that could affect each one.'},
   {view: 'laws', path: '/law', indexable: true, description: 'The codes of Texas law, every chapter of each, and the chapters bills in the 90th Legislature would change.'},
-  {view: 'priority', path: '/priority-bills', indexable: true, description: 'Priority bills of the Texas Lieutenant Governor and House Speaker, and the Governor’s emergency items, for the 90th Legislature in 2027.'},
+  {view: 'priority', path: '/priority-bills', indexable: true, title: 'Texas priority bills, 2027 session', description: 'Priority bills of the Texas Lieutenant Governor and House Speaker, and the Governor’s emergency items, for the 90th Legislature in 2027.'},
   {view: 'bills', path: '/bills', indexable: true, description: 'Every bill and resolution filed in the 90th Texas Legislature, by number, in pages of 100.'},
   {view: 'review', path: '/review', indexable: false, ownCanonical: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
   {view: 'method', path: '/about/method', indexable: true, description: 'How Texas Bill Atlas reads the official record, tags bills and shows hearing progress and author prominence.'},

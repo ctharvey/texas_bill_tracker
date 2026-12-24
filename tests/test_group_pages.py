@@ -160,7 +160,7 @@ VIEWS = [{'view': 'home', 'path': '/', 'heading': ['This session, at a glance.',
          {'view': 'today', 'path': '/today', 'heading': ['Today at the Lege.', 'Bills with a recorded action that day.'],
           'description': 'Every Texas bill with a recorded action today.', 'html': '<div class="section-head">Today</div>'},
          {'view': 'priority', 'path': '/priority-bills', 'heading': ['Priority bills.', 'Leadership priority lists.'],
-          'description': 'Priority bills of the 90th Legislature.', 'html': '<div class="section-head">Priority</div>'},
+          'title': 'Texas priority bills, 2027 session', 'description': 'Priority bills of the 90th Legislature.', 'html': '<div class="section-head">Priority</div>'},
          {'view': 'priority', 'path': '/priority', 'heading': ['x', 'y'], 'html': '<p>wrong path</p>'},
          {'view': 'today', 'path': '/elsewhere', 'heading': ['x', 'y'], 'html': '<p>wrong path</p>'},
          {'view': 'explorer', 'path': '/explorer', 'heading': ['x', 'y'], 'html': '<p>not a static view</p>'}]
@@ -193,7 +193,7 @@ class HomeAndToday(unittest.TestCase):
         feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
         page = (self.tmp / 'priority-bills.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/priority-bills">', page)
-        self.assertIn('<title>Priority bills · Bill Atlas</title>', page)
+        self.assertIn('<title>Texas priority bills, 2027 session · Bill Atlas</title>', page)
         self.assertIn('data-static-view="page:priority"', page)
         self.assertIn('<div class="section-head">Priority</div>', page)
 

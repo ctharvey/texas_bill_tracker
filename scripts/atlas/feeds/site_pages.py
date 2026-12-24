@@ -199,8 +199,9 @@ def view_page(entry: dict, shell: str, site: str = SITE) -> str:
         head = pages.slot_text(shell, "head").rstrip("\n") + "\n" + page_head.jsonld_script(page_head.website(site)) + "\n"
     else:
         url, name = site + VIEW_PAGES[view].lstrip("/"), title.rstrip(".")
+        page_title = entry.get("title") or name  # A search title (routes.js); the breadcrumb keeps the heading.
         description = clip(entry.get("description") or subtitle, SHARE_DESCRIPTION_MAX)
-        head = page_head.head_html(title=name, description=description, url=url, image=f"{site}{SITE_CARD}",
+        head = page_head.head_html(title=page_title, description=description, url=url, image=f"{site}{SITE_CARD}",
                                    jsonld=(page_head.breadcrumbs(site, [(name, url)]),))
     heading = f'<h1 id="page-title">{escape(title)}</h1><p id="page-subtitle">{escape(subtitle)}</p>'
     content = f"\n{entry['html']}\n"

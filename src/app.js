@@ -25,6 +25,7 @@ import {stageFiles} from './features/stages/view.js';
 import {priorityMarkup} from './features/priority/view.js';
 import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.js';
 import {TYPE_NAME} from './core/ranges.js';
+import {routeForView} from './core/routes.js';
 import {exportMarkup} from './features/export/view.js';
 import {methodMarkup} from './features/pages/method.js';
 import {savingMarkup} from './features/pages/saving.js';
@@ -299,7 +300,7 @@ function pageHead(view){
   if(view==='bills')return billsHead();
   if(view==='billrange'&&rangeTitle())return rangeHead(rangeTitle(),TYPE_NAME[state.billRange.split('-')[0]]);
   if(view==='lawcode'&&LAW_CODE_NAMES[state.lawCode])return lawCodeHead(LAW_CODE_NAMES[state.lawCode]);
-  if(['today','method','saving','data','priority'].includes(view))return headingHead(viewHeading(view)[0]);
+  if(['today','method','saving','data','priority'].includes(view))return headingHead(routeForView(view)?.title||viewHeading(view)[0]);
   return {title:PAGE_NAMES[view]||'Bill explorer',description:null};
 }
 runtime.pageHead=pageHead;

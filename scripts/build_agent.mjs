@@ -451,6 +451,7 @@ export function viewPages({bills, snapshot, tags = null, roster = null, status =
     todayTopic: '', todayLimit: 100, todayAllTopics: false});
   try {
     const page = (view, html) => ({view, path: view === 'home' ? '/' : routeForView(view).path, heading: PAGE_HEADINGS[view],
+      ...(routeForView(view).title ? {title: routeForView(view).title} : {}),
       description: routeForView(view).description || '', html});
     return atTime(snapshot.generated_at, () => [page('home', homeMarkup()), page('today', todayMarkup({todayRow})),
       page('priority', priorityMarkup())]);

@@ -141,6 +141,7 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(cp.fixture_address(root / 'law/PE/46.06.html', root, cp.SITE), 'https://billatlas.org/law/PE/46.06')
         self.assertEqual(cp.fixture_address(root / 'law/PE/46.html', root, cp.SITE), 'https://billatlas.org/law/PE/46')
         self.assertEqual(cp.fixture_address(root / 'law/PE/46A.html', root, cp.SITE), 'https://billatlas.org/law/PE/46A')
+        self.assertEqual(cp.fixture_address(root / 'priority-bills.html', root, cp.SITE), 'https://billatlas.org/priority-bills')
 
     def test_topic_and_agency_fixture_addresses(self):
         root = Path('/share')
