@@ -148,8 +148,55 @@ def main_commit() -> str | None:
         return None
 
 
+# The last commit whose refresh was requested (#35). It is written only after that commit's markers, so a crash
+# anywhere between moving main and leaving the markers is repeated on the next run instead of lost: diffing from the
+# old main would find nothing once main had moved. Markers are idempotent, so repeating a request does no harm.
+REFRESH_BASE = 'refresh-base'
+COMMIT = re.compile(r'[0-9a-f]{40}')
+
+
+def refresh_base(fallback: str | None) -> str | None:
+    """The commit to diff from. None (refresh every job) when the file is unreadable or holds no commit id.
+
+    A missing file is the first run after this was released: the old main is used, as before, so the release does
+    not rerun every job once. A missing main as well means an unknown history, and refreshes everything.
+    """
+    path = STATE / REFRESH_BASE
+    try:
+        text = path.read_text(encoding='ascii').strip()
+    except FileNotFoundError:
+        return fallback
+    except (OSError, UnicodeDecodeError):
+        return None
+    return text if COMMIT.fullmatch(text) else None
+
+
+def record_refresh_base(commit: str) -> None:
+    """Remember commit as requested. Only the commit main now names is ever written, so the base can never move to
+    a commit other than the published one, ahead of it or behind it."""
+    if main_commit() != commit:
+        print('Refresh base not moved: main is not', commit)
+        return
+    path = STATE / REFRESH_BASE
+    try:
+        if path.read_text(encoding='ascii').strip() == commit:
+            return
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        temporary = path.with_name(f'.{REFRESH_BASE}.tmp')
+        temporary.write_text(commit + '\n', encoding='ascii')
+        os.replace(temporary, path)
+    except OSError as error:
+        print('Refresh base not recorded:', type(error).__name__)  # The next run requests the same jobs again.
+
+
 def request_refresh(previous: str | None, commit: str) -> None:
-    """Call after refs/heads/main moved to commit, so a job started from the marker runs the new code."""
+    """Call after refs/heads/main moved to commit, so a job started from the marker runs the new code.
+
+    previous is the last commit whose refresh was requested (refresh_base). The base moves to commit only once every
+    marker is written; a failure leaves it, so the next two-minute run asks again.
+    """
     if previous == commit:
         return
     try:
@@ -166,6 +213,7 @@ def request_refresh(previous: str | None, commit: str) -> None:
         print('Refresh request failed:', type(error).__name__)  # Never fail a publish; the hourly timers catch up.
         return
     print('Refresh requested:', ' '.join(jobs) or 'none')
+    record_refresh_base(commit)
 
 
 def git(*args: str) -> bytes:
@@ -183,7 +231,7 @@ def main() -> None:
         commit = git('rev-parse', '--verify', f'{CANDIDATE}^{{commit}}').decode().strip()
         release = ROOT / 'releases' / commit
         current = ROOT / 'current'
-        previous = main_commit()
+        previous = refresh_base(main_commit())
         if current.is_symlink() and current.resolve() == release:
             git('update-ref', 'refs/heads/main', commit)  # also heals a crash between publishing and this update
             print('Already current:', commit)

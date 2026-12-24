@@ -143,13 +143,35 @@ class BillPageLinks(unittest.TestCase):
         self.assertIn('<h2>Laws this bill changes</h2>', page)
         self.assertIn(f'<li>amends <a href="{SITE}law/PE/46.06">Penal Code § 46.06</a></li>', page)
         self.assertIn(f'<li>repeals <a href="{SITE}law/PE/46">Penal Code chapter 46</a></li>', page)
-        self.assertNotIn('Laws this bill changes', bill_page())
+
+    def test_jsonld_lists_the_laws_the_page_shows_and_no_others(self):
+        # #40: legislationChanges carries one entry per law link on the page, identified as each law page is.
+        links = feeds_law_chapters.bill_law_links(INDEX)
+        page = bill_page(laws=links['HB1'])
+        blocks = [json.loads(t) for t in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
+        bill = next(b for b in blocks if b['@type'] == 'Legislation')
+        self.assertEqual(bill['legislationChanges'], [
+            {'@type': 'Legislation', 'legislationIdentifier': 'Penal Code § 9.01',
+             'url': f'{SITE}law/PE/9.01'},
+            {'@type': 'Legislation', 'legislationIdentifier': 'Penal Code chapter 46',
+             'url': f'{SITE}law/PE/46'},
+            {'@type': 'Legislation', 'legislationIdentifier': 'Penal Code § 46.06',
+             'url': f'{SITE}law/PE/46.06'}])
+        for change in bill['legislationChanges']:
+            self.assertTrue(change['url'].startswith('https://billatlas.org/law/'), change['url'])
+            self.assertIn(f'href="{change["url"]}"', page)  # every entry is a link the reader sees
+        self.assertNotIn('legislationChanges', bill_page())  # no laws, no property
+        standalone = feeds_share.share_page(BILL, SITE, laws=links['HB1'])  # lists no laws, so states none
+        self.assertNotIn('legislationChanges', standalone)
+
 
     def test_laws_are_capped_with_a_count_of_the_rest(self):
         laws = [(f'law/PE/{i}.01', f'Penal Code § {i}.01', 'amends') for i in range(1, 106)]
         page = bill_page(laws=laws)
-        self.assertEqual(page.count('Penal Code §'), 100)
+        self.assertEqual(page.count('">Penal Code §'), 100)  # links in the list (the JSON-LD carries the same 100)
         self.assertIn('<p>and 5 more.</p>', page)
+        blocks = [json.loads(t) for t in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
+        self.assertEqual(len(next(b for b in blocks if b['@type'] == 'Legislation')['legislationChanges']), 100)
 
 
 class LawSectionLink(unittest.TestCase):
