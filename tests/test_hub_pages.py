@@ -63,7 +63,7 @@ class HubPages(unittest.TestCase):
     def test_agencies_is_indexed_and_links_every_agency_page(self):
         page = self.read('agencies.html')
         self.assertNotIn('name="robots"', page)
-        self.assertIn('<title>Texas state agencies · Texas Bill Atlas</title>', page)
+        self.assertIn('<title>Texas state agencies · Bill Atlas</title>', page)
         body = content(page)
         self.assertIn('2 Texas state agencies could be affected by bills in the 90th Texas Legislature.', body)
         # Most bills first; only bills in the snapshot count; an agency with none of them and a bad id are left out.
@@ -91,7 +91,7 @@ class HubPages(unittest.TestCase):
     def test_review_is_noindex_follow(self):
         page = self.read('review.html')
         self.assertIn('<meta name="robots" content="noindex, follow">', page)
-        self.assertIn('<title>Full-text review · Texas Bill Atlas</title>', page)
+        self.assertIn('<title>Full-text review · Bill Atlas</title>', page)
         self.assertIn('href="https://billatlas.org/about/method"', content(page))
 
     def test_missing_input(self):

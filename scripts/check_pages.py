@@ -38,6 +38,7 @@ FIXED = ["/", "/bill/HB1094", "/law/PE/46.06", "/law", "/law/PE"]
 SITEMAP = "live/sitemap.xml"
 MEMBER_FILE = re.compile(r"A\d{3,5}")  # member/<code>.html, served at /member/<code>/<slug>.
 MEMBER_SLUG = re.compile(r"/[a-z0-9-]{1,60}")
+BILL_RANGE = re.compile(r"(?:hb|sb|hjr|sjr|hcr|scr|hr|sr)/(?:1|[1-9][0-9]{0,2}00)")  # bills/<type>/<start>.html.
 GROUP_FILE = {"topic": re.compile(r"[a-z0-9][a-z0-9-]{0,79}"), "agency": re.compile(r"[a-z0-9][a-z0-9-]{0,40}"),
               "about": re.compile(r"method|saving|data")}
 
@@ -126,7 +127,8 @@ def ld_types(blocks: list[str]) -> list[str]:
 EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation", "BreadcrumbList"),
                "member": ("ProfilePage", "BreadcrumbList"), "topic": ("CollectionPage", "BreadcrumbList"),
                "agency": ("CollectionPage", "BreadcrumbList"), "about": ("BreadcrumbList",),
-               "today": ("BreadcrumbList",), "agencies": ("CollectionPage", "BreadcrumbList"), "": ("WebSite",)}
+               "today": ("BreadcrumbList",), "agencies": ("CollectionPage", "BreadcrumbList"),
+               "bills": ("CollectionPage", "BreadcrumbList"), "": ("WebSite",)}
 
 
 def expected_ld(url: str) -> tuple[str, ...]:
@@ -268,6 +270,10 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
     if rel == "home":
         return site
     if rel in ("today", "agencies", "explorer", "review"):
+        return f"{site}{rel}"
+    if rel == "bills":
+        return f"{site}bills"
+    if len(parts) == 3 and parts[0] == "bills" and BILL_RANGE.fullmatch(f"{parts[1]}/{parts[2]}"):  # /bills/hb/1000.
         return f"{site}{rel}"
     if len(parts) == 1:
         return f"{site}bill/{parts[0]}"

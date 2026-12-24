@@ -193,7 +193,7 @@ class HomeAndToday(unittest.TestCase):
         feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
         page = (self.tmp / 'priority-bills.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/priority-bills">', page)
-        self.assertIn('<title>Priority bills · Texas Bill Atlas</title>', page)
+        self.assertIn('<title>Priority bills · Bill Atlas</title>', page)
         self.assertIn('data-static-view="page:priority"', page)
         self.assertIn('<div class="section-head">Priority</div>', page)
 
