@@ -1,2 +1,4 @@
 scripts/vendor/** text eol=lf
 tests/e2e/fixtures/** -text
+# Concurrent changelog entries merge without conflicts
+.agent/CHANGELOG.md merge=union

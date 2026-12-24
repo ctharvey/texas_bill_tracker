@@ -10,7 +10,8 @@ from xml.sax.saxutils import escape
 import pages
 import page_head
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip,
+    sentence_case
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
@@ -80,7 +81,8 @@ def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str
     heading = (current[0] if current else "") or (f"Sec. {own}. {entry['h']}." if entry.get("h") else "")
     name = re.sub(r"^(?:Sec|Art)\.\s+\S+\.\s*", "", heading).rstrip(".").strip()
     label = law_label(code, number, code_name)
-    title = clip(f"{label}: {name}" if name else label, SHARE_TITLE_MAX)
+    title = clip(f"{law_title_label(code, number, code_name)}: {sentence_case(name)}" if name
+                 else law_title_label(code, number, code_name), SHARE_TITLE_MAX)
     bills = [b for b in entry.get("b") or [] if isinstance(b, list) and len(b) == 2 and BILL_ID.fullmatch(str(b[0]))]
     # Feeds are written only for law that bills change (write_law_feeds): no bills, no link.
     feed = f"{site}live/feeds/law/{code}-{number}.xml" if bills else ""
@@ -167,6 +169,16 @@ def law_label(code: str, number: str, code_name: str | None = None) -> str:
         article, section = number.split(".", 1)
         return f"Tex. Const. art. {article}, {chr(0xa7)} {section}"
     return f"{code_name or LAW_NAME.get(code, code)} {'Art.' if code == 'CR' else chr(0xa7)} {number}"
+
+
+def law_title_label(code: str, number: str, code_name: str | None = None) -> str:
+    """law_label as a page title says it, with "Texas" first: "Texas Penal Code § 22.01", "Texas Constitution art. 8,
+    § 1-b"."""
+    if code == "CN" and "." in number:
+        article, section = number.split(".", 1)
+        return f"Texas Constitution art. {article}, {chr(0xa7)} {section}"
+    label = law_label(code, number, code_name)
+    return label if label.startswith("Texas ") else f"Texas {label}"
 
 
 def law_feed(key: str, bills: list[tuple[dict, str]], site: str = SITE, reviews: dict | None = None,

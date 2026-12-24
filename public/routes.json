@@ -50,10 +50,22 @@
    "indexable": true
   },
   {
+   "view": "priority",
+   "path": "/priority-bills",
+   "match": "^/priority-bills$",
+   "indexable": true
+  },
+  {
+   "view": "bills",
+   "path": "/bills",
+   "match": "^/bills$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",
-   "indexable": true
+   "indexable": false
   },
   {
    "view": "method",
@@ -107,6 +119,12 @@
    "view": "topic",
    "path": "/topic/<slug>",
    "match": "^/topic/[a-z0-9][a-z0-9-]{0,79}$",
+   "indexable": true
+  },
+  {
+   "view": "billrange",
+   "path": "/bills/<type>/<start>",
+   "match": "^/bills/(hb|sb|hjr|sjr|hcr|scr|hr|sr)/(1|[1-9][0-9]{0,2}00)$",
    "indexable": true
   },
   {

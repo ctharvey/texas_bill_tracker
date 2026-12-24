@@ -140,7 +140,7 @@ class AboutPages(unittest.TestCase):
         page = (self.tmp / 'about' / 'method.html').read_text('utf-8')
         self.assertIn('data-static-view="about:method"', page)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/about/method">', page)
-        self.assertIn('<title>How the atlas works · Texas Bill Atlas</title>', page)
+        self.assertIn('<title>How the atlas works · Bill Atlas</title>', page)
         self.assertIn('<!--heading--><h1 id="page-title">How the atlas works.</h1><p id="page-subtitle">Signals &amp; '
                       'uncertainty.</p><!--/heading-->', page)
         self.assertNotIn('class="page-heading" hidden', page)
@@ -159,6 +159,9 @@ class AboutPages(unittest.TestCase):
 VIEWS = [{'view': 'home', 'path': '/', 'heading': ['This session, at a glance.', 'What changed.'], 'html': '<div class="home-top">Home</div>'},
          {'view': 'today', 'path': '/today', 'heading': ['Today at the Lege.', 'Bills with a recorded action that day.'],
           'description': 'Every Texas bill with a recorded action today.', 'html': '<div class="section-head">Today</div>'},
+         {'view': 'priority', 'path': '/priority-bills', 'heading': ['Priority bills.', 'Leadership priority lists.'],
+          'title': 'Texas priority bills, 2027 session', 'description': 'Priority bills of the 90th Legislature.', 'html': '<div class="section-head">Priority</div>'},
+         {'view': 'priority', 'path': '/priority', 'heading': ['x', 'y'], 'html': '<p>wrong path</p>'},
          {'view': 'today', 'path': '/elsewhere', 'heading': ['x', 'y'], 'html': '<p>wrong path</p>'},
          {'view': 'explorer', 'path': '/explorer', 'heading': ['x', 'y'], 'html': '<p>not a static view</p>'}]
 
@@ -169,8 +172,8 @@ class HomeAndToday(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
 
     def test_home_keeps_the_shells_own_head(self):
-        self.assertEqual(feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL), ['today'])
-        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ['home.html', 'today.html'])
+        self.assertEqual(feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL), ['today', 'priority-bills'])
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ['home.html', 'priority-bills.html', 'today.html'])
         home = (self.tmp / 'home.html').read_text('utf-8')
         self.assertIn(pages.slot_text(SHELL, 'head'), home)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/">', home)
@@ -182,9 +185,17 @@ class HomeAndToday(unittest.TestCase):
         feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
         today = (self.tmp / 'today.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/today">', today)
-        self.assertIn('<title>Today at the Lege · Texas Bill Atlas</title>', today)
+        self.assertIn('<title>Today at the Lege · Bill Atlas</title>', today)
         self.assertIn('data-static-view="page:today"', today)
         self.assertEqual(today.count('rel="canonical"'), 1)
+
+    def test_priority_bills_is_named_for_its_path(self):
+        feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=SHELL)
+        page = (self.tmp / 'priority-bills.html').read_text('utf-8')
+        self.assertIn('<link rel="canonical" href="https://billatlas.org/priority-bills">', page)
+        self.assertIn('<title>Texas priority bills, 2027 session · Bill Atlas</title>', page)
+        self.assertIn('data-static-view="page:priority"', page)
+        self.assertIn('<div class="section-head">Priority</div>', page)
 
     def test_nothing_without_the_shell_or_the_file(self):
         self.assertEqual(feeds_site_pages.write_view_pages({'views': VIEWS}, self.tmp, shell=None), [])

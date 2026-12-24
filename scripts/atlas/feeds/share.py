@@ -15,11 +15,13 @@ import pages
 import page_head
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SESSION_YEAR, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS,
+    bill_number, bill_subject, clip
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.statutes.parse import _latest_text, plain_text
 from atlas.feeds.members import bill_member_paths
+from atlas.feeds.ranges import range_key, range_label, range_path
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -167,6 +169,10 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         links.append(f'<li><a href="{a(full)}">Full bill text ({escape(name)}), Markdown copy of the official file</a></li>')
     links += [f'<li><a href="{a(f"{AGENT_SITE}bills/{bill_id}.md")}">Record, history and review for AI agents</a></li>',
               f'<li><a href="{a(official)}">Official bill history on Texas Legislature Online</a></li>']
+    key = range_key(bill_id) if in_app else None  # The bill-number pages exist only inside the shell.
+    if key:
+        out.append(f'<p>More bills by number: <a href="{a(f"{site}{range_path(key)}")}">{escape(range_label(key))}</a>'
+                   f' · <a href="{a(f"{site}bills")}">all bills by number</a>.</p>')
     out += ["<h2>Links</h2>", "<ul>\n" + "\n".join(links) + "\n</ul>",
             "<p>Texas Bill Atlas is an independent research tool, not an official state website.</p>"]
     return "\n".join(out)
@@ -183,7 +189,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     url, target = f"{site}bill/{bill_id}", f"{site}#bill?id={bill_id}"
-    title = clip(f"{bill_number(bill_id)}: {caption}", SHARE_TITLE_MAX)
+    title = clip(f"Texas {bill_number(bill_id)} ({SESSION_YEAR}): {bill_subject(caption)}", SHARE_TITLE_MAX)
     # The official caption is in the title; an AI-written line is labelled as one.
     description = clip(f"AI summary: {headline}" if headline else caption, SHARE_DESCRIPTION_MAX)
     # The bill's own card once the drawer has made it (the version in the URL is the one on disk), else the site card.
@@ -193,8 +199,11 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     # /bill/<ID>?c=<version> address. The canonical link stays plain for search engines.
     og_url = f"{url}?c={image_v}" if image_v else url
     markdown = f'<link rel="alternate" type="text/markdown" href="{page_head.attr(f"{AGENT_SITE}bills/{bill_id}.md")}">'
-    jsonld = (legislation_jsonld(bill, site),
-              page_head.breadcrumbs(site, [("Bill explorer", f"{site}explorer"), (bill_number(bill_id), url)]))
+    # Inside the shell the bill-number pages exist (ranges.py), so the trail runs through its range of 100.
+    key = range_key(bill_id) if shell is not None else None
+    trail = ([("Bills by number", f"{site}bills"), (range_label(key), f"{site}{range_path(key)}")] if key
+             else [("Bill explorer", f"{site}explorer")])
+    jsonld = (legislation_jsonld(bill, site), page_head.breadcrumbs(site, [*trail, (bill_number(bill_id), url)]))
     head_args = dict(title=title, description=description, url=url, image=image, image_alt=image_alt, og_url=og_url,
                      jsonld=jsonld)
     if shell is not None:
