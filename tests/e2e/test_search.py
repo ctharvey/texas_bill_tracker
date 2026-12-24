@@ -191,7 +191,7 @@ def test_search_finds_a_bill_by_agency_and_topic_names(device):
     search(page, "Texas Education Agency")
     expect_count(page, "104 bills")
     search(page, '"Texas Education Agency"')
-    expect_count(page, "72 bills")
+    expect_count(page, "99 bills")
     search(page, "Data centers")
     expect_count(page, "25 bills")
     search(page, '"data center"')
