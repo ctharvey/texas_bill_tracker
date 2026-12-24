@@ -512,7 +512,7 @@ class SharePageTests(unittest.TestCase):
         page = feeds_share.share_page(self.BILL)
         self.assertEqual(self.meta(page, 'og:url'), 'https://billatlas.org/bill/HB486')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/bill/HB486">', page)
-        self.assertTrue(self.meta(page, 'og:title').startswith('HB 486: Relating to the &quot;salvage&quot; of wildlife &lt;killed&gt;'))
+        self.assertTrue(self.meta(page, 'og:title').startswith('Texas HB 486 (2027): &quot;salvage&quot; of wildlife &lt;killed&gt;'))
         self.assertNotIn('<killed>', page)
         self.assertEqual(self.meta(page, 'og:image'), 'https://billatlas.org/social-card.png')
         self.assertEqual(self.meta(page, 'twitter:card'), 'summary_large_image')

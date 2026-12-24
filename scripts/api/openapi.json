@@ -157,6 +157,25 @@
         "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
       }
     },
+    "/live/caselaw/index.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getCaselawIndex",
+        "summary": "Count of indexed Texas court decisions citing each current statute section",
+        "description": "Format texas-bill-caselaw-v1: release_id, coverage_label, list_cap and counts (section key such as \"PE 46.06\" or \"CN 1.19\" to the number of distinct indexed decisions with an explicit citation). A key absent from counts has unknown or excluded coverage; 0 means an eligible section with no matches. Counts are citations found in the indexed published opinions, not holdings. 404 when no caselaw release is published.",
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/live/caselaw/releases/{release_id}/sections/{code}-{section}.json": {
+      "servers": [{"url": "https://billatlas.org"}],
+      "get": {
+        "operationId": "getCaselawSection",
+        "summary": "The newest indexed decisions citing one statute section",
+        "description": "Use the release_id from /live/caselaw/index.json. Fields: key, total (uncapped decision count), list_cap, and decisions (case_name, citation, court, decided, precision, url), newest first with unknown dates last. Exists only for keys with a positive count.",
+        "parameters": [{"name": "release_id", "in": "path", "required": true, "description": "release_id from the caselaw index", "schema": {"type": "string", "pattern": "^[0-9a-f]{16}$"}}, {"name": "code", "in": "path", "required": true, "description": "Code abbreviation, e.g. PE or CN", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}, {"name": "section", "in": "path", "required": true, "description": "Section, e.g. 46.06 (for CN, article.section, e.g. 1.19)", "schema": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,40}$"}}],
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}, "404": {"description": "Not found", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
     "/live/brackets/index.json": {
       "servers": [{"url": "https://billatlas.org"}],
       "get": {
