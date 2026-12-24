@@ -155,7 +155,7 @@ def test_moving_in_the_app_writes_the_new_pages_head(device, site_pages):
     expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", f"{SITE}/bill/{bill}")
     expect(page.locator('meta[property="og:url"]')).to_have_attribute("content", f"{SITE}/bill/{bill}")
     expect(page.locator('meta[name="robots"]')).to_have_count(0)
-    page.locator('[data-view="all"]').first.click()  # The explorer: filterable, so not indexed.
+    page.locator('[data-view="all"]').first.click()  # The explorer: filterable, so not indexed, but named as itself (#56).
     expect(page).to_have_title("Bill explorer · Bill Atlas")
     expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, follow")
-    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", f"{SITE}/")
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", f"{SITE}/explorer")
