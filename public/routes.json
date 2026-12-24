@@ -59,7 +59,7 @@
    "view": "review",
    "path": "/review",
    "match": "^/review$",
-   "indexable": true
+   "indexable": false
   },
   {
    "view": "method",

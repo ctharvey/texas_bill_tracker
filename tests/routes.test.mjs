@@ -133,9 +133,13 @@ test('canonical, robots and description come from the route table', () => {
   assert.equal(pageMeta('member', '/member/A4395/kyle-alders').canonical, `${site}/member/A4395/kyle-alders`);
   assert.equal(pageMeta('home', '/').description, null);  // index.html's own description stays.
   // Personal and filterable views, shared lists and keyless views: the home page, not indexed.
-  for (const [view, url, shared] of [['all', '/explorer?topic=Water'], ['watchlist', '/watchlist'], ['following', '/following'],
+  for (const [view, url, shared] of [['all', '/explorer#list=HB5', true], ['watchlist', '/watchlist'], ['following', '/following'],
     ['local', '/near-you'], ['export', '/about/export'], ['bill', '/#bill'], ['today', '/today#list=HB5', true]])
     assert.deepEqual([pageMeta(view, url, shared).canonical, pageMeta(view, url, shared).robots], [`${site}/`, 'noindex, follow'], url);
+  // The explorer and review pages (#56): not indexed, but their own canonical, filters or not, as their static pages say.
+  for (const [view, url, path] of [['all', '/explorer', '/explorer'], ['all', '/explorer?topic=Water&chamber=Senate', '/explorer'],
+    ['review', '/review', '/review']])
+    assert.deepEqual([pageMeta(view, url).canonical, pageMeta(view, url).robots], [site + path, 'noindex, follow'], url);
   for (const r of ROUTES) if (r.view !== 'home') assert.ok(r.description && r.description.length <= 160, r.view);
 });
 

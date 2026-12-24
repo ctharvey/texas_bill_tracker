@@ -126,7 +126,7 @@ def ld_types(blocks: list[str]) -> list[str]:
 EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation", "BreadcrumbList"),
                "member": ("ProfilePage", "BreadcrumbList"), "topic": ("CollectionPage", "BreadcrumbList"),
                "agency": ("CollectionPage", "BreadcrumbList"), "about": ("BreadcrumbList",),
-               "today": ("BreadcrumbList",), "": ("WebSite",)}
+               "today": ("BreadcrumbList",), "agencies": ("CollectionPage", "BreadcrumbList"), "": ("WebSite",)}
 
 
 def expected_ld(url: str) -> tuple[str, ...]:
@@ -267,8 +267,8 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
     parts = rel.split("/")
     if rel == "home":
         return site
-    if rel == "today":
-        return f"{site}today"
+    if rel in ("today", "agencies", "explorer", "review"):
+        return f"{site}{rel}"
     if len(parts) == 1:
         return f"{site}bill/{parts[0]}"
     if len(parts) == 3 and parts[0] == "law" and parts[1] == "CN" and "." in parts[2]:  # A Constitution section.
