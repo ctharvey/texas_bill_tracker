@@ -10,7 +10,7 @@ function reread(url) {
   return parseLocation(u.pathname, u.hash, u.search);
 }
 
-const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, county: {county: 'fort-bend'}};
+const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, billrange: {range: 'HB-1000'}, county: {county: 'fort-bend'}};
 
 test('every view has exactly one route, and fixed paths are unique', () => {
   assert.deepEqual([...ROUTES.map(r => r.view)].sort(), [...VIEWS].sort());
@@ -80,12 +80,12 @@ test('every old #view link opens the same view as its path', () => {
   const old = {home: '', today: '#today', all: '#all?topic=Water&sort=latest', local: '#local', watchlist: '#watchlist?party=D',
     following: '#following', agencies: '#agencies', review: '#review', method: '#method', saving: '#saving', export: '#export',
     data: '#data', bill: '#bill?id=hb5', statute: '#statute?law=PE&sec=46.06', member: '#member?code=A4395', agency: '#agency?id=tceq', topic: '#topic?slug=energy-and-utilities',
-    laws: '#laws', lawcode: '#lawcode?law=PE', counties: '#counties', county: '#county?county=fort-bend'};
+    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority', bills: '#bills', billrange: '#billrange?type=HB&start=1000', counties: '#counties', county: '#county?county=fort-bend'};
   assert.deepEqual(Object.keys(old).sort(), [...VIEWS].sort());
   for (const [view, hash] of Object.entries(old)) {
     const p = parseLocation('/', hash);
     assert.equal(p.view, view, hash);
-    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, county: p.county});
+    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, range: p.range, county: p.county});
     assert.ok(!url.startsWith('/#'), `${hash} -> ${url}`);
     assert.deepEqual(reread(url), p, `${hash} -> ${url}`);
   }
@@ -133,9 +133,13 @@ test('canonical, robots and description come from the route table', () => {
   assert.equal(pageMeta('member', '/member/A4395/kyle-alders').canonical, `${site}/member/A4395/kyle-alders`);
   assert.equal(pageMeta('home', '/').description, null);  // index.html's own description stays.
   // Personal and filterable views, shared lists and keyless views: the home page, not indexed.
-  for (const [view, url, shared] of [['all', '/explorer?topic=Water'], ['watchlist', '/watchlist'], ['following', '/following'],
+  for (const [view, url, shared] of [['all', '/explorer#list=HB5', true], ['watchlist', '/watchlist'], ['following', '/following'],
     ['local', '/near-you'], ['export', '/about/export'], ['bill', '/#bill'], ['today', '/today#list=HB5', true]])
     assert.deepEqual([pageMeta(view, url, shared).canonical, pageMeta(view, url, shared).robots], [`${site}/`, 'noindex, follow'], url);
+  // The explorer and review pages (#56): not indexed, but their own canonical, filters or not, as their static pages say.
+  for (const [view, url, path] of [['all', '/explorer', '/explorer'], ['all', '/explorer?topic=Water&chamber=Senate', '/explorer'],
+    ['review', '/review', '/review']])
+    assert.deepEqual([pageMeta(view, url).canonical, pageMeta(view, url).robots], [site + path, 'noindex, follow'], url);
   for (const r of ROUTES) if (r.view !== 'home') assert.ok(r.description && r.description.length <= 160, r.view);
 });
 
@@ -180,11 +184,14 @@ test('public/routes.json is the route table, and each route matches exactly the 
   assert.deepEqual(published, routeList(), 'run: node scripts/routes_json.mjs');
   const matchers = published.routes.map(r => [r.view, new RegExp(r.match)]);
   const samples = {bill: [{bill: 'HB5'}, {bill: 'SJR12'}], statute: [{statute: 'PE 46.06'}, {statute: 'PE 46'}, {statute: 'ED 30A.151'}],
-    member: [{member: 'A4285', slug: 'Suleman Lalani'}, {member: 'A4285'}], agency: [{agency: 'tceq'}], topic: [{topic: 'energy-and-utilities'}], lawcode: [{lawCode: 'PE'}], county: [{county: 'harris'}, {county: 'fort-bend'}]};
+    member: [{member: 'A4285', slug: 'Suleman Lalani'}, {member: 'A4285'}], agency: [{agency: 'tceq'}], topic: [{topic: 'energy-and-utilities'}], lawcode: [{lawCode: 'PE'}],
+    billrange: [{range: 'HB-1000'}, {range: 'HB-1'}, {range: 'SJR-100'}], county: [{county: 'harris'}, {county: 'fort-bend'}]};
   for (const view of VIEWS) for (const options of samples[view] || [{}]) {
     const path = buildUrl(view, {}, options).split(/[?#]/)[0];
     assert.deepEqual(matchers.filter(([, re]) => re.test(path)).map(([v]) => v), [view], path);
   }
-  for (const path of ['/nope', '/bill/HB0', '/bill/hb5', '/law/PEN/1', '/member/B1234', '/today/x', '/live/bills.json', '/explorer/', '/law/pe', '/law/PEN', '/law/', '/county/', '/county/Harris', '/county/fort--bend', '/county/harris/x'])
+  for (const path of ['/nope', '/bill/HB0', '/bill/hb5', '/law/PEN/1', '/member/B1234', '/today/x', '/live/bills.json', '/explorer/', '/law/pe', '/law/PEN', '/law/',
+    '/bills/hb/1050', '/bills/HB/1000', '/bills/xb/100', '/bills/hb/0', '/bills/hb/', '/bills/',
+    '/county/', '/county/Harris', '/county/fort--bend', '/county/harris/x'])
     assert.deepEqual(matchers.filter(([, re]) => re.test(path)).map(([v]) => v), [], path);
 });

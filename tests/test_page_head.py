@@ -32,7 +32,7 @@ class Head(unittest.TestCase):
         html = ph.head_html(title='HB 1: Water', description='Relating to water.', url=SITE + 'bill/HB1',
                             image=SITE + 'social-card.png', og_url=SITE + 'bill/HB1?c=abc',
                             links=('<link rel="alternate" href="x">',), jsonld=({'@type': 'Legislation'},))
-        self.assertTrue(html.startswith('\n<title>HB 1: Water · Texas Bill Atlas</title>\n'
+        self.assertTrue(html.startswith('\n<title>HB 1: Water · Bill Atlas</title>\n'
                                         '<link rel="canonical" href="https://billatlas.org/bill/HB1">\n'
                                         '<link rel="alternate" href="x">\n' + ph.SHELL_ICONS))
         self.assertIn('<meta property="og:url" content="https://billatlas.org/bill/HB1?c=abc">', html)
@@ -48,7 +48,7 @@ class Head(unittest.TestCase):
 
     def test_attributes_and_title_are_escaped_apostrophes_kept(self):
         html = ph.head_html(title='A "q" <b> & it\'s', description='"d"', url=SITE, image='i')
-        self.assertIn('<title>A "q" &lt;b&gt; &amp; it\'s · Texas Bill Atlas</title>', html)
+        self.assertIn('<title>A "q" &lt;b&gt; &amp; it\'s · Bill Atlas</title>', html)
         self.assertIn('content="A &quot;q&quot; &lt;b&gt; &amp; it\'s"', html)
 
     def test_jsonld_cannot_close_its_script_and_holds_no_raw_ampersand(self):
@@ -119,7 +119,7 @@ class SharedFixture(unittest.TestCase):
             return feeds_share.share_page({'id': c['id'], 'caption': c['caption']}, headline=c['headline'])
         shell = deploy.shell_page((ROOT / 'index.html').read_bytes()).decode()
         if k == 'member':
-            return feeds_members.member_page({'code': c['code'], 'chamber': c['chamber'], 'full_name': c['full_name'], 'district': '6'},
+            return feeds_members.member_page({'code': c['code'], 'chamber': c['chamber'], 'full_name': c['full_name'], 'district': c['district']},
                                   [], shell)
         if k in ('topic', 'agency'):
             return feeds_site_pages.group_page(k, c['key'], c['name'], [], {}, shell)

@@ -1,18 +1,21 @@
 // Every view's address (SEO chunk 2). One table for reading and writing paths, kept as data so the gateway's list
 // (chunk 3) and the sitemap (chunk 7) can be checked against it. `indexable` is for the canonical and robots meta:
-// personal views and the filterable explorer are not. Names pending the roadmap's open question 1.
+// personal views and the filterable explorer are not. Names pending the roadmap's open question 1. `ownCanonical`: a view
+// that is not indexed but has a static page of its own (#56) names its own path as canonical instead of the home page.
 // `description` is the meta description of a view with none of its own (core/head.js; home keeps index.html's).
 export const ROUTES = [
   {view: 'home', path: '/', indexable: true},
   {view: 'today', path: '/today', indexable: true, description: 'Every Texas bill with a recorded action today, by topic, from the official legislative record.'},
-  {view: 'all', path: '/explorer', indexable: false, filters: true, description: 'Search and filter every bill filed in the 90th Texas Legislature by topic, agency, chamber, party and stage.'},
+  {view: 'all', path: '/explorer', indexable: false, ownCanonical: true, filters: true, description: 'Search and filter every bill filed in the 90th Texas Legislature by topic, agency, chamber, party and stage.'},
   {view: 'local', path: '/near-you', indexable: false, description: 'Find your Texas House and Senate members and the bills tied to your districts and county.'},
   {view: 'watchlist', path: '/watchlist', indexable: false, filters: true, description: 'Your watchlist of Texas bills, saved in this browser.'},
   {view: 'following', path: '/following', indexable: false, description: 'The legislators, laws and searches you follow, saved in this browser.'},
   {view: 'agencies', path: '/agencies', indexable: true, description: 'Texas state agencies and the bills in the 90th Legislature that could affect each one.'},
   {view: 'laws', path: '/law', indexable: true, description: 'The codes of Texas law, every chapter of each, and the chapters bills in the 90th Legislature would change.'},
+  {view: 'priority', path: '/priority-bills', indexable: true, title: 'Texas priority bills, 2027 session', description: 'Priority bills of the Texas Lieutenant Governor and House Speaker, and the Governor’s emergency items, for the 90th Legislature in 2027.'},
+  {view: 'bills', path: '/bills', indexable: true, description: 'Every bill and resolution filed in the 90th Texas Legislature, by number, in pages of 100.'},
   {view: 'counties', path: '/counties', indexable: true, description: 'Every Texas county, the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
-  {view: 'review', path: '/review', indexable: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
+  {view: 'review', path: '/review', indexable: false, ownCanonical: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
   {view: 'method', path: '/about/method', indexable: true, description: 'How Texas Bill Atlas reads the official record, tags bills and shows hearing progress and author prominence.'},
   {view: 'data', path: '/about/data', indexable: true, description: 'The sources behind Texas Bill Atlas, how fresh they are, and how to import your own lists.'},
   {view: 'saving', path: '/about/saving', indexable: true, description: 'How Texas Bill Atlas saves your watchlist and follows without an account, and how sync links work.'},
@@ -24,6 +27,7 @@ export const ROUTES = [
   {view: 'lawcode', pattern: '/law/<CODE>', match: '^/law/[A-Z]{2}$', indexable: true, description: 'Every chapter of a Texas code, with the chapters bills in the 90th Legislature would change.'},
   {view: 'agency', pattern: '/agency/<id>', match: '^/agency/[a-z0-9][a-z0-9-]{0,40}$', indexable: true, description: 'A Texas state agency and the bills in the 90th Legislature that could affect it.'},
   {view: 'topic', pattern: '/topic/<slug>', match: '^/topic/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'A policy topic and the Texas bills in the 90th Legislature about it.'},
+  {view: 'billrange', pattern: '/bills/<type>/<start>', match: '^/bills/(hb|sb|hjr|sjr|hcr|scr|hr|sr)/(1|[1-9][0-9]{0,2}00)$', indexable: true, description: 'Texas bills in the 90th Legislature numbered in one range of 100, with each bill\u2019s caption and last action.'},
   {view: 'county', pattern: '/county/<slug>', match: '^/county/[a-z]+(-[a-z]+)*$', indexable: true, description: 'A Texas county: the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
   {view: 'member', pattern: '/member/<code>/<name-slug>', match: '^/member/A[0-9]{3,5}(/[a-z0-9-]{1,60})?$', indexable: true, description: 'A member of the 90th Texas Legislature and the bills they filed.'},
 ];
@@ -54,13 +58,15 @@ export const topicSlug = text => String(text || '').toLowerCase().replace(/&/g, 
 
 // The canonical address, robots and description for a view at `url` (what buildUrl wrote). A personal or filterable
 // view, a shared list, a keyed view without its key and a not-found view (`missing`: its key names nothing) point at
-// the home page and are not indexed.
+// the home page and are not indexed; the explorer and review pages (`ownCanonical`) are not indexed either but name
+// their own path, as their static pages do, whatever filters the address carries.
 const SITE = 'https://billatlas.org';
 export function pageMeta(view, url, shared = false, missing = false) {
   const route = routeForView(view);
-  const indexable = Boolean(route?.indexable) && !String(url).startsWith('/#') && !shared && !missing;
-  return {canonical: indexable ? SITE + String(url).split(/[?#]/)[0] : `${SITE}/`, robots: indexable ? null : 'noindex, follow',
-    description: route?.description || null};
+  const usable = !String(url).startsWith('/#') && !shared && !missing;
+  const indexable = Boolean(route?.indexable) && usable;
+  const canonical = indexable ? SITE + String(url).split(/[?#]/)[0] : usable && route?.ownCanonical ? SITE + route.path : `${SITE}/`;
+  return {canonical, robots: indexable ? null : 'noindex, follow', description: route?.description || null};
 }
 
 // The route list the deploy publishes as /routes.json (public/routes.json, written by scripts/routes_json.mjs): the

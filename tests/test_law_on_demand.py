@@ -63,7 +63,7 @@ class SectionPages(Fixture):
         self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
         self.assertEqual(headers['X-Robots-Tag'], 'noindex, follow')
         self.assertEqual(headers['Cache-Control'], 'no-cache')
-        self.assertIn('<title>Government Code § 2271.001: DEFINITIONS · Texas Bill Atlas</title>', head(page))
+        self.assertIn('<title>Texas Government Code § 2271.001: Definitions · Bill Atlas</title>', head(page))
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/GV/2271.001">', head(page))
         self.assertIn('<meta name="robots" content="noindex, follow">', head(page))
         self.assertIn('<section id="dynamic-content" data-static-view="law:GV 2271.001"', page)

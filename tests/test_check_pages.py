@@ -141,6 +141,7 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(cp.fixture_address(root / 'law/PE/46.06.html', root, cp.SITE), 'https://billatlas.org/law/PE/46.06')
         self.assertEqual(cp.fixture_address(root / 'law/PE/46.html', root, cp.SITE), 'https://billatlas.org/law/PE/46')
         self.assertEqual(cp.fixture_address(root / 'law/PE/46A.html', root, cp.SITE), 'https://billatlas.org/law/PE/46A')
+        self.assertEqual(cp.fixture_address(root / 'priority-bills.html', root, cp.SITE), 'https://billatlas.org/priority-bills')
 
     def test_topic_and_agency_fixture_addresses(self):
         root = Path('/share')
@@ -188,7 +189,8 @@ class Fixtures(unittest.TestCase):
                 reports, skipped = cp.check_fixtures(share, cp.SITE)
                 with self.subTest(name):
                     kinds = {r['address'].split('/')[3] for r in reports}
-                    self.assertEqual(kinds, {'bill', 'law', 'member', 'counties', 'county'})
+                    # No agent page lists here, so of the #56 pages only the review page, which needs none, is built.
+                    self.assertEqual(kinds, {'bill', 'bills', 'law', 'member', 'review', 'counties', 'county'})
                     self.assertGreater(len(reports), 100)
                     failing = [(r['address'], cp.all_failures(r)) for r in reports if cp.all_failures(r)]
                     self.assertEqual(failing, [])

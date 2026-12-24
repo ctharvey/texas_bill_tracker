@@ -1,36 +1,21 @@
 # Deployment
 
-Production is https://billatlas.org (agent edition https://agent.billatlas.org) on the shared VPS. The gateway
-(Caddy, owned by the `ctharvey/cth.hosting` repo, `gateway/sites.d/09-billatlas.org.caddy` and
-`10-agent.billatlas.org.caddy`) serves `/srv/static/texas-bill-atlas/current` and handles HTTPS. The old names
-bills.ctharvey.me and agent.bills.ctharvey.me serve the same release with no redirect, because watchlists, filters
-and sync keys live in browser storage tied to the address they were saved under.
+Production is https://billatlas.org (agent edition https://agent.billatlas.org) on the OVH server `ovh-ks5`
+(`147.135.7.17`, SSH alias `ovh`). Contabo and SSD Nodes no longer serve Bill Atlas. The gateway is the
+`cth-hosting-gateway` container: Caddy, owned by the `ctharvey/cth.hosting` repo,
+`gateway/sites.d/09-billatlas.org.caddy` and `10-agent.billatlas.org.caddy`. It handles HTTPS and serves
+`/srv/static/texas-bill-atlas/current`. The container mounts the host's `/var/www/html` at `/srv/static`. The old
+names bills.ctharvey.me and agent.bills.ctharvey.me serve the same release with no redirect, because watchlists,
+filters and sync keys live in browser storage tied to the address they were saved under.
 
-## SSD Nodes migration rehearsal
-
-Bill Atlas is the first service staged on SSD Nodes (`104.225.222.29`). Use an explicit SSH target for this
-host. The workspace VPS wrapper still defaults to Contabo. Contabo serves all production hostnames during
-rehearsal.
-
-| Owner | Destination path | Contents |
-|-------|------------------|----------|
+| Owner | Host path | Contents |
+|-------|-----------|----------|
 | `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/releases/<commit>` | Immutable frontend release. `current` selects the release. |
-| `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/live` | Generated public bills, law pages, feeds, agent edition and share pages. Each release links to this directory. |
-| `texas_bill_tracker` | `/var/lib/texas-bill-atlas` | Private runtime state and sync SQLite data. The destination directory exists and is restricted to the service account. |
-| `texas_bill_tracker` | `/srv/sites/texas-bill-atlas/sync` | Sync container deployment. See [the sync runbook](../deploy/sync/README.md). |
+| `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/live` | Generated public bills, law pages, feeds, caselaw, agent edition and share pages. Each release links to this directory. |
+| `texas_bill_tracker` | `/var/lib/texas-bill-atlas` | Private runtime state: the deployer's repository mirror, refresh markers, caselaw bundles and sync SQLite data. Restricted to the service account. |
+| `texas_bill_tracker` | `/usr/local/lib/texas-bill-atlas` | The installed deployer and `refresh_jobs.sh` (see below). |
+| `texas_bill_tracker` | `/srv/sites/texas-bill-atlas/sync` | Sync container deployment (`texas-bill-sync`). See [the sync runbook](../deploy/sync/README.md). |
 | `cth.hosting` | `gateway/sites.d/07*` and `08*` | Gateway routes for `bills.ctharvey.me` and its agent hostname. `09*` and `10*` own the `billatlas.org` equivalents. |
-
-The rehearsal staged Contabo's serving release `76c89ddf6d55f463ff4bbcd8adb953f31c87fe94` and a copy of its
-public `live/` tree. Loopback HTTP checks returned 200 for the home page, bill feed (1,738 records), sitemap,
-agent index and a bill share page. The rehearsal covers static serving. Dynamic routes, TLS, private sync
-and scheduled jobs require additional verification.
-
-Before cutover, stage the Bill Atlas gateway routes and test host-specific web, agent and API behavior without
-changing DNS. Verify the Docker firewall policy before publishing ports. Restore a checked SQLite backup and
-test a disposable sync list. Refresh the generated public tree and enable jobs on the destination only after
-their Contabo counterparts are paused. Keep one authoritative sync database across both public hostnames. If
-the public routes move in phases, point them to the same sync backend throughout. Keep Contabo ready for
-rollback and reconcile any sync writes before sending traffic back to an older database.
 
 ## How code ships
 
@@ -120,6 +105,35 @@ has finished. It needs no server access and writes nothing; the GitHub Actions c
   hourly :17 run.
 - FAIL "tests on the last push": `gh run list --workflow Tests -L 5`, then `gh run view <id> --log-failed`.
 - The limits are the constants at the top of the script; its tests are `tests/test_daily_check*.py`.
+
+## Caselaw releases
+
+Court-decision counts (`/live/caselaw/`) are built offline, not on the server.
+
+1. Run `scripts/build_caselaw_index.py` where the pinned corpora live. It writes a bundle directory named by its release ID.
+2. Upload the bundle to private storage. The data run publishes whichever bundle the activation pointer selects.
+3. Every data run checks the bundle against the live law copy, so a bundle is published only while it matches.
+
+Only the data run writes `live/caselaw/`, so these files purge like the other data-run files. The publisher is `scripts/atlas/caselaw/publish.py`, called from `build_feeds.py`. It prints a `Caselaw:` line only when something changed or failed, and it never stops the data run.
+
+| Path | Contents |
+|---|---|
+| `/var/lib/texas-bill-atlas/caselaw/bundles/<release>/` | Uploaded bundles (`index.json`, `manifest.json`, `sections/`), private |
+| `/var/lib/texas-bill-atlas/caselaw/active` | Activation pointer: the release ID to publish. Absent means caselaw is off. |
+| `live/caselaw/index.json` | Public count index for the published release |
+| `live/caselaw/releases/<release>/` | Public section lists and manifest. A superseded release is kept 7 days, then pruned. |
+| `live/caselaw/status.json` | Publisher state for the daily check (`active`, `disabled`, `law_mismatch`, `error_kept`, `error_withdrawn`) |
+
+Run every command below as the service account, for example `sudo -u texas-bill-atlas sh -c '...'`. Use the code from the deployed commit (`git archive` of `main`, as in the units). `<input>` is `/var/lib/texas-bill-atlas/caselaw`.
+
+- **Upload:** copy the bundle to `<input>/bundles/.upload-<release>`, then `mv` it to `<input>/bundles/<release>`. A half-copied directory never carries a release name.
+- **Validate and activate:** `python3 scripts/atlas/caselaw/publish.py activate --input <input> <release>`. This validates checksums, counts, the release ID and the corpus pins. The pointer is written only if the bundle passes. Publication happens on the next data run. To publish now, run `touch /var/lib/texas-bill-atlas/refresh/data`.
+- **Disable:** `python3 scripts/atlas/caselaw/publish.py disable --input <input>`. The next data run removes the public index and every public release, and the purge clears them from the edge.
+- **Roll back or restore:** `activate` any bundle still under `bundles/`. Keep old bundles there; they are the restore points.
+- **When the law copy changes:** a release is tied to the exact bytes of `live/law/<CODE>/index.json` for all 28 codes (manifest `law_snapshot.sha256`). Once the law job changes them, the next data run withdraws caselaw (`status.json` state `law_mismatch`). To restore it, rebuild the bundle against the new law copy, then upload and activate it.
+- **Bad bundle:** if the selected bundle fails validation, the current public release stays up while it still matches the law copy (`error_kept`). Otherwise it is withdrawn (`error_withdrawn`).
+- **Moving to a new host:** create `<input>` with `install -d -m 750 -o texas-bill-atlas -g texas-bill-atlas`. Copy `bundles/` and `active` from the old host. Then let the first data run republish. No unit changes are needed: the data unit already reads `/var/lib` and writes only `live/`.
+- **Cloudflare:** `/live/caselaw/*` is in the "files only the data run writes" cache rule (added 2026-12-14, ruleset version 8). Publish only through the data run: a manual `publish.py publish` skips the purge, and the edge would keep serving the old files for up to 30 days. The first purge after `caselaw/` joined `purge_cache.PATHS` clears every prefix once.
 
 ## Rollback
 

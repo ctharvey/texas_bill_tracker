@@ -1,21 +1,25 @@
 name: Tests
 # Unit tests and pipeline goldens run on every push and pull request. The browser E2E suite (four ~12 min shards)
-# runs only on the nightly schedule, or when started by hand from the Actions tab.
+# runs on the nightly schedule, when started by hand from the Actions tab, and on a pull request labeled "e2e" (when the
+# label is added, and on later pushes while it stays).
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   schedule:
     - cron: '0 8 * * *'  # nightly, 08:00 UTC (2-3 am in Texas)
   workflow_dispatch:
 concurrency:
-  # The nightly run has its own group so a push to main cannot cancel it.
-  group: tests-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || 'change' }}
+  # The nightly run has its own group so a push to main cannot cancel it. So has each added label, so labeling a pull
+  # request never cancels the run for its latest push.
+  group: tests-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.action == 'labeled' && format('label-{0}', github.event.label.name) || 'change' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   unit:
+    if: github.event.action != 'labeled'  # already run for this commit
     runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.12.10, which the goldens pin
     timeout-minutes: 20
     steps:
@@ -35,7 +39,10 @@ jobs:
 
   e2e:
     name: e2e (${{ matrix.mode }}, ${{ matrix.viewport }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'e2e') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
     runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.12.10, which the goldens pin
     timeout-minutes: 60  # ~12 min with pytest-xdist on every core (~42 min serial)
     strategy:

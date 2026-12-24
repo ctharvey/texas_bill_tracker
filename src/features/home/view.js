@@ -4,7 +4,7 @@ import {nextVisit, changedSince, newestReviewed} from './model.js';
 import {readJson, visitKey, STORAGE_OK, writeJson} from '../../core/storage.js';
 import {chicagoDate, openLinkHtml, lastActionInfo, groupByActionType, assessHearing, authorshipParty} from '../../taxonomy.js';
 import {esc, $} from '../../core/dom.js';
-import {plainTitle, daysUntil, subjectKicker, partyLetter} from './rows.js';
+import {plainTitle, daysUntil, subjectKicker, partyLetter, nextMilestone} from './rows.js';
 import {billHref} from '../../core/links.js';
 import {state, runtime} from '../../core/state.js';
 import {todayDay, realAgencies, agencyName} from '../../core/labels.js';
@@ -27,7 +27,13 @@ function previousVisit(){
   return visit.prev;
 }
 
-const HOME_ROWS=5,SESSION_START='2027-01-12';
+const HOME_ROWS=5;
+const MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+// The session's next fixed date, with a countdown until it arrives.
+function milestoneHtml(today){
+  const m=nextMilestone(today),[y,mo,d]=m.date.split('-'),days=daysUntil(today,m.date);
+  return `<div class="calendar-mini home-milestone"><div class="calendar-eyebrow">${m.date>=today?'UPCOMING MILESTONE':'LATEST MILESTONE'}</div><div class="calendar-date">${MONTHS[Number(mo)-1]} ${Number(d)} <span>${y}</span></div><div class="calendar-desc">${esc(m.label)}${days?` · in ${days} days`:''}</div><div class="calendar-progress"><span></span></div></div>`;
+}
 // The filer's party as (R) or (D) in party colour, plus "bipartisan" when authors and coauthors span both parties.
 function partyMarkHtml(b){
   const party=authorMember(b,b.author)?.party,letter=partyLetter(party),both=authorshipParty(b);
@@ -42,7 +48,7 @@ function compactRow(b,note=''){
 }
 export function homeMarkup(){
   return `<div class="home-top"><form class="home-search" id="home-search-form" role="search"><label for="home-search">Search every bill</label><div class="home-search-row"><input id="home-search" name="query" maxlength="200" placeholder="Bill number, author, subject, agency or keyword…" autocomplete="off"><button class="primary-button" type="submit">Search</button></div><p class="tools-note">Or <a class="text-link" href="/explorer" data-view="all">browse all ${state.bills.length.toLocaleString()} bills</a>.</p></form>
-    <div class="calendar-mini home-milestone"><div class="calendar-eyebrow">UPCOMING MILESTONE</div><div class="calendar-date">JAN 12 <span>2027</span></div><div class="calendar-desc">90th regular session convenes${daysUntil(todayDay(),SESSION_START)?` · in ${daysUntil(todayDay(),SESSION_START)} days`:''}</div><div class="calendar-progress"><span></span></div></div></div>
+    ${milestoneHtml(todayDay())}</div>
     <div class="home-grid">${homeCards()}</div>`;
 }
 // Redraws the dashboard's cards only, so a sync or watch change never clears what is typed in its search box.

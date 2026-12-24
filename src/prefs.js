@@ -1,5 +1,6 @@
 // Saving choices without accounts: URL state, remembered filters, profile and watchlist files, and sync merging.
 import {routeForPath, routeForView, slugify} from './core/routes.js';
+import {RANGE_KEY, rangePath} from './core/ranges.js';
 import {COUNTY_SLUG} from './core/counties.js';
 export const FILTER_DEFAULTS = {query: '', topic: '', area: '', agency: '', chamber: '', party: '', stage: '', action: '', outlook: '', sort: 'newest', onlyWatch: false, companion: false};
 const FILTER_NAMES = Object.keys(FILTER_DEFAULTS);
@@ -24,7 +25,7 @@ const RENAMED = {outlook: {'Not rated': 'No hearing yet'}};
 const SORT_NAME = /^[a-z]{1,20}$/;
 const usable = (name, value) => name !== 'sort' || SORT_NAME.test(value);
 const current = (name, value) => Object.hasOwn(RENAMED, name) && Object.hasOwn(RENAMED[name], value) ? RENAMED[name][value] : value;
-export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'counties', 'county'];
+export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county'];
 const LAW_CODE = /^[A-Z]{2}$/;
 const LAW_SECTION = /^\d+[A-Z]?(?:\.\d+[A-Z]?)+$/;  // The statute index's section numbers (build_feeds.SECTION_NUM).
 const LAW_CHAPTER = /^\d+[A-Z]?$/;  // A chapter: a section number before its first dot ("46", "12A").
@@ -87,6 +88,7 @@ export function parseHash(hash) {
   const agency = String(params.get('id') || '').trim().toLowerCase(), topic = String(params.get('slug') || '').trim().toLowerCase();
   const law = String(params.get('law') || '').toUpperCase(), sec = lawCase(law, String(params.get('sec') || ''));
   const ch = String(params.get('ch') || '').toUpperCase();
+  const range = `${String(params.get('type') || '').toUpperCase()}-${String(params.get('start') || '')}`;
   const county = String(params.get('county') || '').trim().toLowerCase();
   // A whole chapter (`#chapter?law=PE&ch=46`) is the statute view with a chapter key ("PE 46").
   const chapter = view === 'chapter' && LAW_CODE.test(law) && validChapter(law, ch) && ch.length <= 8 ? `${law} ${ch}` : null;
@@ -97,6 +99,7 @@ export function parseHash(hash) {
     agency: view === 'agency' && AGENCY_ID.test(agency) ? agency : null, topic: view === 'topic' && TOPIC_SLUG.test(topic) ? topic : null,
     statute: chapter || (view === 'statute' && LAW_CODE.test(law) && validSection(law, sec) && sec.length <= 16 ? `${law} ${sec}` : null),
     lawCode: view === 'lawcode' && LAW_CODE.test(law) ? law : null,
+    range: view === 'billrange' && RANGE_KEY.test(range) ? range : null,
     county: view === 'county' && COUNTY_SLUG.test(county) && county.length <= 40 ? county : null};
 }
 
@@ -123,8 +126,9 @@ function contextParts(view, {list = null, bill = null, sync = null} = {}) {
 }
 
 // `sync` is only ever a view-only key; edit keys are never written into the address bar.
-export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, county = null} = {}) {
+export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null} = {}) {
   const parts = [...filterParts(view, filters), ...scopePart(view, scope)];
+  if (view === 'billrange' && RANGE_KEY.test(range || '')) parts.push(`type=${range.split('-')[0]}`, `start=${range.split('-')[1]}`);
   if (view === 'county' && COUNTY_SLUG.test(county || '')) parts.push(`county=${county}`);
   if (view === 'bill' && isBillId(bill)) parts.push(`id=${bill}`);
   if (view === 'member' && MEMBER_CODE.test(member || '')) parts.push(`code=${member}`);
@@ -150,6 +154,7 @@ const MEMBER_PATH = /^\/member\/([A-Za-z]\d{3,5})(?:\/[^/]*)?\/?$/;  // The slug
 const AGENCY_PATH = /^\/agency\/([A-Za-z0-9][A-Za-z0-9-]{0,40})\/?$/;
 const TOPIC_PATH = /^\/topic\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;
 const CODE_PATH = /^\/law\/([A-Za-z]{2})\/?$/;  // A code's chapter list (/law/PE); /law itself is a fixed route.
+const RANGE_PATH = /^\/bills\/(hb|sb|hjr|sjr|hcr|scr|hr|sr)\/(\d{1,5})\/?$/i;  // /bills/hb/1000: HB 1000-1099 (#59).
 const COUNTY_PATH = /^\/county\/([A-Za-z]+(?:-[A-Za-z]+)*)\/?$/;  // /county/fort-bend (#63).
 const CONTEXT = new Set(['list', 'bill', 'sync']);
 
@@ -162,7 +167,7 @@ function contextFrom(hash) {
 // Whether a same-site path is one of the app's own views (opened in place), not a file such as /live/feeds/HB1.xml.
 export function isAppPath(pathname) {
   const path = String(pathname || '');
-  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, COUNTY_PATH].some(re => re.test(path));
+  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH].some(re => re.test(path));
 }
 
 export function parseLocation(pathname, hash, search = '') {
@@ -182,6 +187,7 @@ export function parseLocation(pathname, hash, search = '') {
   if ((m = AGENCY_PATH.exec(path))) return keyed(at('agency', [`id=${m[1].toLowerCase()}`]), p => p.agency);
   if ((m = TOPIC_PATH.exec(path))) return keyed(at('topic', [`slug=${m[1].toLowerCase()}`]), p => p.topic);
   if ((m = CODE_PATH.exec(path))) return keyed(at('lawcode', [`law=${m[1].toUpperCase()}`]), p => p.lawCode);
+  if ((m = RANGE_PATH.exec(path))) return keyed(at('billrange', [`type=${m[1].toUpperCase()}`, `start=${m[2]}`]), p => p.range);
   if ((m = COUNTY_PATH.exec(path))) return keyed(at('county', [`county=${m[1].toLowerCase()}`]), p => p.county);
   const route = routeForPath(path);
   const raw = String(hash || '').replace(/^#/, '');
@@ -242,6 +248,7 @@ export function buildUrl(view, filters, options = {}) {
   if (view === 'agency' && AGENCY_ID.test(options.agency || '')) return `/agency/${options.agency}${fragment}`;
   if (view === 'topic' && TOPIC_SLUG.test(options.topic || '')) return `/topic/${options.topic}${fragment}`;
   if (view === 'lawcode' && LAW_CODE.test(options.lawCode || '')) return `/law/${options.lawCode}${fragment}`;
+  if (view === 'billrange' && RANGE_KEY.test(options.range || '')) return `${rangePath(options.range)}${fragment}`;
   if (view === 'county' && COUNTY_SLUG.test(options.county || '')) return `/county/${options.county}${fragment}`;
   const route = routeForView(view);
   // A keyed view without its key keeps the old form, which opens the explorer.
