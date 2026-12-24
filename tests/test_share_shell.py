@@ -62,7 +62,7 @@ class BillPageInShell(unittest.TestCase):
     def test_head_tags_are_the_bills_and_appear_once(self):
         h = head(self.page)
         self.assertEqual(h.count('<title>'), 1)
-        self.assertIn('<title>HB 486: Relating to wildlife. · Texas Bill Atlas</title>', h)
+        self.assertIn('<title>Texas HB 486 (2027): Wildlife · Bill Atlas</title>', h)
         self.assertEqual(h.count('rel="canonical"'), 1)
         self.assertIn('<link rel="canonical" href="https://billatlas.org/bill/HB486">', h)
         self.assertEqual(h.count('name="description"'), 1)
