@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-11
+
+- The home page's milestone card moves on by itself once each fixed session date passes: the session convenes on Jan 12, 2027, the last day to file bills is Mar 12 (60th day), and the session ends sine die on May 31 (140th day). Until now it would have kept showing Jan 12 as "upcoming" after the session opened.
+- The Today page's "The 90th Legislature convenes in January 2027" note stops showing on Jan 12, 2027 (Austin time), and the note box is left out when there is nothing to say.
+
 ## 2026-12-09
 - The roster job matches members-elect to the 2026 election results file by normalized surname (accents, suffixes and compound surnames: "Ibáñez" / "Ibanez", "Llewellyn McLaughlin" / "McLaughlin", "Ochoa, Jr." / "Ochoa", "Guerrero Sáenz" / "Guerrero Saenz") instead of exact key only, and no longer searches the Legislative Reference Library by surname for members it finds there. It also reads the LRL's 90th Legislature chamber lists (a missing list is tolerated). A run makes 4 LRL list requests instead of 42. Live from the next members job run after a push to `main`.
 - The roster job spaces its requests to the Legislative Reference Library 5 s apart (was 1 s; `HOST_DELAY` in `scripts/atlas/members.py`). The 2026-12-09 run, the first from the new server, got a 429 inside its ~42 LRL requests and left `members.json` unrefreshed. A run takes about 3 minutes longer. Live from the next members job run after a push to `main`.
