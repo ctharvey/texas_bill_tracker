@@ -55,7 +55,7 @@ import {FILTER_DEFAULTS, parseHash, buildHash, pickFilters, sameFilters, cleanFi
   cleanSearches, newSearchId, searchName, searchFitsSync, MAX_SEARCHES, parseLocation, buildUrl, shareUrl, isAppPath, syncLinkUrl, nextScope} from './prefs.js';
 import {heldFile, heldCount, previousLinks} from './core/move.js';
 import {NEAR_KEY, cleanNear, countyDistricts, memberByCode} from './geo.js';
-import {applyLunaTags, applyLunaExtras, attachMembers, reviewProgress, assessHearing, snapshotAgeHours, normalizeBill, cardClickOpens, activityOn} from './taxonomy.js';
+import {applyLunaTags, applyLunaExtras, isListedAgency, attachMembers, reviewProgress, assessHearing, snapshotAgeHours, normalizeBill, cardClickOpens, activityOn} from './taxonomy.js';
 
 setRenderContent(renderContent);  // features redraw through core/router.js's renderContent
 setExplorerHooks({renderResults,persistState});
@@ -226,7 +226,7 @@ async function fetchLuna(){
 // A local import that replaced the snapshot meanwhile is kept: imported rows never carried Luna's data.
 function applyLuna({tags,extras,related,audit,updates},base,snapshot){
   state.lunaPending=false;
-  state.luna=tags?{...tags,agencies:isPlainMap(tags.agencies)?tags.agencies:{}}:null;
+  state.luna=tags?{...tags,agencies:Object.fromEntries(Object.entries(isPlainMap(tags.agencies)?tags.agencies:{}).filter(([id])=>isListedAgency(id)))}:null;
   state.related=related;state.audit=audit;state.lunaUpdates=updates;
   if(state.bills===snapshot){
     let bills=base;
