@@ -16,9 +16,9 @@ import {exportCsv} from './features/explorer/csv.js';
 import {importFile} from './features/explorer/import.js';
 import {options} from './features/explorer/controls.js';
 import {agenciesMarkup, filterAgencyCards, showAgencyChoices, hideAgencyChoices, setAgencySort, pickAgency, handleAgencyKeydown} from './features/agencies/view.js';
-import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged} from './features/explorer/view.js';
+import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged, setLawCode} from './features/explorer/view.js';
 import {statuteLabel, isChapterKey, chapterWord, LAW_CODE_NAMES} from './features/statutes/model.js';
-import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead} from './core/head.js';
+import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead, countiesHead, countyHead, districtsHead, districtHead} from './core/head.js';
 import {loadStatutes, statuteMarkup} from './features/statutes/view.js';
 import {lawsMarkup, lawCodeMarkup, lawCodeTitle} from './features/lawcodes/view.js';
 import {stageFiles} from './features/stages/view.js';
@@ -26,6 +26,8 @@ import {priorityMarkup} from './features/priority/view.js';
 import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.js';
 import {TYPE_NAME} from './core/ranges.js';
 import {routeForView} from './core/routes.js';
+import {countiesMarkup, countyMarkup, countyTitle} from './features/county/view.js';
+import {districtsMarkup, districtMarkup, districtTitle} from './features/district/view.js';
 import {exportMarkup} from './features/export/view.js';
 import {methodMarkup} from './features/pages/method.js';
 import {savingMarkup} from './features/pages/saving.js';
@@ -258,7 +260,7 @@ function setNavOpen(open){
   const more=$('#nav-more');more.setAttribute('aria-expanded',String(open));more.querySelector('.nav-more-label').textContent=open?'Close':'More';
 }
 // push=true adds a history entry (opening a bill page), so the browser's Back returns to the page before it.
-const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number'};
+const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',districts:'Districts',district:'District'};
 // The tab title names the page (and the bill or member), so history, tabs and screen readers can tell views apart.
 function namedHeading(view){
   if(view==='member'){const m=memberByCode(state.roster,state.memberCode);return m?esc(memberTitle(m)):null}
@@ -266,6 +268,8 @@ function namedHeading(view){
   if(view==='statute'&&state.statuteKey&&state.statutes)return esc(statuteLabel(state.statuteKey,state.statutes.codes));
   if(view==='lawcode'){const t=lawCodeTitle();return t?esc(t):null}
   if(view==='billrange'){const t=rangeTitle();return t?esc(t):null}
+  if(view==='county'){const t=countyTitle();return t?esc(t):null}
+  if(view==='district'){const t=districtTitle();return t?esc(t):null}
   return null;
 }
 // The subtitle names what a law page shows (a section, a chapter or article, the Constitution); null keeps the view's.
@@ -299,6 +303,10 @@ function pageHead(view){
   if(view==='laws')return lawsHead();
   if(view==='bills')return billsHead();
   if(view==='billrange'&&rangeTitle())return rangeHead(rangeTitle(),TYPE_NAME[state.billRange.split('-')[0]]);
+  if(view==='counties')return countiesHead();
+  if(view==='county'&&countyTitle())return countyHead(countyTitle());
+  if(view==='districts')return districtsHead();
+  if(view==='district'&&districtTitle())return districtHead(districtTitle());
   if(view==='lawcode'&&LAW_CODE_NAMES[state.lawCode])return lawCodeHead(LAW_CODE_NAMES[state.lawCode]);
   if(['today','method','saving','data','priority'].includes(view))return headingHead(routeForView(view)?.title||viewHeading(view)[0]);
   return {title:PAGE_NAMES[view]||'Bill explorer',description:null};
@@ -405,6 +413,10 @@ function registerViews(){
   registerView('bill',{heading:['One bill.','Its summary, text, changes to law, people, agencies and sources.'],render:()=>'<article class="bill-page" id="bill-page" aria-label="Bill details"></article>',after:fillBillPage});
   registerView('bills',{heading:['Bills by number.','Every bill and resolution in the 90th Legislature, by number, in pages of 100.'],render:billsIndexMarkup});
   registerView('billrange',{heading:['Bills by number.','The bills numbered in one range of 100, lowest number first.'],render:rangeMarkup});
+  registerView('counties',{heading:['Texas counties.','Every county, the bills that name it, and its legislators.'],render:countiesMarkup});
+  registerView('county',{heading:['One county.','The bills that name it or reach it by population, and its legislators.'],render:countyMarkup});
+  registerView('districts',{heading:['Texas districts.','Every Texas House and Senate district and who represents it.'],render:districtsMarkup});
+  registerView('district',{heading:['One district.','Who represents it, the counties it covers, and their bills.'],render:districtMarkup});
   registerView('agencies',{heading:['Follow the agencies.','Explore where legislation might land across Texas government.'],render:agenciesMarkup});
   registerView('priority',{heading:PAGE_HEADINGS.priority,render:priorityMarkup});
   registerView('review',{heading:['Full-text review.','Which bills Luna has read in full, which it is working on, and what is still waiting.'],render:reviewMarkup});
@@ -553,6 +565,7 @@ function handleChange(e){
   if(e.target.id==='near-county'){state.nearPick=e.target.value||null;state.nearError='';renderContent();$('#near-county')?.focus();return}
   const m={'filter-area':'area','filter-topic':'topic','filter-chamber':'chamber','filter-party':'party','filter-stage':'stage','filter-outlook':'outlook','filter-action':'action'};
   if(m[e.target.id]){state[m[e.target.id]]=e.target.value;state.visibleCount=30;renderResults();return}
+  if(e.target.id==='law-code'){setLawCode(e.target.value);renderResults();$('#law-code')?.focus();return}
   if(e.target.id==='sort-order'){state.sort=Object.keys(SORTS).find(k=>SORTS[k]===e.target.value)||'newest';state.visibleCount=30;renderResults();return}
   if(e.target.id==='import-file'&&e.target.files?.length)importFile(e.target.files[0]);
   if(e.target.id==='import-watch-file'&&e.target.files?.length){importWatchlist(e.target.files[0]);e.target.value=''}

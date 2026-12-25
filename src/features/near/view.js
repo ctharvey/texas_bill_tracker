@@ -6,6 +6,7 @@ import {cleanNear, NEAR_KEY, placeFromPoint, censusPoint, censusUrl, countyDistr
 import {writeJson} from '../../core/storage.js';
 import {esc, $} from '../../core/dom.js';
 import {memberHref, billHref} from '../../core/links.js';
+import {districtPath} from '../../core/districts.js';
 import {memberTitle, tenurePill, memberNameHtml} from '../members/names.js';
 import {tenureTag, newestFirst, lastActionInfo, openLinkHtml} from '../../taxonomy.js';
 import {safeHref, unique} from '../../core/format.js';
@@ -90,7 +91,7 @@ function memberCard(chamber,district,followButton){
   if(!district)return `<div class="near-member"><small>${title}</small><strong>District not set</strong></div>`;
   const people=membersFor(state.roster,chamber,district);
   if(!people.length)return `<div class="near-member"><small>${title} · District ${esc(district)}</small><strong>No member listed yet</strong><p><a class="text-link" href="https://capitol.texas.gov/Members/Members.aspx?Chamber=${chamber==='house'?'H':'S'}" target="_blank" rel="noopener noreferrer">Check Texas Legislature Online ↗</a></p></div>`;
-  return people.map(m=>`<div class="near-member"><small>${title} · District ${esc(district)}</small><strong>${m.code?`<a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a>`:esc(memberTitle(m))}</strong><p>${tenurePill(m)} ${esc(m.party||'Party not recorded')}${tenureTag(m)?` · ${esc(tenureTag(m).detail)}`:''}</p>${m.code?`<p>${followButton(m)}</p><a class="text-link" href="${esc(memberHref(m.code))}">All their bills →</a> `:''}${safeHref(m.links?.tlo)?`<a class="text-link" href="${esc(safeHref(m.links.tlo))}" target="_blank" rel="noopener noreferrer">Texas Legislature Online ↗</a>`:''}</div>`).join('');
+  return people.map(m=>`<div class="near-member"><small>${title} · <a class="text-link" href="${esc(districtPath(chamber,district))}">District ${esc(district)}</a></small><strong>${m.code?`<a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a>`:esc(memberTitle(m))}</strong><p>${tenurePill(m)} ${esc(m.party||'Party not recorded')}${tenureTag(m)?` · ${esc(tenureTag(m).detail)}`:''}</p>${m.code?`<p>${followButton(m)}</p><a class="text-link" href="${esc(memberHref(m.code))}">All their bills →</a> `:''}${safeHref(m.links?.tlo)?`<a class="text-link" href="${esc(safeHref(m.links.tlo))}" target="_blank" rel="noopener noreferrer">Texas Legislature Online ↗</a>`:''}</div>`).join('');
 }
 export function nearData(){
   const near=state.near,geo=state.nearGeo;
