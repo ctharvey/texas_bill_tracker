@@ -51,7 +51,11 @@ const toArray = value => Array.isArray(value) ? value : typeof value === 'string
 // (data/agency_register.json), then state bodies with no Comptroller number of their own. `agencies_added` follows:
 // bodies added later, each with the agency list edition it joined. Luna is sent a bill's edition (a stored review keeps
 // the one it was made with), so an addition reaches only new or chosen bills instead of re-reviewing every bill (#25).
-export const AGENCIES = [...lists.agencies, ...(lists.agencies_added || [])].map(([id, name]) => ({id, name}));
+// `agencies_unlisted` are ids the site does not treat as agencies (#33: the two chambers, which every bill passes
+// through). They stay in `agencies` because taking one out would change every Luna request and re-review every bill.
+const UNLISTED = new Set(lists.agencies_unlisted || []);
+export const isListedAgency = id => !UNLISTED.has(id);
+export const AGENCIES = [...lists.agencies, ...(lists.agencies_added || [])].filter(([id]) => isListedAgency(id)).map(([id, name]) => ({id, name}));
 
 export const AGENCY_NAME = Object.fromEntries(AGENCIES.map(a => [a.id, a.name]));
 
@@ -156,7 +160,7 @@ export function applyLunaTags(bill, entry, registryNames = {}) {
   const scope = entry.all_state_agencies?.applies === true;
   if (has('agencies') || entry.all_state_agencies != null) {
     const resolved = a => a && typeof a.id === 'string' && a.id !== '' && a.id !== 'null';
-    const list = has('agencies') ? entry.agencies.filter(a => resolved(a) && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    const list = has('agencies') ? entry.agencies.filter(a => resolved(a) && a.id !== SCOPE_AGENCY_ID && isListedAgency(a.id)).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
     // An agency Luna names without a registry id ("the department") may be one the caption already found, so it
     // never replaces it: the caption-inferred agencies Luna did not list are kept, still labelled as caption tags.
     if (has('agencies') && entry.agencies.some(a => a && !resolved(a))) {

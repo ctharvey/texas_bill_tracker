@@ -35,6 +35,8 @@ only what it can verify. It runs as `texas-bill-review.service` under its own ac
   `scripts/agency_rerun_candidates.py --cache-dir <cache>` lists reviews that name an added body without an id, with
   the `--bill-id` flags; run `review_pipeline.py` with those flags and `--refresh-agencies` (paid, about a cent a bill).
   Every added body is matched by name at publish time whatever the edition, so the site shows it before any rerun.
+  `agencies_unlisted` names ids the site does not show as agencies (the House and Senate, #33). They stay in `agencies`,
+  since taking one out would change every request; `src/taxonomy.js` drops them from lists, filters and bills.
 - **Follow-up questions**: up to three targeted questions per bill per run for unresolved citations or agencies,
   answered from source-generated options. Official statute chapters are fetched from fixed URLs only and cached
   privately for seven days.

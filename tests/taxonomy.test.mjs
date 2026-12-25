@@ -160,3 +160,13 @@ test('applyLunaTags adds the scope marker only when applies is true',()=>{
   const no=applyLunaTags(lunaBase(),{agencies:[{id:'tea',impact:'direct',explanation:'e'}],all_state_agencies:{applies:false,explanation:'x'}});
   assert.deepEqual(no.agencies.map(a=>a.id),['tea']);
 });
+
+test('the House and Senate are not agencies, even where Luna names them (#33)', () => {
+  assert.equal(AGENCY_NAME.house, undefined);
+  assert.equal(AGENCY_NAME.senate, undefined);
+  const bill = {id: 'HR5', topics: [], agencies: [{id: 'tea', name: 'Texas Education Agency'}]};
+  const luna = agencies => applyLunaTags(bill, {agencies}).agencies.map(a => a.id);
+  assert.deepEqual(luna([{id: 'house', name: 'House of Representatives', impact: 'direct'}, {id: 'dps', impact: 'direct'}]), ['dps']);
+  // Naming only a chamber is a complete answer, not an unresolved name, so the caption's guess does not come back.
+  assert.deepEqual(luna([{id: 'senate', impact: 'direct'}]), []);
+});
