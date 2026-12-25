@@ -6,7 +6,7 @@
 #
 # Retention is 7 days in both places, so a deleted or expired list is gone from every backup within 8 days. The
 # privacy policy (index.html) and the Saving page (src/features/pages/saving.js) state that limit: change all three
-# together.
+# together. Old copies are therefore deleted at both ends even when another step failed; the job still exits 1.
 #
 # The off-site key is forced on HostBrr to `borg serve --restrict-to-repository .../bill-atlas-sync` WITHOUT
 # --append-only (unlike the Forgejo key), because this job must be able to prune and compact for the deletion
@@ -24,42 +24,39 @@ export BORG_REPO="ssh://ctharvey@192.200.112.194:53211/home/ctharvey/backups/con
 export BORG_RSH="ssh -i /root/.ssh/hostbrr_bill_atlas_sync -o IdentitiesOnly=yes -o BatchMode=yes"
 export BORG_PASSCOMMAND="cat /root/.config/borg/bill-atlas-sync.passphrase"
 
+failed=0
+fail() {
+    echo "FAILED: $*" >&2
+    failed=1
+}
+
 # The backup code comes from the release the sync service runs, so it always matches the database's schema.
-SYNC_APP=$(sed -n 's/^SYNC_APP=//p' "$SYNC_ENV" | tr -d '\r"' | tail -n 1)
+SYNC_APP=$(sed -n 's/^SYNC_APP=//p' "$SYNC_ENV" | tr -d '\r"' | tail -n 1) || fail "cannot read $SYNC_ENV"
 SCRIPT="$SYNC_APP/scripts/sync_backup.py"
-if [ ! -f "$SCRIPT" ]; then
-    echo "FAILED: no $SCRIPT (SYNC_APP from $SYNC_ENV)" >&2
-    exit 1
-fi
+[ -f "$SCRIPT" ] || fail "no $SCRIPT (SYNC_APP from $SYNC_ENV)"
 
 as_service() { runuser -u texas-bill-atlas -- python3 "$SCRIPT" "$@"; }
 
 # 1. Local snapshot. sync_backup.py refuses to keep a copy that fails its checks and prints only path, size, counts.
-out=$(as_service backup --dir "$BACKUP_DIR")
+out=$(as_service backup --dir "$BACKUP_DIR") || fail "local snapshot"
 echo "$out"
 file=$(printf '%s\n' "$out" | sed -n 's/^backup: \([^ ]*\) .*/\1/p')
-if [ -z "$file" ] || [ ! -f "$file" ]; then
-    echo "FAILED: the backup did not report a file" >&2
-    exit 1
-fi
 
-# 2. Local retention, whatever happens off-site.
-as_service prune --dir "$BACKUP_DIR" --keep-days "$KEEP_DAYS"
+# 2. Local retention.
+as_service prune --dir "$BACKUP_DIR" --keep-days "$KEEP_DAYS" || fail "local prune"
 
-# 3. Off-site: that one checked file, encrypted by borg before it leaves this host. Prune and compact run even if
-#    the push failed, so older archives do not outlive the limit while pushes fail.
-failed=0
-name=$(basename "$file")
-if ! (cd "$BACKUP_DIR" && borg create --compression zstd,3 "::${name%.sqlite3}" "$name"); then
-    echo "FAILED: borg create" >&2
-    failed=1
+# 3. Off-site: that one checked file, encrypted by borg before it leaves this host, then retention there.
+name=
+if [ -n "$file" ] && [ -f "$file" ]; then
+    name=$(basename "$file")
+    (cd "$BACKUP_DIR" && borg create --compression zstd,3 "::${name%.sqlite3}" "$name") || fail "borg create"
+else
+    fail "no snapshot to send off-site"
 fi
-if ! borg prune --keep-within "${KEEP_DAYS}d" --glob-archives 'sync-*'; then
-    echo "FAILED: borg prune" >&2
-    failed=1
-elif ! borg compact; then
-    echo "FAILED: borg compact" >&2
-    failed=1
+if borg prune --keep-within "${KEEP_DAYS}d" --glob-archives 'sync-*'; then
+    borg compact || fail "borg compact"
+else
+    fail "borg prune"
 fi
 [ "$failed" -eq 0 ] || exit 1
 

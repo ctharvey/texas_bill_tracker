@@ -30,7 +30,9 @@ in `SYNC_APP` as texas-bill-atlas: `backup` (below), then `prune --keep-days 7`.
 to its own borg repo at HostBrr, `~/backups/contabo/bill-atlas-sync` (repokey-blake2, so it is encrypted before it
 leaves the VPS), and runs `borg prune --keep-within 7d` and `borg compact`. A deleted or expired list is therefore gone
 from every backup within 8 days; the privacy policy (`index.html`) and the Saving page
-(`src/features/pages/saving.js`) say so, so change all three together. Last success:
+(`src/features/pages/saving.js`) say so, so change all three together. Old copies are
+deleted at both ends even when the snapshot or the push fails (the job still exits 1), so after 7 days of failed runs no
+backup is left: fix a failing job within the week. Last success:
 `/var/lib/texas-bill-atlas/sync-backup.last-success`; logs: `journalctl -u texas-bill-atlas-sync-backup`.
 
 The off-site key may prune, unlike the Forgejo key, which HostBrr holds to `--append-only`: append-only prunes free
