@@ -91,6 +91,7 @@ def reuse_companion_review(bill_id: str, document: dict, companions: list, cache
                 "validation": validation, "questions": donor.get("questions", []),
                 "resolutions": donor.get("resolutions", []), "pending_questions": donor.get("pending_questions", []),
                 "first_pass_request_key": donor["first_pass_request_key"], "status": donor.get("status"),
+                "agency_edition": donor.get("agency_edition", 1),
                 "publishable": False, "stop_run": None, "retry_after": 0, "reused_from": donor_id}
     return None
 

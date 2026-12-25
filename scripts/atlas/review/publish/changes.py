@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from atlas.review.publish.tags import review_time
+from atlas.review.publish.tags import has_changes, review_time
 from atlas.review import stages as review_stages
 
 
@@ -44,9 +44,9 @@ def publish_changes(cache_dir: Path, out_dir: Path, live: set[str] | None = None
     """Stage 2: verified changes of each current version-update review, bound to its version and text."""
     payloads = {}
     for bill_id, bundle, stamp in _current_reviews(cache_dir, live):
-        update, document = bundle.get("version_update"), bundle.get("document") or {}
-        if not isinstance(update, dict) or not isinstance(bundle.get("changes"), list):
+        if not has_changes(bundle):
             continue
+        update, document = bundle["version_update"], bundle.get("document") or {}
         payloads[bill_id] = {
             "format": "texas-bill-luna-changes-v1", "bill_id": bill_id, "from_version": update.get("from_code"),
             "to_version": "I" if document.get("version") == "introduced" else document.get("version"),

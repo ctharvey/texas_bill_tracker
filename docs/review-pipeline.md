@@ -27,6 +27,14 @@ only what it can verify. It runs as `texas-bill-review.service` under its own ac
   a quote citing one is accepted only if it appears verbatim in the item's text. The items are stored with the
   review, and a revisit sends exactly those again, so a weekly law refresh never changes an answered request.
   Without the flag, and for texts already reviewed without it, every request is unchanged.
+- **Agency list editions** (#25): the agency list is part of every first-pass, version-update, fiscal and question
+  request, so it is kept in editions. Edition 1 is `agencies` in `src/taxonomy_lists.js`; each `agencies_added` entry
+  names the edition it joined. A stored review records the edition it was made with (`agency_edition`; none means 1),
+  and a revisit of the same text sends that edition again, so adding an agency never makes reviewed bills due for a
+  paid re-review. New bills and new or revised texts get the latest edition. To rerun chosen bills against it,
+  `scripts/agency_rerun_candidates.py --cache-dir <cache>` lists reviews that name an added body without an id, with
+  the `--bill-id` flags; run `review_pipeline.py` with those flags and `--refresh-agencies` (paid, about a cent a bill).
+  Every added body is matched by name at publish time whatever the edition, so the site shows it before any rerun.
 - **Follow-up questions**: up to three targeted questions per bill per run for unresolved citations or agencies,
   answered from source-generated options. Official statute chapters are fetched from fixed URLs only and cached
   privately for seven days.

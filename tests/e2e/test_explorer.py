@@ -164,7 +164,7 @@ def test_every_sort_option_is_selectable_and_recorded(device):
     # in this snapshot (all bills are Filed, No hearing yet, same dates) and fall back to bill number, so they equal "Bill number".
     first = {"Newest filed": ["HB 1087", "HB 1086", "HB 1085"], "Latest action": ["HB 1082", "HB 1083", "HB 1084"],
              "Oldest last action": ["HB 101", "HB 855", "SB 31"], "Last action stage": ["HB 1082", "HB 1083", "HB 1084"],
-             "Bill number": ["HB 101", "HB 855", "SB 31"], "Most agencies": ["HB 805", "HB 352", "HB 1018"],
+             "Bill number": ["HB 101", "HB 855", "SB 31"], "Most agencies": ["HB 805", "HB 137", "HB 352"],
              "Hearing progress": ["HB 101", "HB 855", "SB 31"], "Author influence": ["HB 103", "HB 105", "HB 108"]}
     for label, key in keys.items():
         pick(page, "#sort-order", label)

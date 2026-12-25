@@ -69,6 +69,12 @@ between files without reinstalling units. A push that changes a job's code or in
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
   and bill-number pages by their own bills, home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
+- Status badges `live/badge/<ID>.svg` (`scripts/atlas/feeds/badges.py`, written quietly after the share pages): a
+  20px two-part SVG, the bill number and the type of its most recent action (the label the bill page shows, from
+  `LAST_ACTION_TYPES` in `src/taxonomy.js`; both copies are checked against `tests/fixtures/last_actions.json`). No
+  script, link or external reference. Badges for bills no longer in the snapshot are removed. They are not in the
+  edge's 30-day prefixes, so they follow the 5-minute `/live/*` cache and need no purge. Bill pages (static and app)
+  show an "Embed or cite this bill" box with HTML, Markdown and citation snippets that use the badge.
 - Share-card inputs `live/og/cards.json`, and bill art `live/og/art/<ID>.jpg` with `art.json`.
 - Statutes: `live/statutes/` lists the law sections each bill amends, adds or repeals, with the quoted wording.
 - Population limits: `live/brackets/` lists each population test and the places that meet it under the 2020 Census
