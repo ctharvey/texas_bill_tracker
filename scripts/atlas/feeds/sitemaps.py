@@ -11,7 +11,7 @@ from atlas.common import MEMBER_CODE
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import BILL_ID, SITE
 from atlas.feeds.write import write_if_changed
-from atlas.feeds.statutes.parse import LAW_NAME, STATUTE_KEY, law_path
+from atlas.feeds.statutes.parse import LAW_NAME, SEARCH_CODES, STATUTE_KEY, law_path
 from atlas.feeds.statutes.index import _DAY, chapter_groups
 from atlas.feeds.members import member_bills, member_path
 from atlas.feeds.site_pages import _group_entries
@@ -49,6 +49,36 @@ def law_copied_days(law_dir: Path | None) -> dict[str, str]:
         return {}
     return {c: d for c, e in (codes.items() if isinstance(codes, dict) else [])
             if isinstance(e, dict) and (d := _day(e.get("copied_at")))}
+
+
+_CHAPTER = re.compile(r"\d+[A-Z]?")  # A plain chapter number; versioned chapters ("491.v2") are left out (#21).
+
+
+def search_law_keys(law_dir: Path | None, codes=SEARCH_CODES) -> list[str]:
+    """Every section key ("PE 49.04") the law copy holds for the search codes (#60), in the copy's order; [] when the
+    copy is absent or a code's index cannot be read. Their on-demand pages are indexable, so the laws sitemap lists
+    them alongside the sections bills change."""
+    if law_dir is None:
+        return []
+    try:
+        listed = json.loads((law_dir / "index.json").read_text("utf-8")).get("codes")
+    except (OSError, ValueError, AttributeError):
+        return []
+    keys: dict[str, None] = {}
+    for code in (c for c in codes if isinstance(listed, dict) and isinstance(listed.get(c), dict)):
+        try:
+            chapters = json.loads((law_dir / code / "index.json").read_text("utf-8")).get("chapters")
+        except (OSError, ValueError, AttributeError):
+            continue
+        for number, entry in (chapters.items() if isinstance(chapters, dict) else []):
+            if not (isinstance(entry, dict) and _CHAPTER.fullmatch(str(number).upper())
+                    and entry.get("file") == f"{code}/{number}.md"):
+                continue
+            for row in entry.get("sections") or []:
+                key = f"{code} {str(row[0]).upper()}" if isinstance(row, (list, tuple)) and row else ""
+                if STATUTE_KEY.fullmatch(key):
+                    keys[key] = None
+    return list(keys)
 
 
 def section_lastmod(entry: dict, code: str, copied: dict[str, str]) -> str | None:
@@ -132,6 +162,7 @@ def write_sitemaps(path: Path, snapshot: dict, site: str = SITE, law_keys=(), me
                    roster: dict | None = None, pages_data: dict | None = None) -> None:
     """The index at `path` and the non-empty children in path.parent/sitemaps; a known child now empty is removed
     (nothing else in that folder is touched). robots.txt points at the index."""
+    law_keys = list(dict.fromkeys([*law_keys, *search_law_keys(law_dir)]))
     entries = sitemap_entries(snapshot, site, law_keys, members, paths, reviews, index, law_copied_days(law_dir),
                               roster, pages_data)
     folder = path.parent / "sitemaps"
