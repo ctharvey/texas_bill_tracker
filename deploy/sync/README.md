@@ -27,12 +27,14 @@ Layout on the VPS (root-owned except the database directory):
 Daily backup (issue #47): `texas-bill-atlas-sync-backup.timer` runs `/usr/local/sbin/texas-bill-atlas-sync-backup`
 (`deploy/sync/backup/`) as root at 04:15 UTC, after the Forgejo off-site job. It runs `sync_backup.py` from the release
 in `SYNC_APP` as texas-bill-atlas: `backup` (below), then `prune --keep-days 7`. Then it pushes that one checked file
-to its own borg repo at HostBrr, `~/backups/contabo/bill-atlas-sync` (repokey-blake2, so it is encrypted before it
+to its own borg repo at HostBrr, `~/backups/ovh/bill-atlas-sync` (repokey-blake2, so it is encrypted before it
 leaves the VPS), and runs `borg prune --keep-within 7d` and `borg compact`. A deleted or expired list is therefore gone
 from every backup within 8 days; the privacy policy (`index.html`) and the Saving page
 (`src/features/pages/saving.js`) say so, so change all three together. Old copies are
 deleted at both ends even when the snapshot or the push fails (the job still exits 1), so after 7 days of failed runs no
-backup is left: fix a failing job within the week. Last success:
+backup is left: fix a failing job within the week. A failure starts `texas-bill-alert@.service`, like the other units.
+No other job may copy the sync database or `sync-backups/`: the nightly `hostbrr-live-data-backup` (cth.backup) leaves
+them out, because it keeps archives for months. Last success:
 `/var/lib/texas-bill-atlas/sync-backup.last-success`; logs: `journalctl -u texas-bill-atlas-sync-backup`.
 
 The off-site key may prune, unlike the Forgejo key, which HostBrr holds to `--append-only`: append-only prunes free
@@ -41,9 +43,9 @@ delete these off-site archives, but it already holds the live database.
 
 One-time setup on the VPS, as root (HostBrr details: `workspace-meta/.agent/servers.md`, "hostbrr"):
 
-1. `ssh-keygen -t ed25519 -N '' -C contabo-root-bill-atlas-sync -f /root/.ssh/hostbrr_bill_atlas_sync`.
+1. `ssh-keygen -t ed25519 -N '' -C ovh-root-bill-atlas-sync -f /root/.ssh/hostbrr_bill_atlas_sync`.
 2. On HostBrr (`ssh hostbrr`), add one line to `~/.ssh/authorized_keys`:
-   `command="borg serve --restrict-to-repository /home/ctharvey/backups/contabo/bill-atlas-sync",restrict <the .pub line>`.
+   `command="borg serve --restrict-to-repository /home/ctharvey/backups/ovh/bill-atlas-sync",restrict <the .pub line>`.
 3. Make a passphrase: `head -c 32 /dev/urandom | base64 > /root/.config/borg/bill-atlas-sync.passphrase`, mode 0600.
 4. With the `BORG_*` variables from the script exported, `borg init --encryption=repokey-blake2`, then
    `borg key export :: /root/.config/borg/bill-atlas-sync.key`. Put the passphrase and the exported key in the
