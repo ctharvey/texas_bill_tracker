@@ -17,7 +17,7 @@ def test_a_member_page_links_to_its_district_page(device):
     expect(page.locator("#page-title")).to_have_text("Texas House District 81")
     content = page.locator("#dynamic-content")
     expect(content.get_by_role("link", name="Rep. Brooks Landgraf").first).to_have_attribute("href", re.compile(rf"^/member/{LANDGRAF}"))
-    expect(content.get_by_role("link", name="Ector County")).to_have_attribute("href", "/county/ector")
+    expect(content.get_by_role("link", name="Ector County", exact=True)).to_have_attribute("href", "/county/ector")
     expect(content.locator(".near-group h3").first).to_contain_text("Bills by Rep. Brooks Landgraf")
 
 
