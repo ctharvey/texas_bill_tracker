@@ -79,4 +79,4 @@ def test_a_missing_release_is_reported_and_off_site_copies_still_expire(tmp_path
 
 def test_compact_leaves_no_deleted_data_behind():
     """Borg's default threshold keeps a segment file until 10% of it is deleted data."""
-    assert "borg compact --threshold 0 " in JOB.read_text(encoding="utf-8")
+    assert "borg compact --threshold 0 " in SCRIPT.read_text("utf-8")
