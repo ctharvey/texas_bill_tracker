@@ -48,6 +48,11 @@ def run_job(tmp_path, fail="", app=True):
     return done.returncode, (tmp_path / "calls").read_text("utf-8").splitlines(), (tmp_path / "last-success").exists()
 
 
+def test_the_unit_reports_a_failed_run():
+    unit = SCRIPT.with_name(f"{SCRIPT.name}.service").read_text("utf-8")
+    assert "OnFailure=texas-bill-alert@%n.service" in unit.split("[Service]")[0].splitlines()
+
+
 def test_a_good_run_backs_up_prunes_and_records_success(tmp_path):
     assert run_job(tmp_path) == (0, ["local backup", "local prune", "borg create", "borg prune", "borg compact"], True)
 
