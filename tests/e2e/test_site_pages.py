@@ -29,6 +29,8 @@ PAGES = [
     ("/agencies", "agencies.html", "page:agencies", "Follow the agencies."),
     ("/bills", "bills.html", "page:bills", "Bills by number."),
     ("/bills/hb/100", "bills/hb/100.html", "range:HB-100", None),
+    ("/counties", "counties.html", "page:counties", "Texas counties."),
+    ("/county/harris", "county/harris.html", "county:harris", "One county."),
 ]
 
 

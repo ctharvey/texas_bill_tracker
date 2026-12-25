@@ -62,6 +62,12 @@
    "indexable": true
   },
   {
+   "view": "counties",
+   "path": "/counties",
+   "match": "^/counties$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",
@@ -125,6 +131,12 @@
    "view": "billrange",
    "path": "/bills/<type>/<start>",
    "match": "^/bills/(hb|sb|hjr|sjr|hcr|scr|hr|sr)/(1|[1-9][0-9]{0,2}00)$",
+   "indexable": true
+  },
+  {
+   "view": "county",
+   "path": "/county/<slug>",
+   "match": "^/county/[a-z]+(-[a-z]+)*$",
    "indexable": true
   },
   {

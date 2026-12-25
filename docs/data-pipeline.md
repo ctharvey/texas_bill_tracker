@@ -63,6 +63,13 @@ between files without reinstalling units. A push that changes a job's code or in
   bills numbered HB 1000 to 1099, lowest first (the first range of each type is `/bills/<type>/1`, numbers 1 to 99). A
   range that empties is removed. Bill pages in the shell link to their range, and their breadcrumb runs Home > Bills by
   number > the range > the bill.
+- County pages (#63, `scripts/atlas/feeds/counties.py`, with the shell): `live/share/counties.html` (`/counties`) and
+  `live/share/county/<slug>.html` (`/county/fort-bend`) for all 254 counties in `data/geo/districts.json` (`--districts`).
+  Each lists the bills that name the county or a city in it (Luna's review places and the caption, as Near you
+  matches), the bills whose own new or changed population limits list it (`live/brackets/index.json`, 40 counties or
+  fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
+  `noindex, follow` and not in the sitemap. The bracket index is now built before these pages; its status line still
+  prints last. `src/features/county/view.js` draws the same page in the app.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
