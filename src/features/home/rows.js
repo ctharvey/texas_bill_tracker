@@ -11,6 +11,7 @@ export const TOPIC_HUES = {
   'Technology & privacy': 215, 'Government operations': 230, 'Education': 245, 'School choice': 260,
   'Labor & workforce': 275, 'Business regulation': 290, 'Economic development': 305, 'Immigration': 320,
   'State spending': 335, 'Healthcare': 350,
+  'Family law': 312, // added after the wheel was full (#17), between Economic development and Immigration
 };
 
 export const topicHue = topic => typeof topic === 'string' && Object.hasOwn(TOPIC_HUES, topic) ? TOPIC_HUES[topic] : null;

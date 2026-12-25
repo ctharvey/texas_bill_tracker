@@ -269,6 +269,7 @@ export default {
     {"name":"Civil rights","pattern":"discriminat|voter registration rejection|civil right|equal protection"},
     {"name":"Criminal justice","pattern":"prison|probation|criminal offense|sentenc|correctional|jail"},
     {"name":"Economic development","pattern":"incentive|economic development|investment|job creation"},
-    {"name":"Government operations","pattern":"state agenc(?:y|ies)|public procurement|government contract|administrative procedure|agency report"}
+    {"name":"Government operations","pattern":"state agenc(?:y|ies)|public procurement|government contract|administrative procedure|agency report"},
+    {"name":"Family law","pattern":"\\b(marriage|marry|divorce|paternity|child support|parent-child|family (law|code|violence)|foster (care|child|parent|home|youth)|conservatorship of (a|the) (child|department)|child custody|child (abuse|neglect)|protective orders?|adoption of (a )?child)"}
   ]
 };
