@@ -50,7 +50,8 @@ def test_no_stage_sections_are_shown_and_the_expected_requests_are_made(device, 
         expect(drawer.get_by_role("heading", name=heading, exact=True)).to_have_count(0)
     # Exactly the five per-bill files were asked for: text index and highlights exist; the stage files are 404. No bill in
     # the frozen data has a changes file, so none was asked for.
-    per_bill = {u: s for u, s in responses.items() if f"/{bill_id}" in u or u.endswith(f"/{bill_id}.json")}
+    # The status badge (badge/<BILL>.svg) loads lazily, so it may or may not have been asked for yet.
+    per_bill = {u: s for u, s in responses.items() if f"/{bill_id}" in u and not u.startswith("badge/")}
     assert sorted(per_bill) == sorted(u for u in per_bill if u in per_bill_urls(bill_id))
     assert set(per_bill_urls(bill_id)) <= set(per_bill)
     for url in per_bill_urls(bill_id):

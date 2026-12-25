@@ -31,6 +31,7 @@ test('the box escapes snippets and carries no script or iframe', () => {
   assert.match(html, /<h3>Embed or cite this bill<\/h3>/);
   assert.match(html, /data-copy-embed="html"/);
   assert.match(html, /&lt;a href=&quot;https:\/\/billatlas.org\/bill\/SB2&quot;&gt;/);
+  assert.match(html, /<img class="embed-badge" loading="lazy" src="\/live\/badge\/SB2\.svg"/);  // same origin, as the CSP needs
   assert.ok(!html.includes('<taxes>'));
   assert.ok(!/<script|<iframe/.test(html));
 });
