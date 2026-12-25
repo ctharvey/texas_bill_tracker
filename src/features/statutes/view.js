@@ -429,6 +429,12 @@ export function lawResults(query){
   const pinned=new Set(named.map(n=>n[0]));
   return {status:'ok',kind:'words',items:[...named,...(found||[]).filter(e=>!pinned.has(e[0]))]};
 }
+// Follow on one result (#42): the same saved search as the law page's Follow, with the same click handler.
+function resultFollow(key){
+  if(!isLawFollowQuery(key))return '';
+  const on=!!lawFollowOf(state.searches,key),label=statuteLabel(key,state.statutes?.codes);
+  return ` <button type="button" class="text-button law-result-follow${on?' following':''}" data-follow-law="${esc(key)}" data-follow-label="${esc(label)}" aria-pressed="${on}" aria-label="${on?`Following ${esc(label)}`:`Follow ${esc(label)}`}">${on?'✓ Following':'+ Follow'}</button>`;
+}
 const billsChanging=key=>new Set(lawEntries(state.statutes,key).flatMap(e=>(e.b||[]).map(p=>p[0]))).size;
 // The list itself, the first `shown` items. The count, paging and the "Changed by bills" filter are the explorer's
 // (explorer/view.js).
@@ -440,7 +446,7 @@ export function lawResultsMarkup(result,shown,query=''){
   if(!result.items.length)return `<div class="empty-state"><h3>No law matches yet</h3><p>${result.kind==='key'?`No bill changes a section numbered “${bare||esc(query.trim())}”. Add its code to open it anyway, as in <em>Penal Code ${bare||'46.06'}</em>.`:`No section or chapter heading has all of these words. Try fewer words, or a section number.`}</p></div>`;
   const match=result.kind==='words'?lawTermMatcher(lawSearchTerms(query)):null;
   const item=([k,h])=>{const n=state.statutes?billsChanging(k):0;
-    return `<li class="law-result">${statuteLink(k)}${h?` <span class="law-heading">${markedHeading(h,match)}</span>`:''}${n?` <small>· ${n} ${n===1?'bill changes':'bills change'} it</small>`:''}</li>`};
+    return `<li class="law-result">${statuteLink(k)}${h?` <span class="law-heading">${markedHeading(h,match)}</span>`:''}${n?` <small>· ${n} ${n===1?'bill changes':'bills change'} it</small>`:''}${resultFollow(k)}</li>`};
   const note=bare?`<p class="near-hint law-results-note">Sections numbered ${bare} that bills change. For another code's ${bare}, add the code, as in <em>Penal Code ${bare}</em>.</p>`:'';
   return `${note}<ul class="law-list law-result-list">${result.items.slice(0,shown).map(item).join('')}</ul>`;
 }
