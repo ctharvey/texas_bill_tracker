@@ -28,7 +28,7 @@ Daily backup (issue #47): `texas-bill-atlas-sync-backup.timer` runs `/usr/local/
 (`deploy/sync/backup/`) as root at 04:15 UTC, after the Forgejo off-site job. It runs `sync_backup.py` from the release
 in `SYNC_APP` as texas-bill-atlas: `backup` (below), then `prune --keep-days 7`. Then it pushes that one checked file
 to its own borg repo at HostBrr, `~/backups/ovh/bill-atlas-sync` (repokey-blake2, so it is encrypted before it
-leaves the VPS), and runs `borg prune --keep-within 7d` and `borg compact`. A deleted or expired list is therefore gone
+leaves the VPS), and runs `borg prune --keep-within 7d` and `borg compact --threshold 0`. A deleted or expired list is therefore gone
 from every backup within 8 days; the privacy policy (`index.html`) and the Saving page
 (`src/features/pages/saving.js`) say so, so change all three together. Old copies are
 deleted at both ends even when the snapshot or the push fails (the job still exits 1), so after 7 days of failed runs no
