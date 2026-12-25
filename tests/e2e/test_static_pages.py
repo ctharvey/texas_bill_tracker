@@ -88,8 +88,8 @@ def test_agencies_index_lists_agencies_with_counts(device):
     rows = page.locator(".agency-list > li:not([hidden]) .agency-row")
     assert rows.count() > 30
     first = rows.first
-    expect(first.locator(".agency-code")).to_have_text("HHSC")
-    expect(first.locator("strong")).to_have_text("Health and Human Services Commission")
+    expect(first.locator(".agency-code")).to_have_text("TEA")
+    expect(first.locator("strong")).to_have_text("Texas Education Agency")
     expect(first.locator(".hits")).to_have_text(re.compile(r"^\d+ bills$"))
     # Sorted by how many bills each agency touches; agencies with none wait behind "Show all".
     hits = [int(h.split()[0]) for h in rows.locator(".hits").all_inner_texts()]

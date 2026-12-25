@@ -48,8 +48,10 @@ const toArray = value => Array.isArray(value) ? value : typeof value === 'string
 // The agency register and policy areas live in taxonomy_lists.js (strict JSON after `export default`), which the
 // Python extraction and classification read too. Agency order: the all-agencies scope tag (a virtual tag kept in the
 // same filter vocabulary), the named agencies, the rest of the Comptroller's register of state agencies by number
-// (data/agency_register.json), then state bodies with no Comptroller number of their own.
-export const AGENCIES = lists.agencies.map(([id, name]) => ({id, name}));
+// (data/agency_register.json), then state bodies with no Comptroller number of their own. `agencies_added` follows:
+// bodies added later, each with the agency list edition it joined. Luna is sent a bill's edition (a stored review keeps
+// the one it was made with), so an addition reaches only new or chosen bills instead of re-reviewing every bill (#25).
+export const AGENCIES = [...lists.agencies, ...(lists.agencies_added || [])].map(([id, name]) => ({id, name}));
 
 export const AGENCY_NAME = Object.fromEntries(AGENCIES.map(a => [a.id, a.name]));
 
@@ -153,14 +155,21 @@ export function applyLunaTags(bill, entry, registryNames = {}) {
   if (has('policy_tags')) { out.topics = col('policy_tags', x => x?.tag); fields.push('topics'); }
   const scope = entry.all_state_agencies?.applies === true;
   if (has('agencies') || entry.all_state_agencies != null) {
-    const list = has('agencies') ? entry.agencies.filter(a => a && typeof a.id === 'string' && a.id !== 'null' && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    const resolved = a => a && typeof a.id === 'string' && a.id !== '' && a.id !== 'null';
+    const list = has('agencies') ? entry.agencies.filter(a => resolved(a) && a.id !== SCOPE_AGENCY_ID).map(a => ({id:a.id, name:a.name || registryNames[a.id] || AGENCY_NAME[a.id] || a.id, relationship:a.impact === 'direct' ? 'direct' : 'inferred', reason:a.explanation || '', source:'luna'})) : (bill.agencies || []).filter(a => a.id !== SCOPE_AGENCY_ID);
+    // An agency Luna names without a registry id ("the department") may be one the caption already found, so it
+    // never replaces it: the caption-inferred agencies Luna did not list are kept, still labelled as caption tags.
+    if (has('agencies') && entry.agencies.some(a => a && !resolved(a))) {
+      const listed = new Set(list.map(a => a.id));
+      for (const a of bill.agencies || []) if (a && a.id !== SCOPE_AGENCY_ID && !listed.has(a.id)) { list.push(a); listed.add(a.id); }
+    }
     if (scope) list.push({id:SCOPE_AGENCY_ID, name:AGENCY_NAME[SCOPE_AGENCY_ID], relationship:'direct', reason:entry.all_state_agencies.explanation || '', source:'luna'});
     out.agencies = list; fields.push('agencies');
   }
   if (has('major_effects')) { out.impacts = col('major_effects', x => x?.label); fields.push('impacts'); }
   if (has('affected_groups')) { out.constituencies = col('affected_groups', x => x?.group); fields.push('constituencies'); }
   if (has('locations')) { out.locations = entry.locations.filter(l => l && typeof l.name === 'string'); fields.push('locations'); }
-  out.luna = {reviewed_at:entry.reviewed_at, status:entry.status, summary:entry.summary, text_version:entry.text_version, unverified_omitted:entry.unverified_omitted || 0, fields};
+  out.luna = {reviewed_at:entry.reviewed_at, status:entry.status, summary:entry.summary, text_version:entry.text_version, unverified_omitted:entry.unverified_omitted || 0, changes:entry.changes === true, fields};
   return out;
 }
 

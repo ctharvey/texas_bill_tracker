@@ -5,7 +5,7 @@
 // `description` is the meta description of a view with none of its own (core/head.js; home keeps index.html's).
 export const ROUTES = [
   {view: 'home', path: '/', indexable: true},
-  {view: 'today', path: '/today', indexable: true, description: 'Every Texas bill with a recorded action today, by topic, from the official legislative record.'},
+  {view: 'today', path: '/today', indexable: true, description: 'Every Texas bill with a recorded action today in the 90th Legislature, grouped by topic, from the official legislative record: filings, hearings and votes.'},
   {view: 'all', path: '/explorer', indexable: false, ownCanonical: true, filters: true, description: 'Search and filter every bill filed in the 90th Texas Legislature by topic, agency, chamber, party and stage.'},
   {view: 'local', path: '/near-you', indexable: false, description: 'Find your Texas House and Senate members and the bills tied to your districts and county.'},
   {view: 'watchlist', path: '/watchlist', indexable: false, filters: true, description: 'Your watchlist of Texas bills, saved in this browser.'},
@@ -16,9 +16,9 @@ export const ROUTES = [
   {view: 'bills', path: '/bills', indexable: true, description: 'Every bill and resolution filed in the 90th Texas Legislature, by number, in pages of 100.'},
   {view: 'counties', path: '/counties', indexable: true, description: 'Every Texas county, the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
   {view: 'review', path: '/review', indexable: false, ownCanonical: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
-  {view: 'method', path: '/about/method', indexable: true, description: 'How Texas Bill Atlas reads the official record, tags bills and shows hearing progress and author prominence.'},
-  {view: 'data', path: '/about/data', indexable: true, description: 'The sources behind Texas Bill Atlas, how fresh they are, and how to import your own lists.'},
-  {view: 'saving', path: '/about/saving', indexable: true, description: 'How Texas Bill Atlas saves your watchlist and follows without an account, and how sync links work.'},
+  {view: 'method', path: '/about/method', indexable: true, description: 'How Texas Bill Atlas reads the official record, tags bills by policy and agency, and shows hearing progress and author prominence, with no passage odds.'},
+  {view: 'data', path: '/about/data', indexable: true, description: 'The official sources behind Texas Bill Atlas, from the Texas Legislative Council bulk files to the member roster, how fresh each is, and how to import lists.'},
+  {view: 'saving', path: '/about/saving', indexable: true, description: 'How Texas Bill Atlas saves your watchlist and follows on your device without an account, email or name, and how share and sync links work across devices.'},
   {view: 'export', path: '/about/export', indexable: false, description: 'Download or import your saved Texas Bill Atlas lists.'},
   // Views with a key in the path; `pattern` documents the shape and `match` is the server's test for the canonical
   // form the app writes (prefs.js parses more leniently).

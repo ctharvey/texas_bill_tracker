@@ -27,6 +27,7 @@ from atlas.feeds.law.chapters import bill_law_links, write_law_chapter_feeds, wr
 from atlas.feeds.law.codes import write_law_code_pages
 from atlas.feeds.counties import default_tables, load_tables, write_county_pages
 from atlas.feeds.sitemaps import write_api_docs, write_sitemaps
+from atlas.feeds.badges import write_badges
 
 
 def main() -> int:
@@ -59,6 +60,8 @@ def main() -> int:
                         help="District tables for the county pages (default data/geo/districts.json)")
     parser.add_argument("--brackets", type=Path, default=None,
                         help="Population bracket output; defaults to brackets/ beside the snapshot")
+    parser.add_argument("--badges", type=Path, default=None,
+                        help="Status badge directory; defaults to badge/ beside the snapshot")
     parser.add_argument("--shell", type=Path, default=pages.SHELL_PATH,
                         help="The deployed page shell (shell.html in the current release); bill and law pages are "
                              "standalone without one")
@@ -109,6 +112,8 @@ def main() -> int:
                                                     bill_law_links(statute_index) if shell else None)
     print(f"Share pages: {written} written, {unchanged} unchanged, {removed} removed", flush=True)
     write_api_docs(args.snapshot.parent)
+    # Status badges (live/badge/<ID>.svg), quiet so the golden stdout keeps its lines.
+    write_badges(snapshot, args.badges or args.snapshot.parent / "badge")
     written, unchanged = write_member_feeds(snapshot, roster, args.out / "members", args.site, reviews)
     print(f"Member feeds: {written} written, {unchanged} unchanged", flush=True)
     # Quiet from here to the brackets (golden stdout): law and member pages, then the sitemap that lists them.
