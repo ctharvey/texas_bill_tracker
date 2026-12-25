@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-25
+- Once a bill becomes law, its page tells search engines whether it is in force (#41): `legislationLegalForce` is `InForce` for "Effective immediately" and from the day in "Effective on 9/1/27", and `NotInForce` before that day. Vetoed, passed and pending bills, and laws whose record gives no single day, carry nothing. No bill qualifies until the session passes one.
 - An agency Luna tags with a listed id is published under its registry name, not the bill's wording for it (#26), so one agency reads the same on every bill. The 93 bills whose search and opposing terms share a word need no change: the prompt asks for each side's words, and the site already merges the two lists without repeats.
 - A law looked up by number shows its heading even when no bill changes it (#42): "Penal Code 47.01" now reads "Definitions". The heading comes from the site's copy of current law, read after the result is on the page; when separate laws share the number with different headings, none is shown.
 - County pages are written on the server (#63): the data job unpacks only `scripts/` and `data/census`, so it never found `data/geo/districts.json`, wrote none of the 254 county files or their sitemap entries, and left the counties out of the district files. Visitors saw the app's own page, but search engines got the general title. The run now reads the tables from the published release, and prints a line when they are missing.
