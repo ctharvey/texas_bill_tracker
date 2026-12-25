@@ -5,7 +5,7 @@ import {$, esc} from '../../core/dom.js';
 import {timeoutSignal, httpError} from '../../core/net.js';
 import {buildUrl} from '../../prefs.js';
 import {lastActionInfo, openLinkHtml} from '../../taxonomy.js';
-import {STATUTE_KINDS, statuteFile, statuteLabel, officialStatuteUrl, validStatuteIndex, validStatuteSection, statutesByBill, compareLaw, currentLaw, lawCopyVersions, closestLawVersion, STATUTE_KEY, groupStatuteEntries, lawFollowOf, isLawFollowQuery,
+import {STATUTE_KINDS, statuteFile, statuteLabel, officialStatuteUrl, validStatuteIndex, validStatuteSection, statutesByBill, compareLaw, currentLaw, lawCopyVersions, closestLawVersion, lawChapterFiles, lawVersionLabels, STATUTE_KEY, groupStatuteEntries, lawFollowOf, isLawFollowQuery,
   CHAPTER_KEY, isChapterKey, chapterOf, chapterWord, canonicalLawKey, lawEntries, lawChapterOutline, lawSearchTerms, lawSearchPrefixes, lawSearchMatches,
   parseStatuteQuery, parseChapterQuery, statuteKeysFor, LAW_CODES, LAW_CODE_NAMES, lawNamedMatches, lawTermMatcher} from './model.js';
 import {renderContent, renderResults, refreshHome} from '../../core/router.js';
@@ -50,8 +50,15 @@ function statuteDoc(key){
   })();
   return 'loading';
 }
+// The law copy's top index (live/law/index.json), read once: it names every file of a chapter number, including the
+// ones separate bills enacted with the same number ("491.v2", #21). null when it cannot be read.
+let lawTopIndex=null;
+const lawTop=()=>lawTopIndex||=fetch('./live/law/index.json',{signal:timeoutSignal(15000)}).then(r=>r.ok?r.json():null).catch(()=>null)
+  .then(top=>{if(!top?.codes)lawTopIndex=null;return top});  // A failed read is tried again on the next page.
+const lawAsOf=r=>{const when=Date.parse(r.headers.get('last-modified')||'');return Number.isNaN(when)?'':new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'America/Chicago'}).format(when)};
 // The section in this site's copy of current law (live/law/<CODE>/<chapter>.md), for sections the bills do not quote
-// whole: {units, url, asOf}, 'loading' or 'missing'. Chapters are named by the number before the first dot.
+// whole: {units, versions, labels, url, asOf}, 'loading' or 'missing'. Chapters are named by the number before the
+// first dot. versions holds every section current law has with this number, in each version of its chapter (#21).
 const lawCopies=new Map();
 function lawCopy(key){
   const have=lawCopies.get(key);
@@ -64,25 +71,31 @@ function lawCopy(key){
     const chapter=m[2].split('.')[0];
     // The Constitution's copy is one file per article, whose sections are numbered within it ("Sec. 1-b.").
     const number=m[1]==='CN'?m[2].slice(chapter.length+1):m[2];
-    for(const c of new Set([chapter,chapter.toLowerCase()])){
+    const top=await lawTop(),listed=!!top?.codes?.[m[1]]?.headings,found=[];
+    for(const c of lawChapterFiles(top,m[1],chapter)){
       try{
         const url=`./live/law/${m[1]}/${encodeURIComponent(c)}.md`;
         const r=await fetch(url,{signal:timeoutSignal(15000)});
         if(!r.ok)continue;
-        // Every section with this number: two laws can each have added one (CN 3.49-d-14).
-        const versions=lawCopyVersions(await r.text(),number);
+        // Every section with this number: two laws can each have added one (CN 3.49-d-14), in one chapter or in
+        // chapters separate bills gave one number (HS 491 and 491.v2).
+        const text=await r.text(),versions=lawCopyVersions(text,number);
         if(!versions.length)continue;
-        const when=Date.parse(r.headers.get('last-modified')||'');
-        out={units:versions[0],versions,url,asOf:Number.isNaN(when)?'':new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'America/Chicago'}).format(when)};
-        break;
+        found.push({versions,url,asOf:lawAsOf(r),heading:lawChapterOutline(text).heading});
+        if(!listed)break;  // Without the top index only the number and its lower case are tried: the first wins.
       }catch(error){console.warn('Current law unavailable',key,error.message)}
+    }
+    if(found.length){
+      const labels=lawVersionLabels(found.map(f=>({heading:f.heading,count:f.versions.length})),chapterWord(m[1]),chapter);
+      out={units:found[0].versions[0],versions:found.flatMap(f=>f.versions),labels,url:found[0].url,asOf:found[0].asOf};
     }
     lawCopies.set(key,out);
     if(state.view==='statute'&&state.statuteKey===key)renderContent();
   })();
   return 'loading';
 }
-// A chapter's outline from the law copy: {heading, sections, url}, 'loading' or 'missing'.
+// A chapter's outline from the law copy: {heading, sections, url, versions}, 'loading' or 'missing'. versions lists
+// every chapter current law has with this number ({heading, sections, url}) when there is more than one (#21).
 const lawChapters=new Map();
 function lawChapter(key){
   const have=lawChapters.get(key);
@@ -92,17 +105,19 @@ function lawChapter(key){
   lawChapters.set(key,'loading');
   (async()=>{
     let out='missing';
-    for(const c of new Set([m[2],m[2].toLowerCase()])){
+    const top=await lawTop(),listed=!!top?.codes?.[m[1]]?.headings,found=[];
+    for(const c of lawChapterFiles(top,m[1],m[2])){
       try{
         const url=`./live/law/${m[1]}/${encodeURIComponent(c)}.md`;
         const r=await fetch(url,{signal:timeoutSignal(15000)});
         if(!r.ok)continue;
         const outline=lawChapterOutline(await r.text());
         if(!outline.sections.length)continue;
-        out={...outline,url};
-        break;
+        found.push({...outline,url});
+        if(!listed)break;
       }catch(error){console.warn('Current law unavailable',key,error.message)}
     }
+    if(found.length)out={...found[0],versions:found.length>1?found:[]};
     lawChapters.set(key,out);
     if(state.view==='statute'&&state.statuteKey===key)renderContent();
   })();
@@ -182,7 +197,7 @@ const groupName=g=>{const n=g.entries.map(e=>billNumber(e.bill));return n.length
 function lawOptions(doc,groups,copy=null){
   const law=currentLaw(doc.entries),options=[];
   const names=groupName;
-  if(copy)options.push({id:'law',name:'current law',label:`Current law${copy.asOf?` as of ${copy.asOf}`:''}, statute files${copy.of?` (the closest of ${copy.of} sections with this number)`:''}`,units:copy.units,partial:false,copy});
+  if(copy)options.push({id:'law',name:'current law',label:`Current law${copy.asOf?` as of ${copy.asOf}`:''}, statute files${copy.of?` (the closest of ${copy.of} sections with this number${copy.picked?`: ${copy.picked}`:''}; bills do not say which one they change)`:''}`,units:copy.units,partial:false,copy});
   else if(law.units.length)options.push({id:'law',name:'current law',label:`Current law, as quoted in ${law.sources.map(billNumber).join(', ')}`,units:law.units,partial:law.partial});
   for(const g of groups){
     if(g.kind==='repeal'||!g.units.length)continue;
@@ -259,11 +274,16 @@ function chapterMarkup(key,label,head,official){
   const sectionRows=sections.map(k=>{const s=state.statutes.sections[k],h=s.h||copied.get(k.split(' ')[1].toUpperCase())||'';
     const kinds=(s.b||[]).filter(Array.isArray).map(([id,kind])=>`${billLink(id)} <small>${esc(STATUTE_KINDS[kind]||'')}</small>`).join(', ');
     return `<li>${statuteLink(k)}${h?` <span class="law-heading">${esc(titleCase(h))}</span>`:''}<div>${kinds}</div></li>`}).join('');
-  const all=typeof outline==='object'?`<details class="law-more"><summary>All ${outline.sections.length} sections in this ${unit}</summary><ul class="law-list">${outline.sections.map(([n,h])=>
-      `<li><a class="text-link" href="${esc(statuteHref(`${code} ${cn?fullNumber(n):n.toUpperCase()}`))}">${sign} ${esc(n)}</a> <span class="law-heading">${esc(titleCase(h))}</span></li>`).join('')}</ul></details>`
+  const rows=list=>list.map(([n,h])=>
+      `<li><a class="text-link" href="${esc(statuteHref(`${code} ${cn?fullNumber(n):n.toUpperCase()}`))}">${sign} ${esc(n)}</a> <span class="law-heading">${esc(titleCase(h))}</span></li>`).join('');
+  // Separate bills enacted chapters with this number (#21): every one, each with its heading and sections.
+  const versions=typeof outline==='object'?outline.versions||[]:[];
+  const all=versions.length?`<section class="law-chapter-part law-versions-part"><h3>${unit[0].toUpperCase()+unit.slice(1)} ${esc(key.split(' ')[1])} <span>${versions.length} versions in current law</span></h3><p class="near-hint">Separate laws enacted more than one ${unit} with this number, and their sections often share numbers. A section's page shows every version of it.</p>${versions.map((v,i)=>
+      `<details class="law-more"><summary>Version ${i+1}${v.heading?`: ${esc(titleCase(v.heading))}`:''} · ${v.sections.length} section${v.sections.length===1?'':'s'}</summary><ul class="law-list">${rows(v.sections)}</ul></details>`).join('')}</section>`
+    :typeof outline==='object'?`<details class="law-more"><summary>All ${outline.sections.length} sections in this ${unit}</summary><ul class="law-list">${rows(outline.sections)}</ul></details>`
     :outline==='loading'?`<p class="near-hint">Loading the ${unit}'s sections…</p>`:'';
   const count=bills.size;
-  return `${head(heading?esc(titleCase(heading)):esc(label),`${esc(label)} · ${count?`${count} ${count===1?'bill changes':'bills change'} something in it`:'no bill changes it yet'}`)}${lawToolsMarkup(key,label,count>0)}
+  return `${head(heading?esc(titleCase(heading)):esc(label),`${esc(label)}${versions.length?` · ${versions.length} versions in current law`:''} · ${count?`${count} ${count===1?'bill changes':'bills change'} something in it`:'no bill changes it yet'}`)}${lawToolsMarkup(key,label,count>0)}
     <div class="info-callout law-intro"><p>Following this ${unit} counts any bill that changes a section in it or the whole ${unit} at once. ${official}</p><details class="law-limits"><summary>How bills are matched</summary><p>${LAW_LIMITS}</p></details></div>
     ${wholeRows?`<section class="law-chapter-part"><h3>Bills that change the whole chapter</h3><ul class="law-list">${wholeRows}</ul></section>`:''}
     ${sectionRows?`<section class="law-chapter-part"><h3>Sections bills change <span>${sections.length}</span></h3><ul class="law-list">${sectionRows}</ul></section>`:count?'':`<p class="near-hint">No bill in this snapshot changes anything in ${esc(label)}.</p>`}
@@ -285,8 +305,10 @@ export function statuteMarkup(){
   if(!info){
     // No bill changes it: the section as it stands, from the site's copy of the statutes.
     const copy=lawCopy(key),many=typeof copy==='object'&&copy.versions.length>1;
-    const text=typeof copy==='object'?lawSingleMarkup(`Current law${copy.asOf?` as of ${copy.asOf}`:''}`,many?copy.versions.flat():copy.units,
-      `${many?`Current law has ${copy.versions.length} sections with this number, each added by a different law; all are shown. `:''}From the Legislative Council's statute files (<a class="text-link" href="${esc(copy.url)}" target="_blank" rel="noopener noreferrer">this chapter</a>); it can trail the official text if a later law changed it.`)
+    const source=`From the Legislative Council's statute files (<a class="text-link" href="${esc(copy.url)}" target="_blank" rel="noopener noreferrer">this chapter</a>); it can trail the official text if a later law changed it.`;
+    // Several sections with this number (#21): each version on its own, named by its chapter or "Version 2".
+    const text=typeof copy==='object'?many?`<p class="law-legend">Current law has ${copy.versions.length} sections with this number, each added by a different law; all are shown. ${source}</p>${copy.versions.map((v,i)=>lawSingleMarkup(`Current law${copy.asOf?` as of ${copy.asOf}`:''} · ${copy.labels?.[i]||`Version ${i+1}`}`,v)).join('')}`
+      :lawSingleMarkup(`Current law${copy.asOf?` as of ${copy.asOf}`:''}`,copy.units,source)
       :copy==='loading'?'<p class="near-hint">Loading current law…</p>':'';
     const title=typeof copy==='object'&&!many&&unitHeading(copy.units)?esc(unitHeading(copy.units)):esc(label);
     return `${head(title,'90th Legislature · no bill changes it yet')}${tools}<div class="info-callout">No bill in this snapshot changes ${esc(label)}.${tools?' Follow it to hear when one does.':''} ${official}</div>${text}<p class="tools-note">${LAW_LIMITS}</p>`;
@@ -318,7 +340,8 @@ export function statuteMarkup(){
     ||groups.find(g=>g.kind==='amend'&&!g.broad&&g.units.length)||groups.find(g=>g.kind!=='repeal'&&g.units.length)||groups[0];
   // A number used for several sections: set the bill against the one its wording is closest to.
   if(typeof copy==='object'&&copy.versions.length>1&&chosen?.units.length){
-    options=lawOptions(doc,groups,{...copy,units:closestLawVersion(copy.versions,chosen.units),of:copy.versions.length});
+    const units=closestLawVersion(copy.versions,chosen.units);
+    options=lawOptions(doc,groups,{...copy,units,of:copy.versions.length,picked:copy.labels?.[copy.versions.indexOf(units)]||''});
     law=options.find(o=>o.id==='law');
   }
   const count=groups.reduce((n,g)=>n+g.entries.length,0);

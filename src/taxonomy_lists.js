@@ -230,6 +230,20 @@ export default {
     ["lieutenant-governor","Office of the Lieutenant Governor"],
     ["anatomical-board","Anatomical Board of the State of Texas"]
   ],
+  "agencies_name_only": [
+    ["legislative-redistricting-board","Legislative Redistricting Board"],
+    ["uil","University Interscholastic League"],
+    ["mmmrc","Texas Maternal Mortality and Morbidity Review Committee"],
+    ["tidc","Texas Indigent Defense Commission"],
+    ["tcdd","Texas Council for Developmental Disabilities"],
+    ["school-safety-center","Texas School Safety Center"],
+    ["cmhcc","Correctional Managed Health Care Committee"],
+    ["forensic-science-commission","Texas Forensic Science Commission"],
+    ["brazos-river-authority","Brazos River Authority"],
+    ["lcra","Lower Colorado River Authority"],
+    ["nueces-river-authority","Nueces River Authority"],
+    ["trinity-river-authority","Trinity River Authority of Texas"]
+  ],
   "policy_areas": [
     {"name":"Education","pattern":"\\b(school|student|teacher|education|curricul|voucher|scholarship|classroom)\\b"},
     {"name":"School choice","pattern":"education savings account|school voucher|charter school|school choice"},

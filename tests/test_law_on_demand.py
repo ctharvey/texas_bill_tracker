@@ -56,6 +56,98 @@ class Fixture(unittest.TestCase):
         return status, headers, body.decode('utf-8')
 
 
+def write_versions(law: Path) -> None:
+    """Health and Safety Code chapter 491 three times (491, 491.v2, 491.v3, as the live copy keeps chapters separate
+    bills enacted with one number) and Alcoholic Beverage Code 43.01 twice in one chapter (#21)."""
+    chapters = {
+        ('HS', '491'): ('CHAPTER 491. IBOGAINE TREATMENT', [('491.001', 'DEFINITIONS.', 'Ibogaine means a drug.')]),
+        ('HS', '491.v2'): ('CHAPTER 491. PATIENT ACCESS TO INVESTIGATIONAL SUN PROTECTION PRODUCTS',
+                           [('491.001', 'DEFINITIONS.', 'Sun protection product means a lotion.'),
+                            ('491.009', 'RULES.', 'The executive commissioner may adopt rules.')]),
+        ('HS', '491.v3'): ('CHAPTER 491. ACCESS TO INDIVIDUALIZED INVESTIGATIONAL TREATMENTS',
+                           [('491.001', 'DEFINITIONS.', 'Individualized treatment means a drug made for one patient.')]),
+        ('AL', '43'): ('CHAPTER 43. GENERAL PROVISIONS',
+                       [('43.01', 'SALES BY PERMITTEE.', 'A permittee may sell wine.'),
+                        ('43.01', 'DELIVERY HOURS.', 'A permittee may deliver beer before noon.')]),
+    }
+    codes = {}
+    for (code, number), (heading, sections) in chapters.items():
+        (law / code).mkdir(exist_ok=True)
+        body = f"# {code}, {heading}\n\n{heading}\n\n" + "".join(
+            f"## Sec. {sid}. {title} {text}\n\n" for sid, title, text in sections)
+        (law / code / f"{number}.md").write_text(body, "utf-8")
+        codes.setdefault(code, {})[number] = {"heading": heading, "file": f"{code}/{number}.md", "sha256": "b" * 64,
+                                              "sections": [[sid, f"Sec. {sid}. {title}"] for sid, title, _ in sections]}
+    for code, entries in codes.items():
+        (law / code / "index.json").write_text(json.dumps({"code": code, "chapters": entries}), "utf-8")
+    top = json.loads((law / "index.json").read_text("utf-8"))
+    top["codes"].update({"HS": {"name": "Health and Safety Code"}, "AL": {"name": "Alcoholic Beverage Code"}})
+    (law / "index.json").write_text(json.dumps(top), "utf-8")
+
+
+class Versions(Fixture):
+    """Several laws gave one number to different sections or chapters (#21): every version is shown."""
+
+    def setUp(self):
+        super().setUp()
+        write_versions(self.law)
+
+    def test_a_section_in_every_version_of_its_chapter_shows_each_with_its_chapter_heading(self):
+        status, _headers, page = self.get('/law/HS/491.001')
+        self.assertEqual(status, 200)
+        body = content(page)
+        self.assertIn('<h2>Current law: 3 versions</h2>', body)
+        self.assertIn('without saying which version they change', body)
+        for name, text in [('Chapter 491: Ibogaine Treatment', 'Ibogaine means a drug.'),
+                           ('Chapter 491: Patient Access to Investigational Sun Protection Products',
+                            'Sun protection product means a lotion.'),
+                           ('Chapter 491: Access to Individualized Investigational Treatments',
+                            'Individualized treatment means a drug made for one patient.')]:
+            self.assertIn(f'<h3>{name}</h3>', body)
+            self.assertIn(text, body)
+        self.assertLess(body.index('Ibogaine means'), body.index('Sun protection product'))
+        self.assertIn('href="https://billatlas.org/live/law/HS/491.v2.md"', body)
+
+    def test_a_section_only_a_later_version_has_opens_with_its_own_text(self):
+        status, _headers, page = self.get('/law/HS/491.009')
+        self.assertEqual(status, 200)
+        body = content(page)
+        self.assertIn('The executive commissioner may adopt rules.', body)
+        self.assertIn('<h2>Current law</h2>', body)
+        self.assertNotIn('versions', body.split('<h2>Links</h2>')[0].split('<h2>Current law</h2>')[1])
+
+    def test_one_number_twice_in_a_chapter_shows_both_as_versions(self):
+        _status, _headers, page = self.get('/law/AL/43.01')
+        body = content(page)
+        self.assertIn('<h2>Current law: 2 versions</h2>', body)
+        self.assertIn('<h3>Version 1</h3>', body)
+        self.assertIn('<h3>Version 2</h3>', body)
+        first, second = body.split('<h3>Version 2</h3>')
+        self.assertIn('A permittee may sell wine.', first)
+        self.assertNotIn('before noon', first)
+        self.assertIn('A permittee may deliver beer before noon.', second)
+
+    def test_a_chapter_page_lists_every_version_and_its_sections(self):
+        _status, _headers, page = self.get('/law/HS/491')
+        body = content(page)
+        self.assertIn('<h3>Chapter 491 · 3 versions in current law</h3>', body)
+        self.assertIn('<h4>Version 1: Ibogaine Treatment</h4>', body)
+        self.assertIn('<h4>Version 2: Patient Access to Investigational Sun Protection Products</h4>', body)
+        self.assertIn('<h4>Version 3: Access to Individualized Investigational Treatments</h4>', body)
+        self.assertIn('<a href="https://billatlas.org/law/HS/491.009">§ 491.009</a>', body)
+        self.assertNotIn('<h3>Sections in this chapter</h3>', body)
+
+    def test_version_addresses_stay_internal(self):
+        status, _headers, _page = self.get('/law/HS/491.v2')
+        self.assertEqual(status, 404)
+
+    def test_a_chapter_with_one_version_is_unchanged(self):
+        _status, _headers, page = self.get('/law/GV/403')
+        self.assertNotIn('versions in current law', content(page))
+        _status, _headers, page = self.get('/law/GV/2271.001')
+        self.assertIn('<h2>Current law</h2>', content(page))
+
+
 class SectionPages(Fixture):
     def test_an_untouched_section_has_its_own_head_and_current_text(self):
         status, headers, page = self.get('/law/GV/2271.001')
