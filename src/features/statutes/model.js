@@ -1,4 +1,5 @@
 import {parseParagraph} from '../billtext/model.js';
+import {titleCase} from '../../core/head.js';
 
 // ---- Statutes: the sections of Texas law each bill changes (live/statutes, built by scripts/build_feeds.py) ----
 
@@ -327,6 +328,33 @@ export function lawChapterOutline(markdown) {
     return {heading: title ? title[1].replace(/\.$/, '').trim() : '', sections};
 }
 
+// The chapter files current law has for one chapter number (#21): the chapter as the copy stores it, then the ones
+// separate bills enacted with the same number, which the copy keeps as "491.v2", "491.v3" (the top index,
+// live/law/index.json, lists every file under codes[CODE].headings). Without that index: the number and its lower case.
+export function lawChapterFiles(top, code, chapter) {
+    const headings = top?.codes?.[code]?.headings;
+    const low = String(chapter).toLowerCase();
+    if (!headings || typeof headings !== 'object') return [...new Set([String(chapter), low])];
+    const main = Object.keys(headings).find(k => k.toLowerCase() === low);
+    if (!main) return [];
+    // Chapter ids are a number and maybe a letter ("30a"), so the main id needs no escaping.
+    const later = Object.keys(headings).map(k => [k, k.startsWith(`${main}.v`) && /^\d+$/.test(k.slice(main.length + 2)) ? +k.slice(main.length + 2) : 0])
+        .filter(([, n]) => n).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    return [main, ...later];
+}
+
+// Labels for every version of a section (#21), from [{heading, count}] per chapter file it is in: versions in
+// different chapters are named by their chapter's heading, several in one chapter "Version 2".
+export function lawVersionLabels(files, word = 'Chapter', chapter = '') {
+    const many = files.filter(f => f.count > 0).length > 1;
+    return files.flatMap(f => Array.from({length: f.count}, (_, i) => {
+        const parts = [];
+        if (many) parts.push(`${word} ${chapter}${f.heading ? `: ${titleCase(f.heading)}` : ''}`);
+        if (f.count > 1) parts.push(`${many ? 'version' : 'Version'} ${i + 1}`);
+        return parts.join(', ');
+    }));
+}
+
 // ---- Law heading search (live/law/search, written by scripts/sync_law.py): one file per 3-letter word prefix ----
 const SEARCH_STOP = new Set('of and the for to in by or a an on with under from as at certain other'.split(' '));
 // "Public Information Act": "act" or "law" after other words names the law, and headings rarely say it.
@@ -395,6 +423,17 @@ export function lawSearchMatches(entries, terms, changed = () => false) {
     }
     return out.sort((a, b) => a.tier - b.tier || a.changed - b.changed || a.chapter - b.chapter || a.e[1].length - b.e[1].length
         || a.e[0].localeCompare(b.e[0], undefined, {numeric: true})).map(x => x.e);
+}
+// The codes a list of law results spans, most results first, then code order: [[code, n]] (#42). A key's code is
+// its first two letters ("PE 46.02", "CN 8.1-b").
+export const lawCodeOf = key => String(key || '').slice(0, 2);
+export function lawCodeCounts(items) {
+    const counts = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+        const code = lawCodeOf(Array.isArray(item) ? item[0] : item);
+        if (LAW_CODES.has(code)) counts.set(code, (counts.get(code) || 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 // The heading words a search matched, for highlighting: does this heading word start with one of the terms' forms?
 export function lawTermMatcher(terms) {

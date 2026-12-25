@@ -136,7 +136,7 @@ def sitemap_entries(snapshot: dict, site: str = SITE, law_keys=(), members=(), p
             days = ([*by_code.get(code, []), copied.get(code)] if code
                     else [d for v in by_code.values() for d in v] + list(copied.values()))
             rows["laws"].append((site + path, _newest(days)))
-        elif path in grouped or path.split("/")[0] in ("topic", "agency", "bills"):
+        elif path in grouped or path in ("counties", "districts", "articles") or path.split("/")[0] in ("topic", "agency", "bills", "county", "district", "week", "articles"):
             rows["groups"].append((site + path, grouped.get(path)))
         else:
             rows["pages"].append((site + path, newest if path == "today" else None))

@@ -151,7 +151,8 @@ class LawPages:
         chapters = {f"{code} {own_chapter}"} if law.chapter(code, own_chapter) else set()
         return feeds_law_pages.law_page(f"{code} {number}", index_entry if isinstance(index_entry, dict) else {},
                                     feeds_statutes_parse.LAW_NAME[code], current, self.site, shell, chapters,
-                                    robots=section_robots(code)), number
+                                    robots=section_robots(code),
+                                    versions=feeds_law_pages.current_law_versions(law, code, number)), number
 
     def chapter(self, law: LawCopy, shell: str, groups: dict, code: str, number: str) -> tuple[str, str] | None:
         found = law.chapter(code, number)
@@ -161,7 +162,8 @@ class LawPages:
         g = groups.get(f"{code} {number}") or {"h": "", "whole": [], "since": {}, "sections": {}}
         heading = g["h"] or feeds_statutes_parse.chapter_title(entry.get("heading") or "")
         return feeds_law_chapters.law_chapter_page(f"{code} {number}", g, heading, self.site, shell, robots=ROBOTS,
-                                            all_sections=entry.get("sections") or []), number
+                                            all_sections=entry.get("sections") or [],
+                                            versions=feeds_law_chapters.chapter_versions(law, code, number)), number
 
     def not_found(self) -> tuple[int, dict, bytes]:
         return 404, {"Content-Type": HTML, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex"}, \

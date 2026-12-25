@@ -62,6 +62,24 @@
    "indexable": true
   },
   {
+   "view": "districts",
+   "path": "/districts",
+   "match": "^/districts$",
+   "indexable": true
+  },
+  {
+   "view": "counties",
+   "path": "/counties",
+   "match": "^/counties$",
+   "indexable": true
+  },
+  {
+   "view": "articles",
+   "path": "/articles",
+   "match": "^/articles$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",
@@ -125,6 +143,30 @@
    "view": "billrange",
    "path": "/bills/<type>/<start>",
    "match": "^/bills/(hb|sb|hjr|sjr|hcr|scr|hr|sr)/(1|[1-9][0-9]{0,2}00)$",
+   "indexable": true
+  },
+  {
+   "view": "county",
+   "path": "/county/<slug>",
+   "match": "^/county/[a-z]+(-[a-z]+)*$",
+   "indexable": true
+  },
+  {
+   "view": "district",
+   "path": "/district/<chamber>/<n>",
+   "match": "^/district/(house/([1-9]|[1-9][0-9]|1[0-4][0-9]|150)|senate/([1-9]|[12][0-9]|3[01]))$",
+   "indexable": true
+  },
+  {
+   "view": "week",
+   "path": "/week/<Monday>",
+   "match": "^/week/20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+   "indexable": true
+  },
+  {
+   "view": "article",
+   "path": "/articles/<slug>",
+   "match": "^/articles/[a-z0-9][a-z0-9-]{0,79}$",
    "indexable": true
   },
   {

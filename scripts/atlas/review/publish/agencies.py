@@ -120,13 +120,15 @@ def registry_id_of(agency: dict) -> str | None:
 
 def public_agencies(kept: list[dict], document: dict, names: dict[str, str] | None) -> list[dict]:
     """Published agency labels; with `names` (registry id -> name), unmapped agencies are mapped by
-    agency_id_for and a mapped label whose agency is already listed is dropped."""
+    agency_id_for, a mapped label whose agency is already listed is dropped, and a listed agency gets its registry name."""
     out = []
     kept = [{**a, "registry_id": registry_id_of(a)} for a in kept]
     for a in kept:
         mapped = agency_id_for(a, document, names)
         if mapped and any(x["id"] == mapped for x in out + [{"id": k.get("registry_id")} for k in kept]):
             continue
-        out.append({"id": mapped or a["registry_id"], "name": names[mapped] if mapped else a["name"],
+        final = mapped or a["registry_id"]
+        # A listed agency is published under its registry name, not the bill's wording for it (#26).
+        out.append({"id": final, "name": (names or {}).get(final) or a["name"],
                     "impact": a["impact"], "explanation": a["explanation"]})
     return out

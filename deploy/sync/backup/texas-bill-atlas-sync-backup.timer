@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Bill Atlas sync database backup
+
+[Timer]
+# After the Forgejo off-site job (~03:30 UTC): HostBrr's shared account caps parallel SSH sessions.
+OnCalendar=*-*-* 04:15:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

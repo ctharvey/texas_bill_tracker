@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import pages
@@ -25,7 +26,12 @@ from atlas.feeds.share import (
 from atlas.feeds.law.pages import write_law_feeds, write_law_pages
 from atlas.feeds.law.chapters import bill_law_links, write_law_chapter_feeds, write_law_chapter_pages
 from atlas.feeds.law.codes import write_law_code_pages
+from atlas.feeds.counties import default_tables, load_tables, write_county_pages
+from atlas.feeds.districts import write_district_pages
+from atlas.feeds.weeks import write_week_pages
+from atlas.feeds.articles import write_article_pages
 from atlas.feeds.sitemaps import write_api_docs, write_sitemaps
+from atlas.feeds.badges import write_badges
 
 
 def main() -> int:
@@ -54,8 +60,12 @@ def main() -> int:
                         help="This run's day (YYYY-MM-DD) for statute first-seen days; defaults to today in Chicago")
     parser.add_argument("--census", type=Path, default=None,
                         help="2020 population table (scripts/census_places.py); defaults to one beside this script")
+    parser.add_argument("--districts", type=Path, default=None,
+                        help="District tables for the county and district pages (default data/geo/districts.json)")
     parser.add_argument("--brackets", type=Path, default=None,
                         help="Population bracket output; defaults to brackets/ beside the snapshot")
+    parser.add_argument("--badges", type=Path, default=None,
+                        help="Status badge directory; defaults to badge/ beside the snapshot")
     parser.add_argument("--shell", type=Path, default=pages.SHELL_PATH,
                         help="The deployed page shell (shell.html in the current release); bill and law pages are "
                              "standalone without one")
@@ -106,6 +116,8 @@ def main() -> int:
                                                     bill_law_links(statute_index) if shell else None)
     print(f"Share pages: {written} written, {unchanged} unchanged, {removed} removed", flush=True)
     write_api_docs(args.snapshot.parent)
+    # Status badges (live/badge/<ID>.svg), quiet so the golden stdout keeps its lines.
+    write_badges(snapshot, args.badges or args.snapshot.parent / "badge")
     written, unchanged = write_member_feeds(snapshot, roster, args.out / "members", args.site, reviews)
     print(f"Member feeds: {written} written, {unchanged} unchanged", flush=True)
     # Quiet from here to the brackets (golden stdout): law and member pages, then the sitemap that lists them.
@@ -129,12 +141,32 @@ def main() -> int:
     groups += write_hub_pages(site_pages, snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += code_paths
     groups += write_range_pages(snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
+    # Brackets come before the county pages, which list the bills a county's population reaches; their status line
+    # stays last (golden stdout).
+    from atlas.feeds.brackets import default_census, write_brackets
+    brackets_dir = args.brackets or args.snapshot.parent / "brackets"
+    status = write_brackets(snapshot, text_dir, args.census or default_census(), brackets_dir)
+    try:
+        brackets = json.loads((brackets_dir / "index.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        brackets = None
+    tables = load_tables(args.districts or default_tables(args.shell.parent / "data" / "geo" / "districts.json"))
+    if tables is None:
+        print("District tables missing: no county pages, and district pages without their counties", file=sys.stderr, flush=True)
+    groups += write_county_pages(snapshot, reviews, roster, tables, brackets,
+                                 args.share or args.snapshot.parent / "share", args.site, shell, changed)
+    groups += write_district_pages(snapshot, roster, tables, args.share or args.snapshot.parent / "share", args.site,
+                                   shell, changed)
+    groups += write_week_pages(snapshot, bill_groups(site_pages), headlines, args.snapshot.parent,
+                               args.share or args.snapshot.parent / "share", args.site, shell, changed,
+                               args.snapshot.parent / "history")
+    # After the weeks, which the articles page lists.
+    groups += write_article_pages(site_pages, args.snapshot.parent, args.share or args.snapshot.parent / "share",
+                                  args.site, shell, changed)
     write_sitemaps(args.sitemap or args.snapshot.parent / "sitemap.xml", snapshot, args.site, law_keys, members, groups,
                    reviews, statute_index, args.snapshot.parent / "law", roster, site_pages)
     if not args.no_indexnow and args.site == SITE and args.snapshot == LIVE_SNAPSHOT:
         print(f"IndexNow: {submit_indexnow(changed, args.site)}", flush=True)
-    from atlas.feeds.brackets import default_census, write_brackets
-    status = write_brackets(snapshot, text_dir, args.census or default_census(), args.brackets or args.snapshot.parent / "brackets")
     print(f"Population brackets: {status}", flush=True)
     return 0
 

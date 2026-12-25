@@ -65,10 +65,39 @@ between files without reinstalling units. A push that changes a job's code or in
   bills numbered HB 1000 to 1099, lowest first (the first range of each type is `/bills/<type>/1`, numbers 1 to 99). A
   range that empties is removed. Bill pages in the shell link to their range, and their breadcrumb runs Home > Bills by
   number > the range > the bill.
+- County pages (#63, `scripts/atlas/feeds/counties.py`, with the shell): `live/share/counties.html` (`/counties`) and
+  `live/share/county/<slug>.html` (`/county/fort-bend`) for all 254 counties in `data/geo/districts.json` (`--districts`).
+  The unit unpacks only `scripts/` and `data/census`, so on the server that file is read from the published release
+  (`current/data/geo/districts.json`, beside the shell); without it the run says so and writes no county pages.
+  Each lists the bills that name the county or a city in it (Luna's review places and the caption, as Near you
+  matches), the bills whose own new or changed population limits list it (`live/brackets/index.json`, 40 counties or
+  fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
+  `noindex, follow` and not in the sitemap. The bracket index is now built before these pages; its status line still
+  prints last. `src/features/county/view.js` draws the same page in the app.
+- District pages (#39, `scripts/atlas/feeds/districts.py`, with the shell): `live/share/districts.html` (`/districts`) and
+  `live/share/district/<chamber>/<n>.html` (`/district/house/6`) for all 150 House and 31 Senate districts. Each names
+  the district's member from the roster, the counties it covers (`data/geo/districts.json`) and up to 50 of the member's
+  bills, newest action first. A district with no coded member is `noindex, follow` and not in the sitemap.
+  `src/features/district/view.js` draws the same page in the app.
+- Weekly pages (#65, `scripts/atlas/feeds/weeks.py`): `live/weeks/<Monday>.json` and `live/weeks/index.json`, which the
+  app draws `/week/<Monday>` and the Articles page's list from, and with the shell `live/share/week/<Monday>.html`. A week
+  runs Monday to Sunday, Texas time, and is written only when a bill was filed or moved in it. Filing entries, author and
+  sponsor authorizations and journal notes are not moves. Every week is worked out again each run from the snapshot's
+  dated actions (a bill with 12, the most the snapshot keeps, from its `history.json`), so official corrections reach past weeks.
+  `src/features/week/view.js` draws the page in the app.
+- Article pages (#53, `scripts/atlas/feeds/articles.py`, with the shell): `live/share/articles.html` and
+  `live/share/articles/<slug>.html` from the `articles` list in the agent build's `data/pages.json`, whose bodies the app's
+  own renderer drew. A new article shows here after the next agent build and the data run that follows it.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
   and bill-number pages by their own bills, home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
+- Status badges `live/badge/<ID>.svg` (`scripts/atlas/feeds/badges.py`, written quietly after the share pages): a
+  20px two-part SVG, the bill number and the type of its most recent action (the label the bill page shows, from
+  `LAST_ACTION_TYPES` in `src/taxonomy.js`; both copies are checked against `tests/fixtures/last_actions.json`). No
+  script, link or external reference. Badges for bills no longer in the snapshot are removed. They are not in the
+  edge's 30-day prefixes, so they follow the 5-minute `/live/*` cache and need no purge. Bill pages (static and app)
+  show an "Embed or cite this bill" box with HTML, Markdown and citation snippets that use the badge.
 - Share-card inputs `live/og/cards.json`, and bill art `live/og/art/<ID>.jpg` with `art.json`.
 - Statutes: `live/statutes/` lists the law sections each bill amends, adds or repeals, with the quoted wording.
 - Population limits: `live/brackets/` lists each population test and the places that meet it under the 2020 Census

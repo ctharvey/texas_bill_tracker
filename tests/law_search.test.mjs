@@ -132,9 +132,72 @@ test('Laws results: citations and chapters without the index, a bare number expl
   }
 });
 
+test('a cited law no bill changes shows its heading from the copy of current law (#42)', async () => {
+  state.view = 'home';  // No redraws.
+  state.statutes = {format: 'texas-bill-statutes-v1', codes: LAW_CODE_NAMES, bills: {}, chapters: {},
+    sections: {'PE 47.02': {h: 'GAMBLING', b: [['HB1', 'm']]}}};
+  const top = {codes: {PE: {headings: {47: 'x', '20a': 'x'}}, CN: {headings: {8: 'x'}}, HS: {headings: {491: 'x', '491.v2': 'x'}}}};
+  const files = {
+    'PE/47.md': '# Penal Code, CHAPTER 47. GAMBLING\n\n## Sec. 47.01. DEFINITIONS. In this chapter:\n\n## Sec. 47.02. OLD WORDS.\n',
+    'PE/20a.md': '# Penal Code, CHAPTER 20A. TRAFFICKING OF PERSONS\n\n## Sec. 20A.02. TRAFFICKING OF PERSONS.\n',
+    'CN/8.md': '# The Texas Constitution, ARTICLE 8. TAXATION AND REVENUE\n\n## Sec. 1-b. RESIDENCE HOMESTEAD TAX EXEMPTIONS.\n',
+    'HS/491.md': '# Health and Safety Code, CHAPTER 491. FIRST\n\n## Sec. 491.001. DEFINITIONS.\n\n## Sec. 491.002. ONE THING.\n',
+    'HS/491.v2.md': '# Health and Safety Code, CHAPTER 491. SECOND\n\n## Sec. 491.001. DEFINITIONS.\n\n## Sec. 491.002. ANOTHER.\n',
+  };
+  const asked = [], real = globalThis.fetch;
+  globalThis.fetch = async url => {
+    asked.push(String(url));
+    if (String(url).endsWith('/live/law/index.json')) return {ok: true, json: async () => top};
+    const name = Object.keys(files).find(f => String(url).endsWith(`/live/law/${f}`));
+    return name ? {ok: true, headers: new Headers(), text: async () => files[name]} : {ok: false, status: 404};
+  };
+  const heading = async q => { let r = lawResults(q); for (let i = 0; i < 12; i++) { await tick(); r = lawResults(q); } return r.items[0]; };
+  try {
+    assert.deepEqual(lawResults('Penal Code 47.01').items, [['PE 47.01', '']], 'the law is listed at once');
+    assert.deepEqual(await heading('Penal Code 47.01'), ['PE 47.01', 'DEFINITIONS']);
+    assert.match(lawResultsMarkup(lawResults('PE 47.01'), 50, 'PE 47.01'), /<span class="law-heading">Definitions<\/span>/);
+    assert.deepEqual(await heading('Penal Code chapter 47'), ['PE 47', 'GAMBLING']);
+    assert.deepEqual(await heading('Penal Code 20A.02'), ['PE 20A.02', 'TRAFFICKING OF PERSONS'], 'a lower case file');
+    assert.deepEqual(await heading('CN 8.1-b'), ['CN 8.1-b', 'RESIDENCE HOMESTEAD TAX EXEMPTIONS']);
+    assert.deepEqual(await heading('HS 491.001'), ['HS 491.001', 'DEFINITIONS'], 'two laws with one heading');
+    assert.deepEqual(await heading('HS 491.002'), ['HS 491.002', ''], 'two laws with different headings');
+    assert.deepEqual(await heading('Penal Code 47.99'), ['PE 47.99', ''], 'no such section');
+    assert.deepEqual(await heading('Penal Code 47.02'), ['PE 47.02', 'GAMBLING'], "the index's heading first");
+    assert.equal(asked.filter(u => u.endsWith('/PE/47.md')).length, 1, 'one read per chapter');
+  } finally {
+    globalThis.fetch = real;
+    state.statutes = null;
+  }
+});
+
 test('the Changed by bills filter and See all are registered click handlers', () => {
   for (const name of ['law-changed', 'law-see-all']) assert.ok(CLICK_ORDER.includes(name), name);
   const app = read('src/app.js');
   assert.match(app, /clickOn\('law-changed','#law-changed',\(\)=>\{toggleLawChanged\(\);renderResults\(\)/);
   assert.match(app, /clickOn\('law-see-all','#law-see-all',\(\)=>\{state\.scope='laws'/);
+});
+
+test('law results by code: counts most first, and each result has its own Follow (#42)', async () => {
+  const {lawCodeCounts, lawCodeOf} = await import('../src/features/statutes/model.js');
+  assert.equal(lawCodeOf('PE 46.02'), 'PE');
+  assert.deepEqual(lawCodeCounts([['PE 46.02', 'a'], ['GV 552', 'b'], ['PE 46', 'c'], ['GV 552.001', 'd'], ['ED 1.001', 'e'], ['ZZ 1', 'f']]),
+    [['GV', 2], ['PE', 2], ['ED', 1]], 'most results first, ties in code order, unknown codes left out');
+  assert.deepEqual(lawCodeCounts(null), []);
+
+  const saved = state.searches;
+  try {
+    state.searches = [{id: 's1', name: 'Penal Code § 46.02', filters: {query: 'PE 46.02'}}];
+    const html = lawResultsMarkup({status: 'ok', kind: 'words', items: [['PE 46.02', 'UNLAWFUL CARRYING WEAPONS'], ['PE 46', 'WEAPONS']]}, 50, 'weapons');
+    assert.match(html, /<button type="button" class="text-button law-result-follow following" data-follow-law="PE 46\.02" data-follow-label="Penal Code § 46\.02" aria-pressed="true"[^>]*>✓ Following<\/button>/);
+    assert.match(html, /data-follow-law="PE 46" data-follow-label="Penal Code chapter 46" aria-pressed="false" aria-label="Follow Penal Code chapter 46">\+ Follow<\/button>/);
+  } finally {
+    state.searches = saved;
+  }
+});
+
+test('the code choice is a change handler; Follow on a result reuses the law page\'s click handler', () => {
+  const app = read('src/app.js');
+  assert.match(app, /if\(e\.target\.id==='law-code'\)\{setLawCode\(e\.target\.value\);renderResults\(\)/);
+  assert.match(app, /clickOn\('follow-law','\[data-follow-law\]'/);
+  assert.match(app, /FOCUS_KEYS=\[[^\]]*'data-follow-law'/, 'focus stays on the button after the redraw');
 });

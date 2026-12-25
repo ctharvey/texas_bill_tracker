@@ -91,21 +91,45 @@ export function applyLocation(initial){
   state.statuteKey=p.statute;
   state.lawCode=p.lawCode;
   state.billRange=p.range;
+  state.countySlug=p.county;
+  state.districtKey=p.district;
+  state.weekKey=p.week;
+  state.articleSlug=p.article;
   state.openBill=view==='bill'?p.bill:null;
   // Arriving back at the page a bill was opened from: show as many results as before, then return to the same place.
   // Compared as the address this view will have, so an old-style link back (goTo) matches its path too.
   const back=view!=='bill'&&billReturn?.scrollY!==undefined&&currentUrl(view)===billReturn.url?billReturn:null;
   if(back){state.visibleCount=Math.max(state.visibleCount,back.visibleCount);billReturn=null}
   setView(view,false,{focus:!back});
-  if(back)window.scrollTo({top:back.scrollY,behavior:'instant'});
+  if(back)restoreScroll(back.scrollY);
   return p.sync;
+}
+
+// Back at the place a bill was opened from (#18). Under load the page can still be settling when it is redrawn (late
+// rows, fonts, a redraw as data arrives), and a scroll made before it is tall enough lands short: the browser stops
+// at the bottom it has then. So the place is set again on each frame it has drifted, for up to `ms`, and never again
+// once the reader scrolls, taps, clicks or presses a key.
+const READER_INPUT=['wheel','touchstart','pointerdown','keydown'];
+export function restoreScroll(y,ms=1000){
+  window.scrollTo({top:y,behavior:'instant'});
+  const until=performance.now()+ms;
+  let done=false;
+  const stop=()=>{done=true;for(const t of READER_INPUT)removeEventListener(t,stop,true)};
+  for(const t of READER_INPUT)addEventListener(t,stop,{capture:true,passive:true});
+  const step=()=>{
+    if(done)return;
+    if(performance.now()>until){stop();return}
+    if(Math.abs(window.scrollY-y)>1)window.scrollTo({top:y,behavior:'instant'});
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // The scope written into the explorer's address: none for a shared list, which always shows its bills.
 const addressScope=()=>state.sharedList?null:state.scope;
 function currentHash(){
   return buildHash(state.view,pickFilters(state),{scope:addressScope(),list:state.sharedMode==='link'?state.sharedList:null,bill:state.openBill,
-    sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange});
+    sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,week:state.weekKey,article:state.articleSlug});
 }
 
 // A member's name for the readable part of their address. Until the roster is here, the name already in the address
@@ -120,7 +144,7 @@ function memberSlug(){
 function currentUrl(view=state.view){
   return buildUrl(view,pickFilters(state),{scope:addressScope(),list:state.sharedMode==='link'?state.sharedList:null,bill:state.openBill,
     sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,slug:view==='member'?memberSlug():null,
-    statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange});
+    statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,week:state.weekKey,article:state.articleSlug});
 }
 
 // The head for the view on screen: title and description from app.js (runtime.pageHead), canonical, robots and the

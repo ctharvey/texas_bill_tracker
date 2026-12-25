@@ -1,0 +1,12 @@
+[Unit]
+Description=Bill Atlas sync database backup (local + HostBrr), issue #47
+After=network-online.target
+Wants=network-online.target
+OnFailure=texas-bill-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/texas-bill-atlas-sync-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

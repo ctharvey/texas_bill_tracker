@@ -130,6 +130,19 @@ test('applyLunaTags drops an agency whose id is the string "null"',()=>{
   const out=applyLunaTags(lunaBase(),{agencies:[{id:'null',name:'Institutions of higher education',impact:'direct',explanation:'x'},{id:'tea',impact:'direct',explanation:'y'}]});
   assert.deepEqual(out.agencies.map(a=>a.id),['tea']);
 });
+test('applyLunaTags keeps caption agencies when Luna names an agency without an id (#25)',()=>{
+  // 2026-11-13: Luna entries with id null ("the department") replaced the caption's agencies; 58 bills lost one.
+  const base=()=>({...lunaBase(),agencies:[{id:'tea',relationship:'related',reason:'kw'},{id:'thecb',relationship:'direct',reason:'named'},{id:SCOPE_AGENCY_ID,relationship:'related',reason:'kw'}]});
+  for(const id of [null,undefined,'','null']){
+    const out=applyLunaTags(base(),{agencies:[{id,name:'the department',impact:'direct',explanation:'x'},{id:'tea',impact:'direct',explanation:'y'}]});
+    assert.deepEqual(out.agencies.map(a=>a.id),['tea','thecb'],String(id));
+    assert.equal(out.agencies[0].source,'luna');assert.equal(out.agencies[1].source,undefined);assert.equal(out.agencies[1].reason,'named');
+  }
+  // Only an id-less agency: every caption agency stays.
+  assert.deepEqual(applyLunaTags(base(),{agencies:[{id:null,name:'the commission',impact:'direct',explanation:'x'}]}).agencies.map(a=>a.id),['tea','thecb']);
+  // With every agency resolved, Luna's list still replaces the caption's.
+  assert.deepEqual(applyLunaTags(base(),{agencies:[{id:'hhsc',impact:'direct',explanation:'y'}]}).agencies.map(a=>a.id),['hhsc']);
+});
 test('applyLunaTags keeps caption values for absent keys',()=>{
   const out=applyLunaTags(lunaBase(),{reviewed_at:'x',summary:'S',policy_tags:[{tag:'Taxes'}]});
   assert.deepEqual(out.topics,['Taxes']);

@@ -10,8 +10,8 @@ from xml.sax.saxutils import escape
 import pages
 import page_head
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip,
-    sentence_case
+    BILL_ID, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip, describe,
+    fit_list, named, sentence_case, title_case
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
@@ -42,6 +42,31 @@ def _current_law(law, code: str, number: str) -> tuple[str, str, str] | None:
     return heading, text, f"live/law/{code}/{chapter}.md"
 
 
+def current_law_versions(law, code: str, number: str) -> list[tuple[str, str, str, str]]:
+    """Every version of a section in our copy of current law (#21): [(label, heading line, text, chapter copy URL
+    path)], or [] when there is only one. Versions in different chapters ("491.v2") are labelled by their chapter's
+    heading, several in one chapter "version 2"."""
+    if law is None:
+        return []
+    found = law.section_versions(code, number)
+    if len(found) < 2:
+        return []
+    from atlas.feeds.statutes.parse import chapter_title
+    from atlas.feeds.law.chapters import title_case  # Imported here: chapters imports this module.
+    chapters = [c for c, *_ in found]
+    word, out, seen = ("Article" if code == "CN" else "Chapter"), [], {}
+    for chapter, entry, _sid, heading, text in found:
+        seen[chapter] = seen.get(chapter, 0) + 1
+        parts = []
+        if len(set(chapters)) > 1:
+            name = title_case(chapter_title(entry.get("heading") or ""))
+            parts.append(f"{word} {re.sub(r'[.]v[0-9]+$', '', chapter).upper()}{': ' + name if name else ''}")
+        if chapters.count(chapter) > 1:
+            parts.append(f"version {seen[chapter]}")
+        label = ", ".join(parts)
+        out.append((label[:1].upper() + label[1:], heading, text, f"live/law/{code}/{chapter}.md"))
+    return out
+
 def _law_rss(label: str, feed: str) -> str:
     return f'<link rel="alternate" type="application/rss+xml" title="{page_head.attr(label)}" href="{page_head.attr(feed)}">'
 
@@ -70,11 +95,12 @@ def _law_shell_page(shell: str, *, head_args: dict, label: str, feed: str, body:
 
 def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str] | None, site: str = SITE,
              shell: str | None = None, chapters: set[str] | frozenset[str] | None = None,
-             robots: str | None = None) -> str:
+             robots: str | None = None, versions: list[tuple[str, str, str, str]] | None = None) -> str:
     """The page at /law/<CODE>/<section>. With the deployed shell it is the whole site page and the app takes it over;
     without one it is the standalone page, whose script sends people to the app. `chapters` (chapter_groups keys)
     are the chapter pages that exist; the section links its own chapter only when that page is there. robots marks a
-    page rendered on request (scripts/law_on_demand.py) as not indexed."""
+    page rendered on request (scripts/law_on_demand.py) as not indexed. versions (current_law_versions) shows every
+    section current law has with this number, each with its own text, in place of `current`'s text (#21)."""
     code, number = key.split(" ")
     url, target = f"{site}{law_path(code, number)}", f"{site}#statute?law={code}&sec={number}"
     own = number.split(".", 1)[1] if code == "CN" else number  # The Constitution's own number: "Sec. 1-b."
@@ -86,17 +112,22 @@ def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str
     bills = [b for b in entry.get("b") or [] if isinstance(b, list) and len(b) == 2 and BILL_ID.fullmatch(str(b[0]))]
     # Feeds are written only for law that bills change (write_law_feeds): no bills, no link.
     feed = f"{site}live/feeds/law/{code}-{number}.xml" if bills else ""
-    listed = ", ".join(f"{bill_number(b)} ({LAW_KIND_WORDS.get(k, 'changes')})" for b, k in bills[:6])
-    more = f" and {len(bills) - 6} more" if len(bills) > 6 else ""
     count = (f"{len(bills)} bill{'s' if len(bills) != 1 else ''} in the 90th Legislature would change this section"
              if bills else "No bill in the 90th Legislature changes this section yet")
     # Only bills add it and current law has no such section: a proposed new section, nothing to compare against.
     proposed = bool(bills) and all(k == "n" for _, k in bills) and not current
     what = ("A proposed new section, not in current law yet: read each bill's version." if proposed
             else "See each bill's wording next to today's law.")
-    description = clip(f"{count}: {listed}{more}. {what}" if bills else
-                       f"The current text of {label}. {count}: follow it in Texas Bill Atlas to see when one does.",
-                       SHARE_DESCRIPTION_MAX)
+    # Named, so sections changed by the same bill don't share a description; the bills and whether the section is new
+    # come before the name in what has to fit.
+    shown_name = title_case(name) if name.isupper() else name
+    note = "A proposed new section, not in current law yet." if proposed else ""
+    changes = f"{len(bills)} bill{'s' if len(bills) != 1 else ''} in the 90th Legislature would change it"
+    description = (fit_list(lambda listed: describe(named(label, shown_name, f"{changes}: {listed}. {note}"),
+                                                    "" if proposed else "See each bill's wording next to today's law."),
+                            [f"{bill_number(b)} ({LAW_KIND_WORDS.get(k, 'changes')})" for b, k in bills]) if bills else
+                   describe(named(label, shown_name, f"Its current text. {count}."),
+                            "Follow it in Texas Bill Atlas to see when one does."))
     a = lambda value: escape(value, {'"': "&quot;"})
     items = "\n".join(f'<li><a href="{a(f"{site}bill/{b}")}">{escape(bill_number(b))}</a> '
                       f'{LAW_KIND_WORDS.get(k, "changes")} this section</li>' for b, k in bills)
@@ -118,15 +149,26 @@ def law_page(key: str, entry: dict, code_name: str, current: tuple[str, str, str
     # As the app's officialStatuteUrl (checked for every code the index uses).
     official = official_law_url(code, number)
     links = []
-    if current and current[1]:
-        shown, cut = current[1][:LAW_TEXT_MAX], len(current[1]) > LAW_TEXT_MAX
-        paragraphs = "\n".join(f"<p>{escape(p.strip())}</p>" for p in shown.split("\n") if p.strip())
-        body += ["<h2>Current law</h2>", paragraphs]
+    texts = versions or ([("", *current)] if current and current[1] else [])
+    if len(texts) > 1:  # Separate laws gave this number to several sections (#21).
+        body += [f"<h2>Current law: {len(texts)} versions</h2>",
+                 "<p>Separate laws gave this number to more than one section, so current law has every version below. "
+                 "Bills cite the number without saying which version they change, so the bills above are listed for "
+                 "all of them.</p>"]
+    elif texts:
+        body.append("<h2>Current law</h2>")
+    unit, paths = ("article" if code == "CN" else "chapter"), {}
+    for version_label, _heading, text, path in texts:
+        shown, cut = text[:LAW_TEXT_MAX], len(text) > LAW_TEXT_MAX
+        if len(texts) > 1:
+            body.append(f"<h3>{escape(version_label)}</h3>")
+        body.append("\n".join(f"<p>{escape(p.strip())}</p>" for p in shown.split("\n") if p.strip()))
         if cut:
-            body.append(f'<p>The section continues: <a href="{a(site + current[2])}">whole '
-                        f'{"article" if code == "CN" else "chapter"}</a>.</p>')
-        links.append(f'<li><a href="{a(site + current[2])}">This {"article" if code == "CN" else "chapter"} as it '
-                     f"stands now, Markdown copy of the Texas Legislative Council's statute files</a></li>")
+            body.append(f'<p>The section continues: <a href="{a(site + path)}">whole {unit}</a>.</p>')
+        paths.setdefault(path, version_label.split(", version")[0] if len(set(p for *_, p in texts)) > 1 else "")
+    for path, version_label in paths.items():
+        links.append(f'<li><a href="{a(site + path)}">{escape(version_label) + ": t" if version_label else "T"}his '
+                     f"{unit} as it stands now, Markdown copy of the Texas Legislative Council's statute files</a></li>")
     links.append(f'<li><a href="{a(official)}">Official text on statutes.capitol.texas.gov</a></li>')
     if feed:
         links.append(f'<li><a href="{a(feed)}">RSS feed of actions on these bills</a></li>')
@@ -259,10 +301,11 @@ def write_law_pages(index: dict, out_dir: Path, site: str = SITE, law_dir: Path 
         folder = out_dir / code
         folder.mkdir(parents=True, exist_ok=True)
         try:
-            current = _current_law(law, code, number)
+            current, versions = _current_law(law, code, number), current_law_versions(law, code, number)
         except (OSError, ValueError, KeyError):
-            current = None
-        if _write_page(folder / f"{number}.html", law_page(key, entry, LAW_NAME[code], current, site, shell, chapters),
+            current, versions = None, []
+        if _write_page(folder / f"{number}.html", law_page(key, entry, LAW_NAME[code], current, site, shell, chapters,
+                                                          versions=versions),
                        law_path(code, number), changed):
             written += 1
         else:
