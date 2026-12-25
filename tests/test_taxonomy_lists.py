@@ -33,6 +33,13 @@ class TaxonomyListsTests(unittest.TestCase):
         self.assertEqual(extract_bill.load_registry(edition=2), extract_bill.load_registry())
         self.assertEqual(extract_bill.load_publish_registry(), extract_bill.load_registry())
 
+    def test_agencies_the_site_leaves_out_stay_in_every_request(self):
+        # #33: taking the two chambers out of the list sent to Luna would change every request key and re-review every bill.
+        unlisted = extract_bill.load_taxonomy_lists()["agencies_unlisted"]
+        self.assertEqual(unlisted, ["senate", "house"])
+        for edition in (1, None):
+            self.assertLessEqual(set(unlisted), {a["id"] for a in extract_bill.load_registry(edition=edition)})
+
     def test_bad_added_agencies_are_refused(self):
         bodies = ['"agencies_added":[["tea","Again",2]]',  # already listed
                   '"agencies_added":[["uil","UIL"]]',  # no edition

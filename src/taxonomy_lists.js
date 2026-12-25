@@ -230,6 +230,7 @@ export default {
     ["lieutenant-governor","Office of the Lieutenant Governor"],
     ["anatomical-board","Anatomical Board of the State of Texas"]
   ],
+  "agencies_unlisted": ["senate","house"],
   "agencies_added": [
     ["legislative-redistricting-board","Legislative Redistricting Board",2],
     ["uil","University Interscholastic League",2],
