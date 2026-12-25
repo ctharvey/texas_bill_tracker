@@ -19,6 +19,7 @@ from atlas.feeds.site import (
     bill_number, bill_subject, clip
 )
 from atlas.feeds.write import _write_page, write_if_changed
+from atlas.feeds.badges import embed_html
 from atlas.feeds.statutes.parse import _latest_text, plain_text
 from atlas.feeds.members import bill_member_paths
 from atlas.feeds.ranges import range_key, range_label, range_path
@@ -179,6 +180,7 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         out.append(f'<p>More bills by number: <a href="{a(f"{site}{range_path(key)}")}">{escape(range_label(key))}</a>'
                    f' · <a href="{a(f"{site}bills")}">all bills by number</a>.</p>')
     out += ["<h2>Links</h2>", "<ul>\n" + "\n".join(links) + "\n</ul>",
+            *embed_html(bill_id, caption if caption != "No caption available" else "", site),
             "<p>Texas Bill Atlas is an independent research tool, not an official state website.</p>"]
     return "\n".join(out)
 
