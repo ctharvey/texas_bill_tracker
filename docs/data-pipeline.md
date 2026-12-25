@@ -77,6 +77,12 @@ between files without reinstalling units. A push that changes a job's code or in
   the district's member from the roster, the counties it covers (`data/geo/districts.json`) and up to 50 of the member's
   bills, newest action first. A district with no coded member is `noindex, follow` and not in the sitemap.
   `src/features/district/view.js` draws the same page in the app.
+- Weekly pages (#65, `scripts/atlas/feeds/weeks.py`): `live/weeks/<Monday>.json` and `live/weeks/index.json`, which the
+  app draws `/week/<Monday>` and the Articles page's list from, and with the shell `live/share/week/<Monday>.html`. A week
+  runs Monday to Sunday, Texas time, and is written only when a bill was filed or moved in it. Filing entries, author and
+  sponsor authorizations and journal notes are not moves. Every week is worked out again each run from the snapshot's
+  dated actions (a bill with 12, the most the snapshot keeps, from its `history.json`), so official corrections reach past weeks.
+  `src/features/week/view.js` draws the page in the app.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups

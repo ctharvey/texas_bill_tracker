@@ -7,6 +7,7 @@ import {timeoutSignal, httpError} from '../../core/net.js';
 import {renderContent} from '../../core/router.js';
 import {buildUrl} from '../../prefs.js';
 import {billHref} from '../../core/links.js';
+import {weekListMarkup} from '../week/view.js';
 import {publishedArticles, articleBySlug, renderArticle, writtenByAi} from './model.js';
 
 export const articleHref = slug => buildUrl('article', {}, {article: slug});
@@ -48,7 +49,7 @@ export function articleLinks(list, heading = 'Articles') {
 export function articlesMarkup() {
   const list = publishedArticles();
   return `<div class="section-head"><div><div class="section-overline">ARTICLES</div><h2>${list.length} ${list.length === 1 ? 'article' : 'articles'}</h2></div><span class="subtitle">90th Legislature</span></div>
-    ${list.length ? `<ul class="article-list">${list.map(articleRow).join('')}</ul>` : '<p class="review-empty">No articles yet.</p>'}`;
+    ${list.length ? `<ul class="article-list">${list.map(articleRow).join('')}</ul>` : '<p class="review-empty">No articles yet.</p>'}${weekListMarkup()}`;
 }
 
 export function articleMarkup() {

@@ -596,6 +596,7 @@ mark.law-in{background:var(--teal-soft);color:#05504e;text-decoration:underline;
 .near-row-head{margin:0;font-size:var(--fs-sm);line-height:1.45}.near-row-head .bill-number{font-weight:800;margin-right:4px}.near-row-head .ai-badge{vertical-align:1px}.near-brief{font-weight:600;color:var(--ink)}
 .near-who{margin-right:4px}
 .near-place{background:color-mix(in srgb,var(--teal) 9%,var(--surface));border-color:transparent;color:var(--teal)}
+.week-moved h4,.week-filed h4{font:var(--head-weight) 13px var(--font-head);margin:18px 0 8px}.week-list{margin-top:34px}
 .near-more{display:inline-block;margin-top:10px;font:inherit;font-size:var(--fs-sm);font-weight:600;background:none;border:0;padding:0;cursor:pointer}
 .near-resolutions{margin-top:10px}.near-resolutions .near-rows{margin-top:8px}
 .near-how{margin:-2px 0 10px}.near-how p{margin:6px 0 0;font-size:var(--fs-xs);color:color-mix(in srgb,var(--ink) 70%,var(--surface));max-width:70ch}

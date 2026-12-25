@@ -3,6 +3,7 @@ import {routeForPath, routeForView, slugify} from './core/routes.js';
 import {RANGE_KEY, rangePath} from './core/ranges.js';
 import {COUNTY_SLUG} from './core/counties.js';
 import {parseDistrict, districtPath} from './core/districts.js';
+import {isWeek, weekPath} from './core/weeks.js';
 export const FILTER_DEFAULTS = {query: '', topic: '', area: '', agency: '', chamber: '', party: '', stage: '', action: '', outlook: '', sort: 'newest', onlyWatch: false, companion: false};
 const FILTER_NAMES = Object.keys(FILTER_DEFAULTS);
 // On-or-off filters: true or false when remembered, 1 or 0 in an address.
@@ -26,7 +27,7 @@ const RENAMED = {outlook: {'Not rated': 'No hearing yet'}};
 const SORT_NAME = /^[a-z]{1,20}$/;
 const usable = (name, value) => name !== 'sort' || SORT_NAME.test(value);
 const current = (name, value) => Object.hasOwn(RENAMED, name) && Object.hasOwn(RENAMED[name], value) ? RENAMED[name][value] : value;
-export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district', 'articles', 'article'];
+export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district', 'week', 'articles', 'article'];
 const LAW_CODE = /^[A-Z]{2}$/;
 const LAW_SECTION = /^\d+[A-Z]?(?:\.\d+[A-Z]?)+$/;  // The statute index's section numbers (build_feeds.SECTION_NUM).
 const LAW_CHAPTER = /^\d+[A-Z]?$/;  // A chapter: a section number before its first dot ("46", "12A").
@@ -105,6 +106,7 @@ export function parseHash(hash) {
     range: view === 'billrange' && RANGE_KEY.test(range) ? range : null,
     county: view === 'county' && COUNTY_SLUG.test(county) && county.length <= 40 ? county : null,
     district: view === 'district' && parseDistrict(district) ? district : null,
+    week: view === 'week' && isWeek(params.get('week')) ? params.get('week') : null,
     article: view === 'article' && ARTICLE_SLUG.test(topic) ? topic : null};
 }
 
@@ -131,7 +133,7 @@ function contextParts(view, {list = null, bill = null, sync = null} = {}) {
 }
 
 // `sync` is only ever a view-only key; edit keys are never written into the address bar.
-export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null, article = null} = {}) {
+export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null, week = null, article = null} = {}) {
   const parts = [...filterParts(view, filters), ...scopePart(view, scope)];
   if (view === 'billrange' && RANGE_KEY.test(range || '')) parts.push(`type=${range.split('-')[0]}`, `start=${range.split('-')[1]}`);
   if (view === 'county' && COUNTY_SLUG.test(county || '')) parts.push(`county=${county}`);
@@ -141,6 +143,7 @@ export function buildHash(view, filters, {list = null, bill = null, sync = null,
   if (view === 'agency' && AGENCY_ID.test(agency || '')) parts.push(`id=${agency}`);
   if (view === 'topic' && TOPIC_SLUG.test(topic || '')) parts.push(`slug=${topic}`);
   if (view === 'lawcode' && LAW_CODE.test(lawCode || '')) parts.push(`law=${lawCode}`);
+  if (view === 'week' && isWeek(week)) parts.push(`week=${week}`);
   if (view === 'article' && ARTICLE_SLUG.test(article || '')) parts.push(`slug=${article}`);
   const [law, sec] = String(statute || '').split(' ');
   const chapter = view === 'statute' && LAW_CODE.test(law || '') && validChapter(law, sec || '') && sec.length <= 8;
@@ -164,6 +167,7 @@ const CODE_PATH = /^\/law\/([A-Za-z]{2})\/?$/;  // A code's chapter list (/law/P
 const RANGE_PATH = /^\/bills\/(hb|sb|hjr|sjr|hcr|scr|hr|sr)\/(\d{1,5})\/?$/i;  // /bills/hb/1000: HB 1000-1099 (#59).
 const COUNTY_PATH = /^\/county\/([A-Za-z]+(?:-[A-Za-z]+)*)\/?$/;  // /county/fort-bend (#63).
 const DISTRICT_PATH = /^\/district\/(house|senate)\/([1-9]\d{0,2})\/?$/i;  // /district/house/6 (#39).
+const WEEK_PATH = /^\/week\/(20\d{2}-\d{2}-\d{2})\/?$/;  // /week/2027-01-11 (#65).
 const ARTICLE_PATH = /^\/articles\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;  // One article; /articles itself is a fixed route.
 const CONTEXT = new Set(['list', 'bill', 'sync']);
 
@@ -176,7 +180,7 @@ function contextFrom(hash) {
 // Whether a same-site path is one of the app's own views (opened in place), not a file such as /live/feeds/HB1.xml.
 export function isAppPath(pathname) {
   const path = String(pathname || '');
-  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH, ARTICLE_PATH].some(re => re.test(path));
+  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH, WEEK_PATH, ARTICLE_PATH].some(re => re.test(path));
 }
 
 export function parseLocation(pathname, hash, search = '') {
@@ -200,6 +204,8 @@ export function parseLocation(pathname, hash, search = '') {
   if ((m = COUNTY_PATH.exec(path))) return keyed(at('county', [`county=${m[1].toLowerCase()}`]), p => p.county);
   // A number with no district (/district/senate/32) stays the district view, which says it is not found (noindex).
   if ((m = DISTRICT_PATH.exec(path))) return at('district', [`district=${m[1].toLowerCase()}-${m[2]}`]);
+  // A date that is no Monday stays the week view, which says it is not found (noindex).
+  if ((m = WEEK_PATH.exec(path))) return at('week', [`week=${m[1]}`]);
   if ((m = ARTICLE_PATH.exec(path))) return keyed(at('article', [`slug=${m[1].toLowerCase()}`]), p => p.article);
   const route = routeForPath(path);
   const raw = String(hash || '').replace(/^#/, '');
@@ -263,6 +269,7 @@ export function buildUrl(view, filters, options = {}) {
   if (view === 'billrange' && RANGE_KEY.test(options.range || '')) return `${rangePath(options.range)}${fragment}`;
   if (view === 'county' && COUNTY_SLUG.test(options.county || '')) return `/county/${options.county}${fragment}`;
   if (view === 'district' && parseDistrict(options.district)) return `${districtPath(...parseDistrict(options.district))}${fragment}`;
+  if (view === 'week' && isWeek(options.week)) return `${weekPath(options.week)}${fragment}`;
   if (view === 'article' && ARTICLE_SLUG.test(options.article || '')) return `/articles/${options.article}${fragment}`;
   const route = routeForView(view);
   // A keyed view without its key keeps the old form, which opens the explorer.

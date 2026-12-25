@@ -28,6 +28,7 @@ from atlas.feeds.law.chapters import bill_law_links, write_law_chapter_feeds, wr
 from atlas.feeds.law.codes import write_law_code_pages
 from atlas.feeds.counties import default_tables, load_tables, write_county_pages
 from atlas.feeds.districts import write_district_pages
+from atlas.feeds.weeks import write_week_pages
 from atlas.feeds.sitemaps import write_api_docs, write_sitemaps
 from atlas.feeds.badges import write_badges
 
@@ -155,6 +156,9 @@ def main() -> int:
                                  args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += write_district_pages(snapshot, roster, tables, args.share or args.snapshot.parent / "share", args.site,
                                    shell, changed)
+    groups += write_week_pages(snapshot, bill_groups(site_pages), headlines, args.snapshot.parent,
+                               args.share or args.snapshot.parent / "share", args.site, shell, changed,
+                               args.snapshot.parent / "history")
     write_sitemaps(args.sitemap or args.snapshot.parent / "sitemap.xml", snapshot, args.site, law_keys, members, groups,
                    reviews, statute_index, args.snapshot.parent / "law", roster, site_pages)
     if not args.no_indexnow and args.site == SITE and args.snapshot == LIVE_SNAPSHOT:

@@ -93,6 +93,7 @@ export function applyLocation(initial){
   state.billRange=p.range;
   state.countySlug=p.county;
   state.districtKey=p.district;
+  state.weekKey=p.week;
   state.articleSlug=p.article;
   state.openBill=view==='bill'?p.bill:null;
   // Arriving back at the page a bill was opened from: show as many results as before, then return to the same place.
@@ -128,7 +129,7 @@ export function restoreScroll(y,ms=1000){
 const addressScope=()=>state.sharedList?null:state.scope;
 function currentHash(){
   return buildHash(state.view,pickFilters(state),{scope:addressScope(),list:state.sharedMode==='link'?state.sharedList:null,bill:state.openBill,
-    sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,article:state.articleSlug});
+    sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,week:state.weekKey,article:state.articleSlug});
 }
 
 // A member's name for the readable part of their address. Until the roster is here, the name already in the address
@@ -143,7 +144,7 @@ function memberSlug(){
 function currentUrl(view=state.view){
   return buildUrl(view,pickFilters(state),{scope:addressScope(),list:state.sharedMode==='link'?state.sharedList:null,bill:state.openBill,
     sync:state.sharedMode==='sync-view'?state.sharedSyncKey:null,member:state.memberCode,slug:view==='member'?memberSlug():null,
-    statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,article:state.articleSlug});
+    statute:state.statuteKey,agency:state.agencyId,topic:state.topicSlug,lawCode:state.lawCode,range:state.billRange,county:state.countySlug,district:state.districtKey,week:state.weekKey,article:state.articleSlug});
 }
 
 // The head for the view on screen: title and description from app.js (runtime.pageHead), canonical, robots and the

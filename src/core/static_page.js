@@ -11,6 +11,7 @@ const PAGES = new Set(['home', 'today', 'laws', 'priority', 'agencies', 'review'
 const RANGE = /^(HJR|SJR|HCR|SCR|HB|SB|HR|SR)-(1|[1-9]\d{0,2}00)$/;  // core/ranges.js RANGE_KEY.
 const COUNTY = /^[a-z]+(?:-[a-z]+)*$/;  // core/counties.js COUNTY_SLUG.
 const DISTRICT = /^(house|senate)-[1-9]\d{0,2}$/;  // core/districts.js DISTRICT_KEY.
+const WEEK = /^20\d{2}-\d{2}-\d{2}$/;  // core/weeks.js: the week's Monday.
 
 export function parseStaticView(value){
   const text=typeof value==='string'?value:'';
@@ -27,6 +28,7 @@ export function parseStaticView(value){
   if(kind==='range')return RANGE.test(key)?{kind,key}:null;
   if(kind==='county')return COUNTY.test(key)?{kind,key}:null;
   if(kind==='district')return DISTRICT.test(key)?{kind,key}:null;
+  if(kind==='week')return WEEK.test(key)?{kind,key}:null;
   if(kind==='law'||kind==='chapter')return key?{kind,key}:null;
   return null;
 }
@@ -42,6 +44,7 @@ export function staticMatches(sv,p){
   if(sv.kind==='range')return p.view==='billrange'&&p.range===sv.key;
   if(sv.kind==='county')return p.view==='county'&&p.county===sv.key;
   if(sv.kind==='district')return p.view==='district'&&p.district===sv.key;
+  if(sv.kind==='week')return p.view==='week'&&p.week===sv.key;
   return p.statute===sv.key;
 }
 
