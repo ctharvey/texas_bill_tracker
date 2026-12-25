@@ -26,7 +26,7 @@ const RENAMED = {outlook: {'Not rated': 'No hearing yet'}};
 const SORT_NAME = /^[a-z]{1,20}$/;
 const usable = (name, value) => name !== 'sort' || SORT_NAME.test(value);
 const current = (name, value) => Object.hasOwn(RENAMED, name) && Object.hasOwn(RENAMED[name], value) ? RENAMED[name][value] : value;
-export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district'];
+export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district', 'articles', 'article'];
 const LAW_CODE = /^[A-Z]{2}$/;
 const LAW_SECTION = /^\d+[A-Z]?(?:\.\d+[A-Z]?)+$/;  // The statute index's section numbers (build_feeds.SECTION_NUM).
 const LAW_CHAPTER = /^\d+[A-Z]?$/;  // A chapter: a section number before its first dot ("46", "12A").
@@ -43,6 +43,7 @@ const SYNC_KEY = /^[A-Za-z0-9_-]{22}$/;
 const MEMBER_CODE = /^A\d{3,5}$/;  // Texas Legislature Online member code
 const AGENCY_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const TOPIC_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const ARTICLE_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;  // src/articles/index.js names each article's slug.
 
 export const isBillId = id => typeof id === 'string' && BILL_ID.test(id);
 export const MAX_FOLLOWS = 200;
@@ -103,7 +104,8 @@ export function parseHash(hash) {
     lawCode: view === 'lawcode' && LAW_CODE.test(law) ? law : null,
     range: view === 'billrange' && RANGE_KEY.test(range) ? range : null,
     county: view === 'county' && COUNTY_SLUG.test(county) && county.length <= 40 ? county : null,
-    district: view === 'district' && parseDistrict(district) ? district : null};
+    district: view === 'district' && parseDistrict(district) ? district : null,
+    article: view === 'article' && ARTICLE_SLUG.test(topic) ? topic : null};
 }
 
 // The filters of the views that keep them in the address, defaults left out.
@@ -129,7 +131,7 @@ function contextParts(view, {list = null, bill = null, sync = null} = {}) {
 }
 
 // `sync` is only ever a view-only key; edit keys are never written into the address bar.
-export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null} = {}) {
+export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null, article = null} = {}) {
   const parts = [...filterParts(view, filters), ...scopePart(view, scope)];
   if (view === 'billrange' && RANGE_KEY.test(range || '')) parts.push(`type=${range.split('-')[0]}`, `start=${range.split('-')[1]}`);
   if (view === 'county' && COUNTY_SLUG.test(county || '')) parts.push(`county=${county}`);
@@ -139,6 +141,7 @@ export function buildHash(view, filters, {list = null, bill = null, sync = null,
   if (view === 'agency' && AGENCY_ID.test(agency || '')) parts.push(`id=${agency}`);
   if (view === 'topic' && TOPIC_SLUG.test(topic || '')) parts.push(`slug=${topic}`);
   if (view === 'lawcode' && LAW_CODE.test(lawCode || '')) parts.push(`law=${lawCode}`);
+  if (view === 'article' && ARTICLE_SLUG.test(article || '')) parts.push(`slug=${article}`);
   const [law, sec] = String(statute || '').split(' ');
   const chapter = view === 'statute' && LAW_CODE.test(law || '') && validChapter(law, sec || '') && sec.length <= 8;
   if (chapter) parts.push(`law=${law}`, `ch=${sec}`);
@@ -161,6 +164,7 @@ const CODE_PATH = /^\/law\/([A-Za-z]{2})\/?$/;  // A code's chapter list (/law/P
 const RANGE_PATH = /^\/bills\/(hb|sb|hjr|sjr|hcr|scr|hr|sr)\/(\d{1,5})\/?$/i;  // /bills/hb/1000: HB 1000-1099 (#59).
 const COUNTY_PATH = /^\/county\/([A-Za-z]+(?:-[A-Za-z]+)*)\/?$/;  // /county/fort-bend (#63).
 const DISTRICT_PATH = /^\/district\/(house|senate)\/([1-9]\d{0,2})\/?$/i;  // /district/house/6 (#39).
+const ARTICLE_PATH = /^\/articles\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;  // One article; /articles itself is a fixed route.
 const CONTEXT = new Set(['list', 'bill', 'sync']);
 
 // The fragment's list, bill and sync on a path address; anything else in it is ignored (the path decides the view).
@@ -172,7 +176,7 @@ function contextFrom(hash) {
 // Whether a same-site path is one of the app's own views (opened in place), not a file such as /live/feeds/HB1.xml.
 export function isAppPath(pathname) {
   const path = String(pathname || '');
-  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH].some(re => re.test(path));
+  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH, ARTICLE_PATH].some(re => re.test(path));
 }
 
 export function parseLocation(pathname, hash, search = '') {
@@ -196,6 +200,7 @@ export function parseLocation(pathname, hash, search = '') {
   if ((m = COUNTY_PATH.exec(path))) return keyed(at('county', [`county=${m[1].toLowerCase()}`]), p => p.county);
   // A number with no district (/district/senate/32) stays the district view, which says it is not found (noindex).
   if ((m = DISTRICT_PATH.exec(path))) return at('district', [`district=${m[1].toLowerCase()}-${m[2]}`]);
+  if ((m = ARTICLE_PATH.exec(path))) return keyed(at('article', [`slug=${m[1].toLowerCase()}`]), p => p.article);
   const route = routeForPath(path);
   const raw = String(hash || '').replace(/^#/, '');
   // A fragment naming a view is an old link (#today, #all?topic=Water, #?query=x), wherever it lands: pasted on /explorer
@@ -258,6 +263,7 @@ export function buildUrl(view, filters, options = {}) {
   if (view === 'billrange' && RANGE_KEY.test(options.range || '')) return `${rangePath(options.range)}${fragment}`;
   if (view === 'county' && COUNTY_SLUG.test(options.county || '')) return `/county/${options.county}${fragment}`;
   if (view === 'district' && parseDistrict(options.district)) return `${districtPath(...parseDistrict(options.district))}${fragment}`;
+  if (view === 'article' && ARTICLE_SLUG.test(options.article || '')) return `/articles/${options.article}${fragment}`;
   const route = routeForView(view);
   // A keyed view without its key keeps the old form, which opens the explorer.
   if (!route?.path) return `/${buildHash(view, filters, options)}`;

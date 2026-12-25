@@ -74,6 +74,12 @@
    "indexable": true
   },
   {
+   "view": "articles",
+   "path": "/articles",
+   "match": "^/articles$",
+   "indexable": true
+  },
+  {
    "view": "review",
    "path": "/review",
    "match": "^/review$",
@@ -149,6 +155,12 @@
    "view": "district",
    "path": "/district/<chamber>/<n>",
    "match": "^/district/(house/([1-9]|[1-9][0-9]|1[0-4][0-9]|150)|senate/([1-9]|[12][0-9]|3[01]))$",
+   "indexable": true
+  },
+  {
+   "view": "article",
+   "path": "/articles/<slug>",
+   "match": "^/articles/[a-z0-9][a-z0-9-]{0,79}$",
    "indexable": true
   },
   {
