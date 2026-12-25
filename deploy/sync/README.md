@@ -7,7 +7,9 @@ cth.hosting (`gateway/sites.d/09-billatlas.org.caddy`; `07-bills.ctharvey.me.cad
 
 It also serves agents' `/search` and the law pages no bill touches yet: the gateway sends a `/law/<CODE>/<key>` address
 here when `live/share/law/` has no page for it, and `scripts/law_on_demand.py` renders it from `live/law` inside the
-current site shell (`/site/current/shell.html`), marked `noindex, follow`, or answers 404 for a key not in the law copy.
+current site shell (`/site/current/shell.html`), or answers 404 for a key not in the law copy. These pages are marked
+`noindex, follow`, except sections of the search codes (`SEARCH_CODES` in `scripts/atlas/feeds/statutes/parse.py`: Penal,
+Family, Transportation and Property), which are indexable (#60).
 If this container cannot be reached, the gateway serves the bare app for those addresses instead.
 
 Layout on the VPS (root-owned except the database directory):
