@@ -120,6 +120,7 @@ function lawChapter(key){
     if(found.length)out={...found[0],versions:found.length>1?found:[]};
     lawChapters.set(key,out);
     if(state.view==='statute'&&state.statuteKey===key)renderContent();
+    else redrawSearch();  // A law result waiting for its heading (copiedHeading).
   })();
   return 'loading';
 }
@@ -407,22 +408,35 @@ export function statuteHintMarkup(keys,query='',headings=true){
 // empty). kind 'key': the query names sections or a chapter by number (bare: a number with no code); 'words': heading
 // search, with any law the query names ("Public Information Act") first.
 const lawHeading=key=>state.statutes?.sections?.[key]?.h||state.statutes?.chapters?.[key]?.h||'';
+// The heading in this site's copy of current law, for a law no bill changes (#42). '' until its chapter file is read
+// (the list redraws then), and when several laws share the number with different headings.
+function copiedHeading(key){
+  const chapter=isChapterKey(key)?key:chapterOf(key),copy=chapter?lawChapter(chapter):null;
+  if(!copy||typeof copy!=='object')return '';
+  const files=copy.versions.length?copy.versions:[copy];
+  // The Constitution's sections are numbered within their article, in their own case ("CN 8.1-b" is "1-b").
+  const number=key.startsWith('CN ')?key.slice(chapter.length+1):key.slice(3).toUpperCase();
+  const own=n=>key.startsWith('CN ')?n:n.toUpperCase();
+  const found=new Set(chapter===key?files.map(f=>f.heading):files.flatMap(f=>f.sections.filter(([n])=>own(n)===number).map(([,h])=>h)));
+  return found.size===1?[...found][0]:'';
+}
+const citedHeading=key=>lawHeading(key)||copiedHeading(key);
 export function lawResults(query){
   const q=String(query||'').trim().replace(/\s+/g,' ');
   if(!q)return {status:'empty',kind:'words',items:[]};
   const key=canonicalLawKey(q);
   // An exact key ("PE 46.06", "PE 46"): that law, whether or not a bill changes it (every law has a page).
-  if(isLawFollowQuery(key))return {status:'ok',kind:'key',items:[[key,lawHeading(key)]]};
+  if(isLawFollowQuery(key))return {status:'ok',kind:'key',items:[[key,citedHeading(key)]]};
   const codes=state.statutes?.codes||LAW_CODE_NAMES;  // Naming a code needs no index.
   const parsed=parseStatuteQuery(q,codes);
   if(parsed){
-    if(parsed.code&&LAW_CODES.has(parsed.code)){const k=`${parsed.code} ${parsed.sec}`;return {status:'ok',kind:'key',items:[[k,lawHeading(k)]]}}
+    if(parsed.code&&LAW_CODES.has(parsed.code)){const k=`${parsed.code} ${parsed.sec}`;return {status:'ok',kind:'key',items:[[k,citedHeading(k)]]}}
     // A bare number ("62.051"): the sections bills change with that number; others need their code named.
     if(!state.statutes){if(!state.statutesFailed)loadStatutes();return {status:state.statutesFailed?'error':'loading',kind:'key',items:[],bare:parsed.sec}}
     return {status:'ok',kind:'key',items:statuteKeysFor(state.statutes,parsed).map(k=>[k,lawHeading(k)]),bare:parsed.sec};
   }
   const chapter=parseChapterQuery(q,codes);
-  if(chapter)return {status:'ok',kind:'key',items:[[chapter,lawHeading(chapter)]]};
+  if(chapter)return {status:'ok',kind:'key',items:[[chapter,citedHeading(chapter)]]};
   const named=lawNamedMatches(q),terms=lawSearchTerms(q),found=lawSearch(terms);
   if(found==='loading')return {status:'loading',kind:'words',items:[]};
   if(found===null&&!named.length)return terms.length?{status:'error',kind:'words',items:[]}:{status:'ok',kind:'words',items:[]};

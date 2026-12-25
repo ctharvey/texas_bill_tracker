@@ -105,3 +105,15 @@ def test_results_narrow_to_one_code_and_each_result_can_be_followed(device):
     page.fill("#bill-search", "record")
     expect(page.locator("#result-count")).to_have_text("3 laws")
     expect(page.locator("#law-code")).to_have_value("")
+
+
+def test_a_cited_law_no_bill_changes_shows_its_heading(device):
+    """#42: the heading comes from the copy of current law, after the result itself."""
+    stub_law_search(device)
+    top = {"codes": {"PE": {"headings": {"47": "CHAPTER 47. GAMBLING"}}}}
+    chapter = "# Penal Code, CHAPTER 47. GAMBLING\n\n## Sec. 47.01. DEFINITIONS. In this chapter:\n"
+    device.context.route("**/live/law/index.json", lambda r: r.fulfill(status=200, body=json.dumps(top), content_type="application/json"))
+    device.context.route("**/live/law/PE/47.md", lambda r: r.fulfill(status=200, body=chapter, content_type="text/markdown"))
+    page = device.open("/explorer?scope=laws&query=Penal%20Code%2047.01")
+    expect(page.locator("#result-count")).to_have_text("1 law")
+    expect(laws(page).first.locator(".law-heading")).to_have_text("Definitions")

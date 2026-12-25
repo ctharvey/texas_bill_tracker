@@ -132,6 +132,44 @@ test('Laws results: citations and chapters without the index, a bare number expl
   }
 });
 
+test('a cited law no bill changes shows its heading from the copy of current law (#42)', async () => {
+  state.view = 'home';  // No redraws.
+  state.statutes = {format: 'texas-bill-statutes-v1', codes: LAW_CODE_NAMES, bills: {}, chapters: {},
+    sections: {'PE 47.02': {h: 'GAMBLING', b: [['HB1', 'm']]}}};
+  const top = {codes: {PE: {headings: {47: 'x', '20a': 'x'}}, CN: {headings: {8: 'x'}}, HS: {headings: {491: 'x', '491.v2': 'x'}}}};
+  const files = {
+    'PE/47.md': '# Penal Code, CHAPTER 47. GAMBLING\n\n## Sec. 47.01. DEFINITIONS. In this chapter:\n\n## Sec. 47.02. OLD WORDS.\n',
+    'PE/20a.md': '# Penal Code, CHAPTER 20A. TRAFFICKING OF PERSONS\n\n## Sec. 20A.02. TRAFFICKING OF PERSONS.\n',
+    'CN/8.md': '# The Texas Constitution, ARTICLE 8. TAXATION AND REVENUE\n\n## Sec. 1-b. RESIDENCE HOMESTEAD TAX EXEMPTIONS.\n',
+    'HS/491.md': '# Health and Safety Code, CHAPTER 491. FIRST\n\n## Sec. 491.001. DEFINITIONS.\n\n## Sec. 491.002. ONE THING.\n',
+    'HS/491.v2.md': '# Health and Safety Code, CHAPTER 491. SECOND\n\n## Sec. 491.001. DEFINITIONS.\n\n## Sec. 491.002. ANOTHER.\n',
+  };
+  const asked = [], real = globalThis.fetch;
+  globalThis.fetch = async url => {
+    asked.push(String(url));
+    if (String(url).endsWith('/live/law/index.json')) return {ok: true, json: async () => top};
+    const name = Object.keys(files).find(f => String(url).endsWith(`/live/law/${f}`));
+    return name ? {ok: true, headers: new Headers(), text: async () => files[name]} : {ok: false, status: 404};
+  };
+  const heading = async q => { let r = lawResults(q); for (let i = 0; i < 12; i++) { await tick(); r = lawResults(q); } return r.items[0]; };
+  try {
+    assert.deepEqual(lawResults('Penal Code 47.01').items, [['PE 47.01', '']], 'the law is listed at once');
+    assert.deepEqual(await heading('Penal Code 47.01'), ['PE 47.01', 'DEFINITIONS']);
+    assert.match(lawResultsMarkup(lawResults('PE 47.01'), 50, 'PE 47.01'), /<span class="law-heading">Definitions<\/span>/);
+    assert.deepEqual(await heading('Penal Code chapter 47'), ['PE 47', 'GAMBLING']);
+    assert.deepEqual(await heading('Penal Code 20A.02'), ['PE 20A.02', 'TRAFFICKING OF PERSONS'], 'a lower case file');
+    assert.deepEqual(await heading('CN 8.1-b'), ['CN 8.1-b', 'RESIDENCE HOMESTEAD TAX EXEMPTIONS']);
+    assert.deepEqual(await heading('HS 491.001'), ['HS 491.001', 'DEFINITIONS'], 'two laws with one heading');
+    assert.deepEqual(await heading('HS 491.002'), ['HS 491.002', ''], 'two laws with different headings');
+    assert.deepEqual(await heading('Penal Code 47.99'), ['PE 47.99', ''], 'no such section');
+    assert.deepEqual(await heading('Penal Code 47.02'), ['PE 47.02', 'GAMBLING'], "the index's heading first");
+    assert.equal(asked.filter(u => u.endsWith('/PE/47.md')).length, 1, 'one read per chapter');
+  } finally {
+    globalThis.fetch = real;
+    state.statutes = null;
+  }
+});
+
 test('the Changed by bills filter and See all are registered click handlers', () => {
   for (const name of ['law-changed', 'law-see-all']) assert.ok(CLICK_ORDER.includes(name), name);
   const app = read('src/app.js');
