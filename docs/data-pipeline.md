@@ -65,6 +65,8 @@ between files without reinstalling units. A push that changes a job's code or in
   number > the range > the bill.
 - County pages (#63, `scripts/atlas/feeds/counties.py`, with the shell): `live/share/counties.html` (`/counties`) and
   `live/share/county/<slug>.html` (`/county/fort-bend`) for all 254 counties in `data/geo/districts.json` (`--districts`).
+  The unit unpacks only `scripts/` and `data/census`, so on the server that file is read from the published release
+  (`current/data/geo/districts.json`, beside the shell); without it the run says so and writes no county pages.
   Each lists the bills that name the county or a city in it (Luna's review places and the caption, as Near you
   matches), the bills whose own new or changed population limits list it (`live/brackets/index.json`, 40 counties or
   fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
