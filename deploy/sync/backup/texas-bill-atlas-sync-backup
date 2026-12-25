@@ -54,7 +54,8 @@ else
     fail "no snapshot to send off-site"
 fi
 if borg prune --keep-within "${KEEP_DAYS}d" --glob-archives 'sync-*'; then
-    borg compact || fail "borg compact"
+    # The default threshold (10%) leaves small deleted copies in the repo files.
+    borg compact --threshold 0 || fail "borg compact"
 else
     fail "borg prune"
 fi
