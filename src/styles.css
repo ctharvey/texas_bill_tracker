@@ -152,7 +152,7 @@ input::placeholder{color:color-mix(in srgb,var(--ink) 68%,var(--surface))}
 .pass-jobs{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;margin-top:4px;padding-top:6px;border-top:1px dashed var(--line);min-width:0}.pass-job{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--muted)}
 .review-columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:6px}
 .review-recent h3{margin:0 0 8px;font-size:var(--fs-lg)}
-.review-updates{margin:14px 0 6px}.review-update{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 8px;background:var(--surface)}.review-update .today-list{margin-top:8px}
+.review-updates{margin:14px 0 6px}.review-update{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 8px;background:var(--surface)}.review-update .bill-rows{margin-top:8px}
 .review-side{display:grid;gap:10px;min-width:0}
 .review-side .review-group{margin-bottom:0}
 .review-lookup{background:var(--white);border:1px solid var(--line);border-radius:calc(10px*var(--rs));padding:12px 14px;display:grid;gap:6px}
@@ -587,18 +587,19 @@ mark.law-in{background:var(--teal-soft);color:#05504e;text-decoration:underline;
 
 /* -- Near you and members, continued (these rules must follow the ones above) -- */
 .member-profile .tools-row{align-self:flex-start;flex-wrap:wrap}
-/* Near you: compact rows, one line per bill */
+/* Near you */
 .near-group{margin-top:30px}
 .near-count{display:inline-block;min-width:24px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--teal) 12%,var(--surface));color:var(--teal);font:700 var(--fs-xs)/1.6 var(--font-body);text-align:center}
-.near-rows{border:1px solid color-mix(in srgb,var(--ink) 10%,var(--surface));border-radius:calc(10px*var(--rs));background:var(--surface);overflow:hidden}
-.near-row{padding:11px 16px;border-top:1px solid color-mix(in srgb,var(--ink) 7%,var(--surface));margin-top:-1px;cursor:pointer}
-.near-row:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface))}
-.near-row-head{margin:0;font-size:var(--fs-sm);line-height:1.45}.near-row-head .bill-number{font-weight:800;margin-right:4px}.near-row-head .ai-badge{vertical-align:1px}.near-brief{font-weight:600;color:var(--ink)}
-.near-who{margin-right:4px}
-.near-place{background:color-mix(in srgb,var(--teal) 9%,var(--surface));border-color:transparent;color:var(--teal)}
+/* One bill in a list (features/bills/row.js), used by every list but the explorer, watchlist and Home. */
+.bill-rows{border:1px solid color-mix(in srgb,var(--ink) 10%,var(--surface));border-radius:calc(10px*var(--rs));background:var(--surface);overflow:hidden}
+.bill-row{padding:11px 16px;border-top:1px solid color-mix(in srgb,var(--ink) 7%,var(--surface));margin-top:-1px;cursor:pointer}
+.bill-row:hover{background:color-mix(in srgb,var(--accent) 4%,var(--surface))}
+.bill-row-head{margin:0;font-size:var(--fs-sm);line-height:1.45;overflow-wrap:anywhere}.bill-row-head .bill-number{font-weight:800;margin-right:4px}.bill-row-head .ai-badge{vertical-align:1px}.bill-row-brief,.bill-row-head .bill-title-link{font-weight:600;color:var(--ink)}
+.row-action,.row-by,.row-who{margin-right:4px}.row-action{overflow-wrap:anywhere}.row-by{color:color-mix(in srgb,var(--ink) 73%,var(--surface))}
+.row-place{background:color-mix(in srgb,var(--teal) 9%,var(--surface));border-color:transparent;color:var(--teal)}
 .week-moved h4,.week-filed h4{font:var(--head-weight) 13px var(--font-head);margin:18px 0 8px}.week-list{margin-top:34px}
 .near-more{display:inline-block;margin-top:10px;font:inherit;font-size:var(--fs-sm);font-weight:600;background:none;border:0;padding:0;cursor:pointer}
-.near-resolutions{margin-top:10px}.near-resolutions .near-rows{margin-top:8px}
+.near-resolutions{margin-top:10px}.near-resolutions .bill-rows{margin-top:8px}
 .near-how{margin:-2px 0 10px}.near-how p{margin:6px 0 0;font-size:var(--fs-xs);color:color-mix(in srgb,var(--ink) 70%,var(--surface));max-width:70ch}
 @media(max-width:760px){.near-ways,.near-members{grid-template-columns:1fr}.near-summary .tools-row{width:100%}}
 
@@ -799,14 +800,6 @@ mark.law-match{background:color-mix(in srgb,var(--accent) 16%,var(--surface));co
 
 /* == Home == */
 .calendar-mini{background:linear-gradient(135deg,color-mix(in srgb,var(--nav-ink) 11%,var(--nav-bg)),color-mix(in srgb,var(--nav-ink) 6%,var(--nav-bg)));padding:17px;border:1px solid color-mix(in srgb,var(--nav-ink) 18%,var(--nav-bg));border-radius:calc(11px*var(--rs))}.calendar-eyebrow{letter-spacing:.13em;font-size:var(--fs-xs);color:color-mix(in srgb,var(--nav-ink) 72%,var(--nav-bg));font-weight:700}.calendar-date{font:var(--head-weight) 24px/1.2 var(--font-head);margin:15px 0 4px;letter-spacing:-.04em}.calendar-date span{font-size:var(--fs-md);font-weight:500;color:color-mix(in srgb,var(--nav-ink) 72%,var(--nav-bg));letter-spacing:0}.calendar-desc{color:color-mix(in srgb,var(--nav-ink) 78%,var(--nav-bg));font-size:var(--fs-xs)}.calendar-progress{height:3px;background:color-mix(in srgb,var(--nav-ink) 24%,var(--nav-bg));border-radius:calc(8px*var(--rs));margin-top:17px;overflow:hidden}.calendar-progress span{display:block;width:23%;background:color-mix(in srgb,var(--nav-mark,var(--mark)) 76%,var(--surface));height:100%}
-.today-row{padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--line);border-radius:calc(8px*var(--rs))}
-.today-row-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
-.today-row-head .bill-title-link{font-weight:700;flex:1 1 220px}
-.today-action{margin:6px 0;font-size:var(--fs-sm);color:color-mix(in srgb,var(--ink) 73%,var(--surface));overflow-wrap:anywhere}
-/* The row's action, who filed it and its tags share one line, wrapping on narrow screens. */
-.today-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px}
-.today-meta .today-action{margin:0}.today-meta .bill-tags{margin:0}
-.today-by{font-size:var(--fs-sm);color:color-mix(in srgb,var(--ink) 73%,var(--surface))}
 /* Home: the search box, the cards and the Browse by area grid. */
 .home-search{background:var(--surface);border:1px solid var(--line);border-radius:calc(14px*var(--rs));box-shadow:var(--shadow);padding:20px 22px 14px;margin-bottom:22px}
 .home-search label{display:block;font:var(--head-weight) 18px var(--font-head);letter-spacing:-.02em;margin-bottom:10px}
@@ -815,7 +808,7 @@ mark.law-match{background:color-mix(in srgb,var(--accent) 16%,var(--surface));co
 .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .home-card{background:var(--surface);border:1px solid var(--line);border-radius:calc(14px*var(--rs));padding:18px 20px;min-width:0}
 .home-card h2{font:var(--head-weight) 17px var(--font-head);letter-spacing:-.02em;margin:0 0 10px;display:flex;align-items:baseline;gap:8px}.home-card h2 span{color:var(--muted);font-size:var(--fs-sm)}
-.home-card .today-row{margin:0 0 10px}.home-more{display:inline-block;margin-top:4px;font-weight:700}
+.home-more{display:inline-block;margin-top:4px;font-weight:700}
 .home-searches{margin:10px 0 0;padding-left:18px;line-height:1.7}
 .home-milestone{color:var(--nav-ink);max-width:360px;margin-bottom:18px}
 .home-areas{grid-column:1/-1}.area-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 22px}.area-groups h3{font:var(--head-weight) var(--fs-sm) var(--font-head);margin:6px 0 6px}.area-list{list-style:none;padding:0;margin:0}.area-list li{padding:4px 0;font-size:var(--fs-sm);line-height:1.4}
@@ -965,8 +958,8 @@ a.stat-tile:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--surface
 .topic-seg{border:0;padding:0 10px;min-width:8px;background:color-mix(in oklch,oklch(.7 .13 var(--topic-h)) 30%,var(--surface));color:var(--ink);font-size:var(--fs-xs);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left}
 
 /* -- Near you and members, continued (these rules must follow the ones above) -- */
-.near-caption{margin:3px 0 0;font-size:var(--fs-xs);color:color-mix(in srgb,var(--ink) 70%,var(--surface));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.near-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;margin-top:7px;font-size:var(--fs-xs)}
+.bill-row-caption{margin:3px 0 0;font-size:var(--fs-xs);color:color-mix(in srgb,var(--ink) 70%,var(--surface));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bill-row-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;margin-top:7px;font-size:var(--fs-xs)}
 
 /* -- Explorer, continued (these rules must follow the ones above) -- */
 /* Bills / Laws buttons above the explorer search: both pressed shows both; the last one on stays on. */
@@ -981,7 +974,7 @@ a.stat-tile:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--surface
 /* -- Site-wide passes, continued (these rules must follow the ones above) -- */
 .topic-chip:hover,.topic-chip.selected,.search-example:hover{border-color:color-mix(in srgb,var(--accent) 41%,var(--surface));background:color-mix(in srgb,var(--accent) 11%,var(--surface));color:var(--teal)}
 .disclaimer-ok:focus-visible,.footer-link:focus-visible{outline:2px solid #d29a2a;outline-offset:2px}
-.bill-card,.today-row{cursor:pointer}
+.bill-card{cursor:pointer}
 @keyframes shine{to{background-position:40px 0,0 0}}
 .area-agencies>span:first-child,.area-badges>span:first-child{color:var(--muted)}.area-agencies a.tag:hover,.area-badges a.tag:hover{border-color:color-mix(in srgb,var(--accent) 41%,var(--surface));color:var(--teal)}
 /* Form-field edges at 3:1, readable placeholders, one focus ring everywhere. */

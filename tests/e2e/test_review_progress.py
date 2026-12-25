@@ -105,7 +105,7 @@ def test_lookup_says_one_bills_state_and_opens_it(device):
 
 def test_recent_reviews_are_newest_first(device):
     page = device.open("#review")
-    rows = page.locator(".review-recent .today-row")
+    rows = page.locator(".review-recent .bill-row")
     assert 0 < rows.count() <= 20
     expect(rows.first).to_contain_text("Reviewed")
 

@@ -1,7 +1,7 @@
 // Agency page (/agency/<id>) and topic page (/topic/<slug>): the bills tied to one agency or policy topic.
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
-import {nearRow} from '../near/view.js';
+import {billRow, billRows} from '../bills/row.js';
 import {agencyName} from '../../core/labels.js';
 import {AGENCY_NAME} from '../../taxonomy.js';
 import {buildUrl} from '../../prefs.js';
@@ -16,7 +16,7 @@ export function groupTitle(view) {
 const head = (kind, title) => `<div class="section-head"><div><div class="section-overline">${kind}</div><h2>${esc(title)}</h2></div><span class="subtitle">90th Legislature</span></div>`;
 function list(key, rows) {
   const limit = state.groupShow?.[key] || 30;
-  return `${rows.slice(0, limit).map(bill => nearRow({bill, notes: []})).join('')}${rows.length > limit ? `<button class="outline-button" data-group-more="${esc(key)}">Show 30 more · showing ${limit} of ${rows.length}</button>` : ''}`;
+  return `${billRows(rows.slice(0, limit).map(b => billRow(b)))}${rows.length > limit ? `<button class="outline-button" data-group-more="${esc(key)}">Show 30 more · showing ${limit} of ${rows.length}</button>` : ''}`;
 }
 const body = (rows, url, what) => `<p class="near-hint">${rows.length ? `${rows.length} ${rows.length === 1 ? 'bill' : 'bills'} in this snapshot. ` : ''}<a class="text-link" href="${esc(url)}" data-view="all">All of them in the Bill explorer</a></p>${rows.length ? `<section class="today-group">${list(what, rows)}</section>` : '<p class="review-empty">No bills in this snapshot yet.</p>'}`;
 

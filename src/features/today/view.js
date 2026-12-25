@@ -4,6 +4,7 @@ import {chicagoDate, highestNumberFirst, activityOn, latestActivityDay, topicCou
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
 import {topicHue, SESSION_START} from '../home/rows.js';
+import {billRows} from '../bills/row.js';
 import {dateText} from '../../core/format.js';
 
 // Shown until the session convenes (SESSION_START, Austin time); remove once the view has floor and hearing content.
@@ -38,7 +39,7 @@ export function todayMarkup({todayRow}){
   let budget=state.todayLimit;
   const sections=groupByActionType(shown).map(g=>{
     const part=g.rows.slice(0,Math.max(0,budget));budget-=part.length;
-    return part.length?`<section class="today-group"><h3>${esc(g.label)} <span>${g.rows.length}</span></h3>${part.map(r=>todayRow(r,{by:true})).join('')}</section>`:'';
+    return part.length?`<section class="today-group"><h3>${esc(g.label)} <span>${g.rows.length}</span></h3>${billRows(part.map(r=>todayRow(r,{by:true})))}</section>`:'';
   }).join('');
   return `<div class="section-head"><div><div class="section-overline">${day===today?'TODAY':'MOST RECENT ACTIVITY'}</div><h2>${esc(dateText(day))}</h2></div><span class="subtitle">${shown.length} ${shown.length===1?'bill':'bills'} with recorded action</span></div>
     ${note||today<SESSION_START?`<div class="info-callout today-note">${note?`<p>${note}</p>`:''}${today<SESSION_START?`<p>${esc(TODAY_INTERIM_NOTE)}</p>`:''}</div>`:''}

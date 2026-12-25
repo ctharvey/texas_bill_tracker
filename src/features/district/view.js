@@ -10,6 +10,7 @@ import {memberTitle, tenurePill} from '../members/names.js';
 import {districtTables, memberData} from '../members/view.js';
 import {followButton} from '../follows/view.js';
 import {nearRow} from '../near/view.js';
+import {billRows} from '../bills/row.js';
 import {tenureTag, newestFirst} from '../../taxonomy.js';
 
 const SHOWN=50;  // The rest are on the member page.
@@ -32,7 +33,7 @@ export function districtBills(m){
 function memberMarkup(m){
   const bills=districtBills(m),more=bills.length>SHOWN?`<p class="near-hint"><a class="text-link" href="${esc(memberHref(m.code))}">All ${bills.length} of their bills →</a></p>`:'';
   return `<div class="info-callout member-profile"><div><strong><a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a></strong><p>${esc(m.party||'Party not recorded')}${tenureTag(m)?` · ${tenurePill(m)} ${esc(tenureTag(m).detail)}`:''}</p></div><div class="tools-row">${followButton(m)}</div></div>`
-    +`<section class="near-group"><h3>Bills by ${esc(memberTitle(m))} <span class="near-count">${bills.length}</span></h3>${bills.length?`<div class="near-rows">${bills.slice(0,SHOWN).map(r=>nearRow(r)).join('')}</div>${more}`:'<p class="review-empty">No bills by this member in this snapshot yet.</p>'}</section>`;
+    +`<section class="near-group"><h3>Bills by ${esc(memberTitle(m))} <span class="near-count">${bills.length}</span></h3>${bills.length?`${billRows(bills.slice(0,SHOWN).map(r=>nearRow(r)))}${more}`:'<p class="review-empty">No bills by this member in this snapshot yet.</p>'}</section>`;
 }
 export function districtMarkup(){
   const d=currentDistrict();

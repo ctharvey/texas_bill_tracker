@@ -1,7 +1,7 @@
 // Bills by number (/bills) and one range of 100 (/bills/hb/1000): every bill reachable by its number (#59).
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
-import {nearRow} from '../near/view.js';
+import {billRow, billRows} from '../bills/row.js';
 import {BILL_TYPES, TYPE_NAME, RANGE_KEY, rangeBills, rangeCounts, rangeEnd, rangeLabel, rangePath} from '../../core/ranges.js';
 
 const head = (kind, title) => `<div class="section-head"><div><div class="section-overline">${kind}</div><h2>${esc(title)}</h2></div><span class="subtitle">90th Legislature</span></div>`;
@@ -31,5 +31,5 @@ export function rangeMarkup() {
     '<a class="text-link" href="/bills" data-view="bills">All bills by number</a>'].filter(Boolean).join(' · ');
   const noun = rows.length === 1 ? TYPE_NAME[type].slice(0, -1) : TYPE_NAME[type];
   const lead = `${rows.length} ${noun} numbered ${start} to ${rangeEnd(Number(start))} in this snapshot.`;
-  return `${head(TYPE_NAME[type].toUpperCase(), rangeLabel(key))}<p class="near-hint">${esc(lead)}</p>${rows.length ? `<section class="today-group">${rows.map(bill => nearRow({bill, notes: []})).join('')}</section>` : '<p class="review-empty">No bills in this range yet.</p>'}<p class="near-hint">${nav}</p>`;
+  return `${head(TYPE_NAME[type].toUpperCase(), rangeLabel(key))}<p class="near-hint">${esc(lead)}</p>${rows.length ? `<section class="today-group">${billRows(rows.map(b => billRow(b)))}</section>` : '<p class="review-empty">No bills in this range yet.</p>'}<p class="near-hint">${nav}</p>`;
 }

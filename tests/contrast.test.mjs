@@ -45,7 +45,7 @@ test('accent text stays readable on accent tints (chips, selected filters, near-
 
 test('soft secondary text and the sidebar count pass in every theme', () => {
   assert.match(css, /\.agency-row \.hits small\{[^}]*color:color-mix\(in srgb,var\(--ink\) 70%,var\(--surface\)\)/);
-  assert.match(css, /\.near-caption\{[^}]*color:color-mix\(in srgb,var\(--ink\) 70%,var\(--surface\)\)/);
+  assert.match(css, /\.bill-row-caption\{[^}]*color:color-mix\(in srgb,var\(--ink\) 70%,var\(--surface\)\)/);
   assert.match(css, /\.companion-row small\{[^}]*color:var\(--muted\)/);
   assert.match(css, /\.nav-count\{[^}]*color:color-mix\(in srgb,var\(--nav-ink\) 90%,var\(--nav-bg\)\);background:color-mix\(in srgb,var\(--nav-ink\) 16%,var\(--nav-bg\)\)/);
   for (const {name, t} of themes) {
