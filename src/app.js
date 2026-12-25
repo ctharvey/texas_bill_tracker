@@ -18,7 +18,7 @@ import {options} from './features/explorer/controls.js';
 import {agenciesMarkup, filterAgencyCards, showAgencyChoices, hideAgencyChoices, setAgencySort, pickAgency, handleAgencyKeydown} from './features/agencies/view.js';
 import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged, setLawCode} from './features/explorer/view.js';
 import {statuteLabel, isChapterKey, chapterWord, LAW_CODE_NAMES} from './features/statutes/model.js';
-import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead, countiesHead, countyHead, articleHead} from './core/head.js';
+import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead, countiesHead, countyHead, districtsHead, districtHead, articleHead} from './core/head.js';
 import {loadStatutes, statuteMarkup} from './features/statutes/view.js';
 import {lawsMarkup, lawCodeMarkup, lawCodeTitle} from './features/lawcodes/view.js';
 import {articlesMarkup, articleMarkup, articleTitle, currentArticle} from './features/articles/view.js';
@@ -28,6 +28,7 @@ import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.
 import {TYPE_NAME} from './core/ranges.js';
 import {routeForView} from './core/routes.js';
 import {countiesMarkup, countyMarkup, countyTitle} from './features/county/view.js';
+import {districtsMarkup, districtMarkup, districtTitle} from './features/district/view.js';
 import {exportMarkup} from './features/export/view.js';
 import {methodMarkup} from './features/pages/method.js';
 import {savingMarkup} from './features/pages/saving.js';
@@ -260,7 +261,7 @@ function setNavOpen(open){
   const more=$('#nav-more');more.setAttribute('aria-expanded',String(open));more.querySelector('.nav-more-label').textContent=open?'Close':'More';
 }
 // push=true adds a history entry (opening a bill page), so the browser's Back returns to the page before it.
-const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',articles:'Articles',article:'Article'};
+const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',districts:'Districts',district:'District',articles:'Articles',article:'Article'};
 // The tab title names the page (and the bill or member), so history, tabs and screen readers can tell views apart.
 function namedHeading(view){
   if(view==='member'){const m=memberByCode(state.roster,state.memberCode);return m?esc(memberTitle(m)):null}
@@ -269,6 +270,7 @@ function namedHeading(view){
   if(view==='lawcode'){const t=lawCodeTitle();return t?esc(t):null}
   if(view==='billrange'){const t=rangeTitle();return t?esc(t):null}
   if(view==='county'){const t=countyTitle();return t?esc(t):null}
+  if(view==='district'){const t=districtTitle();return t?esc(t):null}
   if(view==='article'){const t=articleTitle();return t?esc(t):null}
   return null;
 }
@@ -305,6 +307,8 @@ function pageHead(view){
   if(view==='billrange'&&rangeTitle())return rangeHead(rangeTitle(),TYPE_NAME[state.billRange.split('-')[0]]);
   if(view==='counties')return countiesHead();
   if(view==='county'&&countyTitle())return countyHead(countyTitle());
+  if(view==='districts')return districtsHead();
+  if(view==='district'&&districtTitle())return districtHead(districtTitle());
   if(view==='lawcode'&&LAW_CODE_NAMES[state.lawCode])return lawCodeHead(LAW_CODE_NAMES[state.lawCode]);
   const article=view==='article'?currentArticle():null;
   if(article)return articleHead(article.title,article.summary);
@@ -415,6 +419,8 @@ function registerViews(){
   registerView('billrange',{heading:['Bills by number.','The bills numbered in one range of 100, lowest number first.'],render:rangeMarkup});
   registerView('counties',{heading:['Texas counties.','Every county, the bills that name it, and its legislators.'],render:countiesMarkup});
   registerView('county',{heading:['One county.','The bills that name it or reach it by population, and its legislators.'],render:countyMarkup});
+  registerView('districts',{heading:['Texas districts.','Every Texas House and Senate district and who represents it.'],render:districtsMarkup});
+  registerView('district',{heading:['One district.','Who represents it, the counties it covers, and their bills.'],render:districtMarkup});
   registerView('agencies',{heading:['Follow the agencies.','Explore where legislation might land across Texas government.'],render:agenciesMarkup});
   registerView('priority',{heading:PAGE_HEADINGS.priority,render:priorityMarkup});
   registerView('articles',{heading:['Articles.','Short, plain-language write-ups of bills, each linked to the bills it covers.'],render:articlesMarkup});

@@ -70,6 +70,11 @@ between files without reinstalling units. A push that changes a job's code or in
   fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
   `noindex, follow` and not in the sitemap. The bracket index is now built before these pages; its status line still
   prints last. `src/features/county/view.js` draws the same page in the app.
+- District pages (#39, `scripts/atlas/feeds/districts.py`, with the shell): `live/share/districts.html` (`/districts`) and
+  `live/share/district/<chamber>/<n>.html` (`/district/house/6`) for all 150 House and 31 Senate districts. Each names
+  the district's member from the roster, the counties it covers (`data/geo/districts.json`) and up to 50 of the member's
+  bills, newest action first. A district with no coded member is `noindex, follow` and not in the sitemap.
+  `src/features/district/view.js` draws the same page in the app.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups

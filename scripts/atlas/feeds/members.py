@@ -213,6 +213,8 @@ def member_page(member: dict, bills: list[tuple[dict, str]], shell: str, site: s
              for u, label in (((member.get("links") or {}).get("tlo"), "Texas Legislature Online"),
                               ((member.get("links") or {}).get("lrl"), "Legislative Reference Library"))
              if isinstance(u, str) and u.startswith("https://")]
+    if re.fullmatch(r"[1-9][0-9]{0,2}", district) and int(district) <= (150 if house else 31):  # #39.
+        links.insert(0, f'<a href="{a(f"{site}district/{member.get('chamber')}/{district}")}">{chamber} District {escape(district)}</a>')
     links.append(f'<a href="{a(feed)}">RSS feed of actions on their bills</a>')
     body.append(f"<p>{' · '.join(links)}</p>")
     body.append(f"<p>{'Representatives author and coauthor House bills and sponsor Senate bills that reach the House.' if house else 'Senators author and coauthor Senate bills and sponsor House bills that reach the Senate.'} "

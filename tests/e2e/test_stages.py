@@ -81,7 +81,8 @@ def test_opening_another_bill_asks_for_that_bills_files(device):
     for url in ["history/HB972/witnesses-H.json", "history/HB972/witnesses-S.json", "luna/fiscal/HB972.json"]:
         assert url in seen
     assert "luna/changes/HB972.json" not in seen
-    assert not [u for u in seen if "HB110" in u]
+    # HB 110's status badge loads lazily, so its request can land after the drawer moves on; it is no stage file.
+    assert not [u for u in seen if "HB110" in u and not u.startswith("badge/")]
     expect(page.locator(f"{DRAWER} .stage-section")).to_have_count(0)
 
 

@@ -190,7 +190,7 @@ class Fixtures(unittest.TestCase):
                 with self.subTest(name):
                     kinds = {r['address'].split('/')[3] for r in reports}
                     # No agent page lists here, so of the #56 pages only the review page, which needs none, is built.
-                    self.assertEqual(kinds, {'bill', 'bills', 'law', 'member', 'review', 'counties', 'county'})
+                    self.assertEqual(kinds, {'bill', 'bills', 'law', 'member', 'review', 'counties', 'county', 'districts', 'district'})
                     self.assertGreater(len(reports), 100)
                     failing = [(r['address'], cp.all_failures(r)) for r in reports if cp.all_failures(r)]
                     self.assertEqual(failing, [])

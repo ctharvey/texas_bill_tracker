@@ -109,6 +109,9 @@ export const rangeHead = (label, typeName) => ({title: clip(`${label}: Texas ${t
 // County pages (build_feeds counties.index_page, county_page).
 export const countiesHead = () => ({title: 'Texas counties: bills and legislators', description: null});
 export const countyHead = label => ({title: clip(`${label}, Texas: bills and legislators`, TITLE_MAX), description: null});
+// District pages (build_feeds districts.index_page, district_page).
+export const districtsHead = () => ({title: 'Texas House and Senate districts: who represents each', description: null});
+export const districtHead = label => ({title: clip(`${label}: who represents it and their bills`, TITLE_MAX), description: null});
 // An article: its headline, and its summary as the description.
 export const articleHead = (title, summary) => ({title: clip(title, TITLE_MAX), description: summary ? clip(summary, DESCRIPTION_MAX) : null});
 // About pages and Today: the page heading without its full stop.

@@ -14,6 +14,7 @@ export const ROUTES = [
   {view: 'laws', path: '/law', indexable: true, description: 'The codes of Texas law, every chapter of each, and the chapters bills in the 90th Legislature would change.'},
   {view: 'priority', path: '/priority-bills', indexable: true, title: 'Texas priority bills, 2027 session', description: 'Priority bills of the Texas Lieutenant Governor and House Speaker, and the Governor’s emergency items, for the 90th Legislature in 2027.'},
   {view: 'bills', path: '/bills', indexable: true, description: 'Every bill and resolution filed in the 90th Texas Legislature, by number, in pages of 100.'},
+  {view: 'districts', path: '/districts', indexable: true, title: 'Texas House and Senate districts: who represents each', description: 'Every Texas House and Senate district, who represents it in the 90th Legislature, and the bills they filed.'},
   {view: 'counties', path: '/counties', indexable: true, description: 'Every Texas county, the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
   {view: 'articles', path: '/articles', indexable: true, description: 'Short, plain-language articles on Texas bills in the 90th Legislature, each linked to the bills it covers.'},
   {view: 'review', path: '/review', indexable: false, ownCanonical: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
@@ -30,6 +31,7 @@ export const ROUTES = [
   {view: 'topic', pattern: '/topic/<slug>', match: '^/topic/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'A policy topic and the Texas bills in the 90th Legislature about it.'},
   {view: 'billrange', pattern: '/bills/<type>/<start>', match: '^/bills/(hb|sb|hjr|sjr|hcr|scr|hr|sr)/(1|[1-9][0-9]{0,2}00)$', indexable: true, description: 'Texas bills in the 90th Legislature numbered in one range of 100, with each bill\u2019s caption and last action.'},
   {view: 'county', pattern: '/county/<slug>', match: '^/county/[a-z]+(-[a-z]+)*$', indexable: true, description: 'A Texas county: the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
+  {view: 'district', pattern: '/district/<chamber>/<n>', match: '^/district/(house/([1-9]|[1-9][0-9]|1[0-4][0-9]|150)|senate/([1-9]|[12][0-9]|3[01]))$', indexable: true, description: 'A Texas House or Senate district: who represents it in the 90th Legislature, the counties it covers, and their bills.'},
   {view: 'article', pattern: '/articles/<slug>', match: '^/articles/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'A plain-language article on Texas bills in the 90th Legislature, with links to each bill it covers.'},
   {view: 'member', pattern: '/member/<code>/<name-slug>', match: '^/member/A[0-9]{3,5}(/[a-z0-9-]{1,60})?$', indexable: true, description: 'A member of the 90th Texas Legislature and the bills they filed.'},
 ];
