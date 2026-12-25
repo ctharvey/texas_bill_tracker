@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 
 import pages
@@ -50,7 +51,29 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BILL_LAWS_MAX = 100  # Law links listed on a bill page, and carried in its JSON-LD.
 
 
-def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, str]] | None = None) -> dict:
+_EFFECTIVE = re.compile(r"^(?:\d{1,2}/\d{1,2}/\d{4}\s+[A-Z]\s+)?effective\s+(?:(immediately)|on\s+(\d{1,2})/(\d{1,2})/(\d{2}|\d{4}))\s*$", re.I)
+
+
+def legal_force(bill: dict, today: dt.date | None = None) -> str | None:
+    """schema.org's legal force of a bill that became law, by its recorded effective date (#41): InForce, or NotInForce
+    until that day. None for every other bill, and where the record gives no day ("See remarks for effective date")."""
+    if bill.get("status") != "Enacted":
+        return None
+    lines = [bill.get("last_action"), *reversed(bill.get("actions") if isinstance(bill.get("actions"), list) else [])]
+    found = next(filter(None, (_EFFECTIVE.match(str(line or "").strip()) for line in lines)), None)
+    if not found:
+        return None
+    if found[1]:
+        return "InForce"
+    try:
+        day = dt.date(int(found[4]) + (2000 if len(found[4]) == 2 else 0), int(found[2]), int(found[3]))
+    except ValueError:
+        return None
+    return "InForce" if day <= (today or dt.datetime.now(ZoneInfo("America/Chicago")).date()) else "NotInForce"
+
+
+def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, str]] | None = None,
+                       today: dt.date | None = None) -> dict:
     """schema.org Legislation for search engines: the official record only (no AI text), with where to check it.
     laws: the (url path, label, kind) law links the page shows (bill_law_links), carried as legislationChanges, the
     same ones and no others; each is identified as its own law page identifies itself."""
@@ -82,6 +105,8 @@ def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, 
         data["workExample"] = {"@type": "LegislationObject", "name": str(latest.get("name") or latest["code"]),
                                "encodingFormat": "text/markdown", "contentUrl": f"{site}live/text/{bill_id}/{latest['code']}.md",
                                "legislationLegalValue": "https://schema.org/UnofficialLegalValue"}
+    if force := legal_force(bill, today):
+        data["legislationLegalForce"] = f"https://schema.org/{force}"
     shown = (laws or [])[:BILL_LAWS_MAX]
     if shown:
         data["legislationChanges"] = [{"@type": "Legislation", "legislationIdentifier": label, "url": f"{site}{path}"}
