@@ -2,6 +2,7 @@
 // tables and rows.
 import {state} from '../../core/state.js';
 import {NEAR_FILES, nearRow} from '../near/view.js';
+import {billRows} from '../bills/row.js';
 import {timeoutSignal, httpError} from '../../core/net.js';
 import {ROLES, billsByMember, memberByCode, countiesOf} from '../../geo.js';
 import {newestFirst, memberSummary, tenureTag} from '../../taxonomy.js';
@@ -34,7 +35,7 @@ export function memberData(m){
 }
 function memberList(role,rows){
   const limit=state.memberShow?.[role]||30;
-  return `${rows.slice(0,limit).map(nearRow).join('')}${rows.length>limit?`<button class="outline-button" data-member-more="${esc(role)}">Show 30 more · showing ${limit} of ${rows.length}</button>`:''}`;
+  return `${billRows(rows.slice(0,limit).map(r=>nearRow(r)))}${rows.length>limit?`<button class="outline-button" data-member-more="${esc(role)}">Show 30 more · showing ${limit} of ${rows.length}</button>`:''}`;
 }
 export function memberMarkup(){
   const head=title=>`<div class="section-head"><div><div class="section-overline">MEMBER</div><h2>${title}</h2></div><span class="subtitle">90th Legislature</span></div>`;

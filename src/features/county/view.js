@@ -10,6 +10,7 @@ import {memberHref} from '../../core/links.js';
 import {memberTitle} from '../members/names.js';
 import {districtTables} from '../members/view.js';
 import {nearRow} from '../near/view.js';
+import {billRows} from '../bills/row.js';
 import {loadBrackets} from '../brackets/view.js';
 import {bracketTest} from '../brackets/model.js';
 import {renderContent} from '../../core/router.js';
@@ -61,7 +62,7 @@ export function countyMarkup(){
   if(!county)return head('COUNTY','No such Texas county','')+`<p class="review-empty" data-not-found>This address names no Texas county. <a class="text-link" href="/counties">See every county</a>.</p>`;
   if(!state.brackets)loadBrackets().then(()=>{if(state.view==='county')renderContent()});
   const d=countyData(county,tables),label=`${county} County`;
-  const rows=list=>list.length?`<div class="near-rows">${list.map(r=>nearRow(r,{area:{counties:[county]}})).join('')}</div>`:'';
+  const rows=list=>billRows(list.map(r=>nearRow(r,{area:{counties:[county]}})));
   const caught=d.caught.map(r=>({bill:r.bill,notes:[`Counties with a population ${/^between /i.test(d.tests.get(r.bill.id))?'':'of '}${d.tests.get(r.bill.id)}`]}));
   return head('COUNTY',label,'Texas House and Senate, 90th Legislature')
     +membersMarkup(county,tables)

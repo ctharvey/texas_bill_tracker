@@ -29,8 +29,8 @@ def test_the_articles_page_leads_to_a_week(device):
     expect(page.locator("#page-title")).to_have_text("Texas bills, Nov 9 to 15, 2026")
     moved = page.locator(".week-moved")
     expect(moved.locator("h4")).to_contain_text("Labor")
-    expect(moved.locator('.near-row[data-bill-id="HB110"]')).to_contain_text("Referred to Business, Nov 10")
-    expect(page.locator('.week-filed .near-row[data-bill-id="HB101"]')).to_be_visible()
+    expect(moved.locator('.bill-row[data-bill-id="HB110"]')).to_contain_text("Referred to Business, Nov 10")
+    expect(page.locator('.week-filed .bill-row[data-bill-id="HB101"]')).to_be_visible()
 
 
 def test_a_date_that_names_no_week_is_not_found(device):

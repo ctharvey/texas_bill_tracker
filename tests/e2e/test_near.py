@@ -88,21 +88,21 @@ def test_use_my_location_shows_house_member_and_county_bills(device):
     members_group = group(page, "Filed by your legislators")
     expect(members_group.locator(".near-count")).to_have_text(str(len(expected)))
     # Five rows first; ceremonial resolutions fold into one row; both legislators have bills, so each row says whose.
-    main = members_group.locator(":scope > .near-rows .near-row")
+    main = members_group.locator(":scope > .bill-rows .bill-row")
     expect(main).to_have_count(5)
-    expect(main.first.locator(".near-who")).to_contain_text("· Author")
+    expect(main.first.locator(".row-who")).to_contain_text("· Author")
     more = members_group.locator("[data-near-more]")
     expect(more).to_have_text(re.compile(r"^Show all \d+$"))
     more.click()
-    folded = members_group.locator(".near-resolutions .near-row").count()
-    expect(members_group.locator(".near-row")).to_have_count(len(expected))
+    folded = members_group.locator(".near-resolutions .bill-row").count()
+    expect(members_group.locator(".bill-row")).to_have_count(len(expected))
     assert main.count() + folded == len(expected)
 
     area = group(page, "Bills that name Ector County")
     expect(area.locator(".near-count")).to_have_text("1")
-    expect(area.locator(".near-row")).to_have_count(1)
+    expect(area.locator(".bill-row")).to_have_count(1)
     # "Names Ector County" would only repeat the section title, so the row has no place tag.
-    expect(area.locator(".near-place")).to_have_count(0)
+    expect(area.locator(".row-place")).to_have_count(0)
     expect(area.locator(".near-how")).to_contain_text("reviewed bills apply statewide and are not listed here.")
 
     assert_no_sync_traffic(requests)
@@ -118,8 +118,8 @@ def test_location_in_austin_names_the_city_and_county_in_local_bills(device):
     # A bill naming a city shows the city; plain county mentions add no tag, since the title already names the county.
     if area.locator("[data-near-more]").count():
         area.locator("[data-near-more]").click()
-    expect(area.locator(".near-place", has_text="Austin").first).to_be_visible()
-    expect(area.locator(".near-place", has_text="Travis")).to_have_count(0)
+    expect(area.locator(".row-place", has_text="Austin").first).to_be_visible()
+    expect(area.locator(".row-place", has_text="Travis")).to_have_count(0)
     expect(group(page, "Filed by your legislators").locator(".review-empty")).to_have_text(
         "No bills by your legislators in this snapshot yet.")
 

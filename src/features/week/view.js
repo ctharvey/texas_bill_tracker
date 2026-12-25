@@ -7,7 +7,7 @@ import {renderContent} from '../../core/router.js';
 import {billHref} from '../../core/links.js';
 import {isWeek, weekPath, weekLabel} from '../../core/weeks.js';
 import {shortDate} from '../../core/format.js';
-import {nearRow} from '../near/view.js';
+import {billRow, billRows} from '../bills/row.js';
 
 const SHOWN = 30;  // Under each topic; "Show 30 more" (app.js group-more) adds the rest.
 const loads = new Map();  // file name -> 'loading', its data, or null when it could not be read.
@@ -46,9 +46,9 @@ export function weekMarkup() {
         const [id, text, day] = Array.isArray(r) ? r : [r];
         const bill = byId.get(id);
         // Moved bills say what happened, in the action's own words.
-        return bill ? nearRow({bill, notes: text ? [`${text}, ${shortDate(day)}`] : []}) : `<p class="near-hint"><a class="text-link" href="${esc(billHref(id))}">${esc(id)}</a></p>`;
+        return bill ? billRow(bill, {action: text ? `${text}, ${shortDate(day)}` : ''}) : `<p class="near-hint"><a class="text-link" href="${esc(billHref(id))}">${esc(id)}</a></p>`;
       };
-      return `<h4>${esc(topic)} <span class="near-count">${rows.length}</span></h4><div class="near-rows">${rows.slice(0, limit).map(row).join('')}</div>${rows.length > limit ? `<button class="outline-button" data-group-more="${esc(`${key}-${kind}-${i}`)}">Show 30 more · showing ${limit} of ${rows.length}</button>` : ''}`;
+      return `<h4>${esc(topic)} <span class="near-count">${rows.length}</span></h4>${billRows(rows.slice(0, limit).map(row))}${rows.length > limit ? `<button class="outline-button" data-group-more="${esc(`${key}-${kind}-${i}`)}">Show 30 more · showing ${limit} of ${rows.length}</button>` : ''}`;
     };
     return `<section class="near-group week-${kind}"><h3>${title} <span class="near-count">${groups.reduce((n, g) => n + g[1].length, 0).toLocaleString()}</span></h3>${groups.map(part).join('')}</section>`;
   };

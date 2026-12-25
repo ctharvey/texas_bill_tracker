@@ -165,8 +165,8 @@ def test_nav_leaves_the_bill_page(device):
 
 def test_row_in_a_list_opens_the_bill_page_from_its_body_and_its_links(device):
     page = device.open("#today")
-    row = page.locator('.today-row[data-bill-id="HB1084"]')
-    row.locator(".today-action").click()
+    row = page.locator('.bill-row[data-bill-id="HB1084"]')
+    row.locator(".row-action").click()
     expect(page.locator("#bill-page .drawer-number")).to_have_text("90R / HB 1084")
     page.locator("#bill-back").click()
     row.locator(".bill-title-link").click()
@@ -222,9 +222,9 @@ def test_follow_button_in_a_near_you_member_card_does_not_navigate(device):
     expect(page.locator("#page-title")).to_contain_text("Near you.")
     expect(page.locator("#bill-page")).to_be_hidden()
     # Rows under it still open the bill page from their body.
-    row = page.locator(".today-row").first
-    if row.count():
-        row.locator(".today-action, .bill-tags").first.click()
+    tag = page.locator(".bill-row .bill-row-meta .tag").first
+    if tag.count():
+        tag.click()
         expect(page.locator("#bill-page")).to_be_visible()
 
 
