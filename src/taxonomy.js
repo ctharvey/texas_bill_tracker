@@ -169,7 +169,7 @@ export function applyLunaTags(bill, entry, registryNames = {}) {
   if (has('major_effects')) { out.impacts = col('major_effects', x => x?.label); fields.push('impacts'); }
   if (has('affected_groups')) { out.constituencies = col('affected_groups', x => x?.group); fields.push('constituencies'); }
   if (has('locations')) { out.locations = entry.locations.filter(l => l && typeof l.name === 'string'); fields.push('locations'); }
-  out.luna = {reviewed_at:entry.reviewed_at, status:entry.status, summary:entry.summary, text_version:entry.text_version, unverified_omitted:entry.unverified_omitted || 0, fields};
+  out.luna = {reviewed_at:entry.reviewed_at, status:entry.status, summary:entry.summary, text_version:entry.text_version, unverified_omitted:entry.unverified_omitted || 0, changes:entry.changes === true, fields};
   return out;
 }
 

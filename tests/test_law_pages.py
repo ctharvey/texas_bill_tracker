@@ -37,7 +37,7 @@ class LawPageTests(unittest.TestCase):
         feeds_law_pages.write_law_pages(INDEX, self.out, law_dir=self.law)
         page = (self.out / "GV" / "403.606.html").read_text("utf-8")
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/GV/403.606">', page)
-        self.assertIn("<title>Government Code § 403.606: CERTAIN PERSONS INELIGIBLE · Texas Bill Atlas</title>", page)
+        self.assertIn("<title>Texas Government Code § 403.606: Certain persons ineligible · Bill Atlas</title>", page)
         self.assertIn('content="https://billatlas.org/social-card.png"', page)
         self.assertIn('<a href="https://billatlas.org/bill/HB1094">HB 1094</a> amends this section', page)
         self.assertIn("<h2>Current law</h2>", page)

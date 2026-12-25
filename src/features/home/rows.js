@@ -1,5 +1,6 @@
 // Compact bill rows (home) and topic colours (Today's topic bar and dots). A colour is a reading aid only: the
 // topic's name is always in the text next to it.
+import {SINE_DIE} from '../easter/model.js';
 
 // One hue per policy area, 15 degrees apart. The topics seen most often (local government, public safety,
 // education, transportation, state spending, criminal justice) sit far apart on the wheel.
@@ -39,6 +40,20 @@ export function subjectKicker(subjects, max = 2) {
 
 // The newspaper party marker after an author's name: 'R' or 'D', '' for any other or unknown party.
 export const partyLetter = party => (party === 'Republican' ? 'R' : party === 'Democratic' ? 'D' : '');
+
+// The 90th regular session's fixed dates (Tex. Const. art. III, secs. 5 and 24; TLC "Dates of Interest"): it convenes
+// on the second Tuesday of January, the 60th day is the last day to file most bills, and it ends on the 140th day.
+export const SESSION_START = '2027-01-12';
+export const MILESTONES = [
+  {date: SESSION_START, label: '90th regular session convenes'},
+  {date: '2027-03-12', label: 'Last day to file bills (60th day)'},
+  {date: SINE_DIE, label: 'Session ends sine die (140th day)'},
+];
+
+// The milestone the home card shows on `day` (YYYY-MM-DD): the first not yet past, or the last once all have passed.
+export function nextMilestone(day, milestones = MILESTONES) {
+  return milestones.find(m => m.date >= day) ?? milestones[milestones.length - 1];
+}
 
 // Whole days from `day` (YYYY-MM-DD) until `target` (YYYY-MM-DD); 0 once it has passed or for a bad date.
 export function daysUntil(day, target) {

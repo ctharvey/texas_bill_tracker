@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,9 @@ DATA_FILES = ('data/members.json', 'data/geo/districts.json', 'data/geo/house.js
 SNAPSHOT = 'data/bills.json'
 KEEP_RELEASES = 10
 ASSETS = 'assets'
+# Days an assets/<digest>/ folder stays published after its release is replaced (#58): Googlebot renders pages well
+# after fetching the HTML and was getting 404s on JS and CSS when only the previous release's folder was kept.
+ASSET_DAYS = 30
 PAGE_REFERENCES = ('./src/styles.css', './src/app.js')
 # Stable URLs the app shell and its lazy-loaded code can rely on, unlike assets/<digest>/.
 ENTRY_POINTS = ('app.css', 'boot.js')
@@ -107,15 +111,42 @@ def shell_page(index: bytes) -> bytes:
     return page
 
 
-def carry_previous_assets(current: Path, staging: Path, digest: str) -> None:
-    # A page loaded from the previous release may still be fetching its assets when current switches.
+def link_or_copy(source: str, target: str) -> None:
+    """Hard-link an asset file (they are never changed in place), copying where the filesystem refuses."""
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
+def carry_recent_assets(current: Path, staging: Path, digest: str, now: float | None = None,
+                        days: int = ASSET_DAYS) -> None:
+    """Keep every assets/<digest>/ folder that stopped being live less than `days` ago.
+
+    Google renders a page some time after it fetched the HTML, and a browser may still be loading the previous
+    release when current switches, so both need the folder that page named. A folder's mtime is the time it stopped
+    being live: the outgoing release's own folder is stamped now, and copytree keeps the stamp on later carries.
+    Files are hard-linked, so a folder costs its bytes once however many releases keep it."""
+    now = time.time() if now is None else now
     try:
         index = (current / 'index.html').read_text(encoding='utf-8')
     except OSError:
         return
     match = re.search(r'\./' + ASSETS + r'/([0-9a-f]{16})/app\.js', index)
-    if match and match.group(1) != digest and (current / ASSETS / match.group(1)).is_dir():
-        shutil.copytree(current / ASSETS / match.group(1), staging / ASSETS / match.group(1))
+    outgoing = match.group(1) if match else None
+    try:
+        folders = [p for p in (current / ASSETS).iterdir() if p.is_dir() and re.fullmatch(r'[0-9a-f]{16}', p.name)]
+    except OSError:
+        return
+    for folder in folders:
+        if folder.name == digest:
+            continue
+        if folder.name != outgoing and now - folder.stat().st_mtime > days * 86400:
+            continue
+        target = staging / ASSETS / folder.name
+        shutil.copytree(folder, target, copy_function=link_or_copy)
+        if folder.name == outgoing:
+            os.utime(target, (now, now))
 
 
 # Server jobs, and the paths in main each one runs or reads. After a publish that changes any of them the deployer
@@ -148,8 +179,55 @@ def main_commit() -> str | None:
         return None
 
 
+# The last commit whose refresh was requested (#35). It is written only after that commit's markers, so a crash
+# anywhere between moving main and leaving the markers is repeated on the next run instead of lost: diffing from the
+# old main would find nothing once main had moved. Markers are idempotent, so repeating a request does no harm.
+REFRESH_BASE = 'refresh-base'
+COMMIT = re.compile(r'[0-9a-f]{40}')
+
+
+def refresh_base(fallback: str | None) -> str | None:
+    """The commit to diff from. None (refresh every job) when the file is unreadable or holds no commit id.
+
+    A missing file is the first run after this was released: the old main is used, as before, so the release does
+    not rerun every job once. A missing main as well means an unknown history, and refreshes everything.
+    """
+    path = STATE / REFRESH_BASE
+    try:
+        text = path.read_text(encoding='ascii').strip()
+    except FileNotFoundError:
+        return fallback
+    except (OSError, UnicodeDecodeError):
+        return None
+    return text if COMMIT.fullmatch(text) else None
+
+
+def record_refresh_base(commit: str) -> None:
+    """Remember commit as requested. Only the commit main now names is ever written, so the base can never move to
+    a commit other than the published one, ahead of it or behind it."""
+    if main_commit() != commit:
+        print('Refresh base not moved: main is not', commit)
+        return
+    path = STATE / REFRESH_BASE
+    try:
+        if path.read_text(encoding='ascii').strip() == commit:
+            return
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        temporary = path.with_name(f'.{REFRESH_BASE}.tmp')
+        temporary.write_text(commit + '\n', encoding='ascii')
+        os.replace(temporary, path)
+    except OSError as error:
+        print('Refresh base not recorded:', type(error).__name__)  # The next run requests the same jobs again.
+
+
 def request_refresh(previous: str | None, commit: str) -> None:
-    """Call after refs/heads/main moved to commit, so a job started from the marker runs the new code."""
+    """Call after refs/heads/main moved to commit, so a job started from the marker runs the new code.
+
+    previous is the last commit whose refresh was requested (refresh_base). The base moves to commit only once every
+    marker is written; a failure leaves it, so the next two-minute run asks again.
+    """
     if previous == commit:
         return
     try:
@@ -166,6 +244,7 @@ def request_refresh(previous: str | None, commit: str) -> None:
         print('Refresh request failed:', type(error).__name__)  # Never fail a publish; the hourly timers catch up.
         return
     print('Refresh requested:', ' '.join(jobs) or 'none')
+    record_refresh_base(commit)
 
 
 def git(*args: str) -> bytes:
@@ -183,7 +262,7 @@ def main() -> None:
         commit = git('rev-parse', '--verify', f'{CANDIDATE}^{{commit}}').decode().strip()
         release = ROOT / 'releases' / commit
         current = ROOT / 'current'
-        previous = main_commit()
+        previous = refresh_base(main_commit())
         if current.is_symlink() and current.resolve() == release:
             git('update-ref', 'refs/heads/main', commit)  # also heals a crash between publishing and this update
             print('Already current:', commit)
@@ -214,7 +293,7 @@ def main() -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
                 path.chmod(0o644)
-            carry_previous_assets(current, staging, digest)
+            carry_recent_assets(current, staging, digest)
             # Server-written data (live/bills.json, live/luna/tags.json) outlives releases.
             (staging / 'live').symlink_to(Path('..') / '..' / 'live', target_is_directory=True)
             if not release.exists():
