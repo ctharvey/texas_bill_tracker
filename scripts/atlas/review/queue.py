@@ -49,11 +49,48 @@ def reuse_law_context(document: dict, stored) -> bool:
     return True
 
 
+def finished(document: dict, stored) -> bool:
+    """`stored` is a finished review of exactly this text file. The file's checksum decides, not a hash of what our
+    parser made of it, so a parser change never makes a reviewed text look new. (Re-rendered but identical texts are
+    re-attached before a run plans its visits: rebinding.py.)"""
+    if not isinstance(stored, dict) or not isinstance(stored.get("result"), dict):
+        return False
+    sha = document.get("text_sha256")
+    return bool(sha) and sha == (stored.get("document") or {}).get("text_sha256")
+
+
+def keeps_review(queue: dict, bill_id: str, document: dict, stored) -> bool:
+    """Answered stays answered (#17): a finished review of the current text stands, whatever has changed since in the
+    prompt, the policy areas, the schema, the agency list, the definitions or the token limits. Only a retry its own
+    answer still owes asks Luna again; everything else needs a new text, --refresh or an approved batch."""
+    return (finished(document, stored)
+            and first_pass_attempt(queue, bill_id, stored, review_text_hash(stored))
+            == (stored.get("first_pass_attempt") or 0))
+
+
+def saved_request(cache_dir: Path, key: str | None, key_of) -> dict | None:
+    """The exact request behind an answered call, for replaying it. None when it is missing or altered, or its answer
+    is gone: the caller then keeps what it has, because rebuilding the request could be a new paid call."""
+    if not isinstance(key, str) or not answered(cache_dir, key):
+        return None
+    request = _read_json(cache_dir / "requests" / (key + ".json"))
+    return request if isinstance(request, dict) and key_of(request) == key else None
+
+
+def reviewed_document(stored: dict) -> dict:
+    """The document a stored review read, for checking its answer again: its text as parsed then, its law items and
+    the statutory definitions it was sent, so a later change to any of them cannot undo a verified claim."""
+    document = dict(stored["document"])
+    sent = (stored.get("validation") or {}).get("statutory_context")
+    if isinstance(sent, list) and sent != classification.load_statutory_context(document):
+        document["statutory_context"] = sent
+    return document
+
+
 def agency_edition(document: dict, stored, refresh: bool = False) -> int:
     """The agency list edition a visit's first pass sends Luna. A stored review of this same text keeps the edition
-    it was made with (1 when it has none: made before editions), so a revisit rebuilds the request that was answered
-    and costs nothing, however the list has grown. A new text, or a bill chosen with --refresh-agencies, gets the
-    latest edition: the only ways a newly added agency reaches a bill's review (#25)."""
+    it was made with (1 when it has none: made before editions). A new text, or a bill chosen for a re-review, gets
+    the latest edition: the only ways a newly added agency reaches a bill's review (#25)."""
     if not refresh and isinstance(stored, dict) and review_text_hash(stored) == document.get("text_hash"):
         edition = stored.get("agency_edition")
         return edition if isinstance(edition, int) and not isinstance(edition, bool) and edition >= 1 else 1
@@ -98,13 +135,22 @@ def review_rank(bundle) -> tuple:
     return (1, "summary" in verified, len(verified), -len((bundle.get("validation") or {}).get("errors", [])))
 
 
+def usable_rank(bundle) -> tuple[bool, bool]:
+    """What a chosen re-review must not lose: a finished result, then a summary the page can show."""
+    has_result = isinstance(bundle, dict) and isinstance(bundle.get("result"), dict)
+    return has_result, has_result and "summary" in verified_claims(bundle)
+
+
 def first_pass_attempt(queue: dict, bill_id: str, stored, text_hash: str | None) -> int:
     """The first-pass request a visit builds for this text: the next retry while one is owed
     (queue['first_pass_retry'], bound to the text it was recorded for), else the attempt behind the stored review,
     so a revisit rebuilds the identical request and reads its cached answer."""
     entry = (queue.get("first_pass_retry") or {}).get(bill_id)
     if (isinstance(entry, dict) and text_hash and entry.get("text_hash") == text_hash and entry.get("reason")
-            and isinstance(entry.get("tried"), int) and entry["tried"] < classification.MAX_FIRST_PASS_RETRIES):
+            and isinstance(entry.get("tried"), int) and entry["tried"] < classification.MAX_FIRST_PASS_RETRIES
+            # A failed redo owes nothing while a finished review of the same text stands.
+            and not (entry["reason"] == "incomplete" and isinstance(stored, dict)
+                     and isinstance(stored.get("result"), dict) and review_text_hash(stored) == text_hash)):
         return entry["tried"] + 1
     if text_hash and review_text_hash(stored) == text_hash and isinstance(stored.get("first_pass_attempt"), int):
         return stored["first_pass_attempt"]
@@ -169,38 +215,29 @@ def quiet_group(bill_id: str) -> int:
     return hashlib.sha256(bill_id.encode("utf-8")).digest()[0] % QUIET_ROTATION
 
 
-def quiet_bills(args, queue: dict, candidates: list[str], plans: dict, text_dir: Path, registry_for,
-                key_of, refresh: frozenset = frozenset()) -> set[str]:
-    """Seen bills whose visit would only re-read their own cached answers: the same version and text as reviewed,
-    no fiscal check due, the first-pass request the current code builds already answered and stored, the current
-    validator, and not waiting in the retry, failed or text-blocked lists. Anything unreadable is not quiet.
-    `registry_for(edition)` gives the agency list of an edition; `refresh` holds bills chosen for the latest one."""
+def quiet_bills(args, queue: dict, candidates: list[str], plans: dict, text_dir: Path,
+                chosen: frozenset = frozenset()) -> set[str]:
+    """Seen bills whose visit would only re-read their own cached answers: a finished review of the current text that
+    stands (`keeps_review`), no fiscal check due, the current validator, and not waiting in the retry, failed or
+    text-blocked lists. Anything unreadable is not quiet. `chosen` holds bills picked for a re-review."""
     retry, failed = set(queue.get("retry", [])), set(queue.get("failed", {}))
     blocked = set(queue.get("text_blocked") or [])
     out = set()
     for bill_id in candidates:
         plan = plans.get(bill_id)
         if (bill_id not in queue["seen"] or bill_id in retry or bill_id in failed or bill_id in blocked
-                or bill_id in refresh or not plan or plan["review"] != "revisit" or plan["fiscal_due"]):
+                or bill_id in chosen or not plan or plan["review"] != "revisit" or plan["fiscal_due"]):
             continue
         stored = _read_json(args.cache_dir / "reviews" / (bill_id + ".json"))
         if not isinstance(stored, dict) or not isinstance(stored.get("result"), dict):
             continue
         try:
             document = load_markdown_document(bill_id, text_dir, plan["code"])
-            if document.get("text_sha256") != (stored.get("document") or {}).get("text_sha256"):
+            if not keeps_review(queue, bill_id, document, stored):
                 continue
-            key = stored.get("first_pass_request_key")
-            attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
-            reuse_law_context(document, stored)
-            registry = registry_for(agency_edition(document, stored))
-            if (not stored.get("version_update")
-                    and key != key_of(classification.build_request(document, registry, attempt))):
-                continue
-        except Exception:  # noqa: BLE001 - no readable text or request: visit it, as before
+        except Exception:  # noqa: BLE001 - no readable text: visit it, as before
             continue
-        if ((stored.get("validation") or {}).get("validator_revision") != classification.VALIDATOR_REVISION
-                or not answered(args.cache_dir, key)):
+        if (stored.get("validation") or {}).get("validator_revision") != classification.VALIDATOR_REVISION:
             continue
         out.add(bill_id)
     return out

@@ -16,6 +16,8 @@ from atlas.llm.extraction_cache import (
     ApiStopped, BudgetExceeded, CapacityUnavailable, NotSubmitted, OutcomeUnresolved, atomic_json, canonical_hash
 )
 from atlas.review.outcomes import PER_BILL_NOT_SUBMITTED, WorkerStopped, held_outcome
+from atlas.review.queue import saved_request
+from atlas.review.stages import first_pass_schema
 
 
 CONDITIONS = re.compile(r"\b(when|unless|except|only if|provided that|subject to)\b", re.I)
@@ -169,14 +171,16 @@ def claim_at(result: dict, label: str) -> dict:
 
 
 def resolution_request(question: dict, result: dict, document: dict, sources: list[dict],
-                       effort: str = "high", registry: list[dict] | None = None) -> dict:
-    """`registry`: the agency list the bill's review was made with (default: the latest edition)."""
+                       effort: str = "high", registry: list[dict] | None = None,
+                       contract: dict | None = None) -> dict:
+    """`registry`: the agency list the bill's review was made with (default: the latest edition). `contract`: the
+    schema of the first pass being questioned (default: the current one)."""
     registry = detailed.load_registry() if registry is None else registry
     def obj(properties):
         return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
     string = {"type": "string"}
     variants = []
-    contract = classification.build_request(document, registry)["text"]["format"]["schema"]
+    contract = contract or classification.build_request(document, registry)["text"]["format"]["schema"]
     for label in question["affected_claims"]:
         group = label.split(':')[0]
         properties = contract['properties'][group]
@@ -247,9 +251,12 @@ def resolution_request(question: dict, result: dict, document: dict, sources: li
                 {"role": "user", "content": [{"type": "input_text", "text": json.dumps(text, sort_keys=True)}]}]}
 
 
-def resolve(question, result, document, registry, cache_root, budget, execute, sources=None, effort="high"):
+def resolve(question, result, document, registry, cache_root, budget, execute, sources=None, effort="high",
+            contract=None, request=None):
+    """`request`: the exact saved request of an answer this question already has, to replay with its `sources`."""
     sources = sources if sources is not None else statutory_sources(question, document, cache_root)
-    request = resolution_request(question, result, document, sources, effort, registry)
+    contract = contract or classification.build_request(document, registry)["text"]["format"]["schema"]
+    request = request or resolution_request(question, result, document, sources, effort, registry, contract)
     cache = budget.response_cache  # the run's FlexBoundary is both the spend ledger and the response cache
     atomic_json(cache_root / "requests" / (cache.key(request) + ".json"), request)
     def submit():
@@ -289,12 +296,12 @@ def resolve(question, result, document, registry, cache_root, budget, execute, s
         if 'all_state_agencies_scope' in question['affected_claims'] and not derived['all_state_agencies_scope']['applies']:
             derived['all_state_agencies_scope']['evidence'] = []
         # External sources are retained separately; the same validator verifies their excerpts.
-        validation = classification.validate_result(derived, document, registry,
-            classification.build_request(document, registry)["text"]["format"]["schema"], cache.key(request), sources=sources)
+        validation = classification.validate_result(derived, document, registry, contract, cache.key(request),
+                                                    sources=sources)
         # Other queued claims may still have their original errors. A resolution must not
         # introduce new errors, and its affected claims must now have verified evidence.
-        before_validation = classification.validate_result(result, document, registry,
-            classification.build_request(document, registry)["text"]["format"]["schema"], cache.key(request), sources=sources)
+        before_validation = classification.validate_result(result, document, registry, contract, cache.key(request),
+                                                           sources=sources)
         if (set(validation["errors"]) - set(before_validation["errors"])
                 or any(c["status"] != "resolved" and c["claim"] in question["affected_claims"]
                        for c in validation["verified_citations"])):
@@ -314,12 +321,15 @@ def spend_marker(budget) -> float:
 
 
 def run_document(document, registry, cache_root, budget, execute=False, max_questions=3, question_effort="high",
-                 ask_questions=True, first_pass=None, attempt=0):
+                 ask_questions=True, first_pass=None, attempt=0, request=None, replay_of=None):
     # `first_pass`: a stage-2 version update (review_stages.version_update) instead of a fresh classification.
     # `attempt`: a first-pass retry (classify_bill.build_request); recorded on the bundle when not 0.
+    # `request`: the exact first-pass request, built or read by the caller. `replay_of`: the stored review whose saved
+    # `request` is being replayed; its first pass is then never sent, and its answered questions are replayed too.
+    replaying = {"request": request, **({"execute": False} if replay_of else {})} if request else {}
     first = first_pass() if first_pass is not None else classification.classify(
-        document, registry, cache_root, execute=execute, sender=budget.send,
-        cache=getattr(budget, "response_cache", None), attempt=attempt)
+        document, registry, cache_root, sender=budget.send, cache=getattr(budget, "response_cache", None),
+        attempt=attempt, **{"execute": execute, **replaying})
     stamp = {"first_pass_attempt": attempt} if attempt else {}
     if "result" not in first:
         if first.get("action") != "not_submitted":
@@ -332,7 +342,11 @@ def run_document(document, registry, cache_root, budget, execute=False, max_ques
             status = "deferred"
         return {"bill_id": document["bill_id"], "status": status, "first_pass": first, "publishable": False, **stamp}
     original = first["result"]
-    questions = questions_for(original, document, first)
+    contract = first_pass_schema(request) if request else None  # None: the current one, built where it is needed
+    settled = {r["question"]["id"]: r for r in (replay_of or {}).get("resolutions") or []}
+    # A review checked again keeps its own questions: a change in how we find or word them never asks new ones.
+    kept_questions = (replay_of or {}).get("questions")
+    questions = kept_questions if isinstance(kept_questions, list) else questions_for(original, document, first)
     derived, resolutions, pending, sources = copy.deepcopy(original), [], [], []
     new_calls, stop_run, retry_after = 0, None, 0
     if not ask_questions:
@@ -344,8 +358,12 @@ def run_document(document, registry, cache_root, budget, execute=False, max_ques
     for index, question in enumerate(questions_to_ask):
         before_spending = spend_marker(budget)
         try:
+            known = settled.get(question["id"])
+            saved = saved_request(cache_root, known["request_key"], budget.response_cache.key) if known else None
+            replay = {"request": saved, "sources": known.get("sources") or []} if saved else {}
             resolution, corrected = resolve(question, derived, document, registry, cache_root, budget,
-                                            execute and new_calls < max_questions, effort=question_effort)
+                                            execute and new_calls < max_questions, effort=question_effort,
+                                            contract=contract, **replay)
             new_calls += not resolution["cache_hit"]
             resolutions.append(resolution)
             if resolution["result"]["status"] == "resolved":
@@ -386,7 +404,8 @@ def run_document(document, registry, cache_root, budget, execute=False, max_ques
     resolved_ids = {r["question"]["id"] for r in resolutions if r["result"]["status"] == "resolved"}
     derived["uncertainties"] = [q for q in derived["uncertainties"] if canonical_hash(q)[:16] not in resolved_ids]
     validation = classification.validate_result(derived, document, registry,
-        classification.build_request(document, registry)["text"]["format"]["schema"], first["request_key"], sources=sources)
+        contract or classification.build_request(document, registry)["text"]["format"]["schema"], first["request_key"],
+        sources=sources)
     bundle = {"format": "texas-bill-review-v1", "bill_id": document["bill_id"], "document": document,
               "result": derived, "validation": validation, "questions": questions, "resolutions": resolutions,
               "pending_questions": pending, "first_pass_request_key": first["request_key"],

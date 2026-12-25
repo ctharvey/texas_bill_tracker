@@ -233,7 +233,7 @@ class ReviewStateTests(EntitiesCase):
         record = {'request_key': 'k', 'text_sha256': 'a'}
         self.assertFalse(related_entities.due({}, record, 'k', 'a'))
         self.assertTrue(related_entities.due({}, record, 'k', 'b'))
-        self.assertTrue(related_entities.due({}, record, 'other', 'a'))
+        self.assertFalse(related_entities.due({}, record, 'other', 'a'))  # a prompt change alone never asks again
         self.assertTrue(related_entities.due({}, None, 'k', 'a'))
         self.assertFalse(related_entities.due(None, None, 'k', 'a'))
 

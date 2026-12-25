@@ -60,6 +60,17 @@ def _show_in_flight(items, done: int) -> None:
             print("Status publish failed:", type(error).__name__, flush=True)
 
 
+def _for_bill(budget, bill_id: str, call):
+    """`call`, with its spending counted toward `bill_id` (a re-review batch's later calls belong to the batch)."""
+    if not hasattr(budget, "for_bill"):
+        return call
+
+    def counted():
+        with budget.for_bill(bill_id):
+            return call()
+    return counted
+
+
 def _second_pass(label: str, jobs, args, deadline: float, refused: RefusedBills | None = None, budget=None) -> int:
     """Run one lowest-priority pass (main thread, after the review queue emptied). `jobs` yields due
     (bill_id, call, save) items. Capacity skips a bill (three in a row end the pass; with `refused`, a bill already
@@ -74,7 +85,7 @@ def _second_pass(label: str, jobs, args, deadline: float, refused: RefusedBills 
             break
         _show_in_flight([(bill_id, None)], len(done))
         try:
-            report = call()
+            report = _for_bill(budget, bill_id, call)()
         except CapacityUnavailable:
             # The cooldown is per request, so other bills may still go; three rejections in a row end the pass.
             known = refused is not None and bill_id in refused
@@ -157,7 +168,7 @@ def _slot_pass(label: str, units, args, deadline: float, slots: int, refused: Re
             if job is None:
                 return False
             call, save, step = (*job, None)[:3]
-            running[pool.submit(call)] = (bill_id, steps, save, step)
+            running[pool.submit(_for_bill(budget, bill_id, call))] = (bill_id, steps, save, step)
             _show_in_flight(((b, st) for b, _s, _v, st in running.values()), len(done))
             return True
 

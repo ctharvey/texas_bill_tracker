@@ -7,6 +7,7 @@ is translated once, in `FlexBoundary.execute`, back to the pipeline's own classe
 """
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 import sys
@@ -27,10 +28,11 @@ from cth_flex import cache as flex_cache  # noqa: E402
 from cth_flex import ledger as flex_ledger  # noqa: E402
 from cth_flex.adapters import openai_responses_sender  # noqa: E402
 from cth_flex.client import uncertain_attempts  # noqa: E402
+from cth_flex.cost import reservation_usd  # noqa: E402
 
 from atlas.llm.extraction_cache import (  # noqa: E402
-    AlreadyBilled, ApiRejected, ApiStopped, BudgetExceeded, CacheBusy, CacheCoolingDown, CachedResponse,
-    CapacityUnavailable, LongContext, NotSubmitted, OutcomeUnresolved, ResponseCache, UnresolvedCall,
+    AlreadyBilled, ApiRejected, ApiStopped, BatchLimit, BudgetExceeded, CacheBusy, CacheCoolingDown, CachedResponse,
+    CapacityUnavailable, LongContext, NotSubmitted, OutcomeUnresolved, RedoHeld, ResponseCache, UnresolvedCall,
 )
 
 # Luna Flex short-context rates per million tokens (classify_bill.response_cost; verified 2026-11-09). With these,
@@ -69,6 +71,14 @@ class UnpricedResponse(UncertainOutcome):
     operator settles it, as with the legacy Budget."""
 
 
+class BatchRefused(NotSent):
+    """The call would take its re-review batch past the batch's limit. Nothing was sent."""
+
+
+class RedoRefused(NotSent):
+    """The safety stop held a call that would only repeat finished work. Nothing was sent."""
+
+
 class _PrepareOnly(NotSent):
     """Carries the pipeline's own pre-send NotSubmitted (a dry run) through the cth.flex cache as not sent."""
 
@@ -90,6 +100,10 @@ def translate(error: BaseException) -> BaseException:
         return UnresolvedCall(str(error))
     if isinstance(error, Deferred) and outcome_of(error) == "not_sent":
         return CapacityUnavailable(max(0.0, error.retry_at - time.time()))
+    if isinstance(error, BatchRefused):
+        return BatchLimit(str(error))
+    if isinstance(error, RedoRefused):
+        return RedoHeld(str(error))
     for flex_type, local_type in _SAME_NAME.items():
         if isinstance(error, flex_type):
             return local_type(str(error))
@@ -128,6 +142,8 @@ class FlexBoundary:
         self._lock = threading.Lock()
         self._inflight: set[str] = set()
         self._local = threading.local()
+        self.batches = None  # atlas.review.batches.Batches: books, and can refuse, the calls made for a batch
+        self.redo_stop = None  # atlas.review.redo_stop.RedoStop: holds a call that would repeat a finished review
 
     # ---- the legacy Budget's surface ----
     @property
@@ -158,11 +174,25 @@ class FlexBoundary:
             pending = self.spend.pending()
         return {"pending": {key: {"state": "pending"} for key in pending if key not in mine}}
 
+    @contextlib.contextmanager
+    def for_bill(self, bill_id: str):
+        """Calls made on this thread inside the block are for `bill_id`."""
+        previous, self._local.bill = getattr(self._local, "bill", None), bill_id
+        try:
+            yield
+        finally:
+            self._local.bill = previous
+
     def send(self, request: dict) -> dict:
         """Reserve, send and settle. Raises cth.flex errors; call it only inside `execute`."""
         self._flex_client()  # a missing SDK or key fails here, as NotSent, before anything is reserved
         self._check_held_limit()  # durable outage cap: N held calls stop every new one (overshoot < workers)
         key = self.key(request)
+        if self.redo_stop is not None and self.redo_stop.holds(getattr(self._local, "bill", None), request):
+            raise RedoRefused("this bill's finished review would only be repeated")
+        if self.batches is not None and not self.batches.charge(
+                getattr(self._local, "bill", None), key, reservation_usd(request, LUNA_RATES)):
+            raise BatchRefused("the re-review batch has no room left for this call")
         with self._lock:
             self._inflight.add(key)
         try:

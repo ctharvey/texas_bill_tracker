@@ -2,7 +2,7 @@
 the edition the review was made with (#25). Read-only: no calls, nothing written.
 
 Prints each bill with the added bodies its review names, then the --bill-id flags for
-`review_pipeline.py ... --refresh-agencies`, which reviews just those bills against the latest list. Until then the
+`review_pipeline.py ... --refresh`, which reviews just those bills against the latest list. Until then the
 names already reach the site through publish-time name matching; the rerun lets Luna place the body properly."""
 from __future__ import annotations
 

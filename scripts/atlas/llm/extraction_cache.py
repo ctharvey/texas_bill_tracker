@@ -50,6 +50,14 @@ class LongContext(NotSubmitted):
     """The request exceeds the reviewed pricing range."""
 
 
+class BatchLimit(NotSubmitted):
+    """The call would take a re-review batch past its limit (atlas.review.batches)."""
+
+
+class RedoHeld(NotSubmitted):
+    """The call would only repeat a finished review; the safety stop held it (atlas.review.redo_stop)."""
+
+
 class ApiStopped(RuntimeError):
     """The provider refused the account (quota, billing or auth); nothing was billed. Ends the run."""
 

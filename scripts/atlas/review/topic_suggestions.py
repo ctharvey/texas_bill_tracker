@@ -6,8 +6,8 @@ The marker is a 2-of-3 vote: vote 1 is the call above; votes 2 and 3 repeat it a
 run line makes their cache keys differ), vote 3 only when the first two do not settle it. Each vote is bound to the
 review and text it answered, and a vote made for an earlier review never counts.
 
-The request is built from the review's verified claims, the bill text and the current topic list, so a repeat is an
-exact response-cache hit and a bill is re-asked only when one of them changes. Extras are published only while the
+The request is built from the review's verified claims, the bill text and the current topic list. A bill is asked again
+only when its verified review or its text changes, never because the topic list or the prompt did (#17). Extras are published only while the
 record's input hash matches the bill's current verified review; the scope marker only while its quotes verified and
 its binding matches the review and the text's content. Usage for the tally:
     python scripts/topic_suggestions.py --cache-dir <cache> [--min-bills 2]
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 import datetime as dt
 import hashlib
 import json
@@ -81,12 +82,16 @@ def bill_text(bundle: dict) -> str:
     return review_audit.marked_text(bundle["document"])
 
 
+# Every stored scope vote was hashed with the prompt of 14 Nov 2026. That hash stays part of the binding as a fixed
+# salt, so the stored votes still count; a later prompt change reaches only new reviews and texts.
+SCOPE_SALT = "aa167d5bfca93d8ddc451db8914ee85d59640e73d5d7cbd8651498cb266b0c98"
+
+
 def scope_hash(bundle: dict) -> str:
-    """What the scope decision is bound to: the verified review, the text's content (text_hash, which an identical
-    re-render keeps) and the prompt, so votes asked under an earlier wording never pair with new ones."""
-    prompt = hashlib.sha256((ROOT / "scripts/atlas/review/prompts/topic_suggestions_prompt.txt").read_bytes()).hexdigest()
+    """What the scope decision is bound to: the verified review and the text's content (text_hash, which an identical
+    re-render keeps). Votes under different wordings never pair: votes 2 and 3 repeat vote 1's own request."""
     return hashlib.sha256(_canonical({"review": review_input(bundle), "text_hash": bundle["document"].get("text_hash"),
-                                      "prompt": prompt}).encode("utf-8")).hexdigest()
+                                      "prompt": SCOPE_SALT}).encode("utf-8")).hexdigest()
 
 
 def _alnum(text: str) -> str:
@@ -155,13 +160,20 @@ def build_request(bundle: dict, topics: list[str], vote: int = 1) -> dict:
     }
 
 
+def repeat_vote(first: dict, vote: int) -> dict:
+    """Vote 2 or 3 as vote 1's exact saved request plus the run line."""
+    request = copy.deepcopy(first)
+    request["input"][1]["content"].append({"type": "input_text", "text": f"RUN: {vote}"})
+    return request
+
+
 def _norm(name: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9& ]+", " ", name.lower()).split())
 
 
-def validate(result: dict, topics: list[str], document: dict) -> dict:
+def validate(result: dict, topics: list[str], document: dict, schema: dict | None = None) -> dict:
     import jsonschema
-    jsonschema.Draft202012Validator(_schema(sorted(topics))).validate(result)
+    jsonschema.Draft202012Validator(schema or _schema(sorted(topics))).validate(result)
     scope = check_scope(result["all_state_agencies"], document)
     existing = {_norm(t) for t in topics}
     kept, dropped = [], []
@@ -182,7 +194,8 @@ def _terms(items: list[str]) -> list[str]:
 
 
 def due(bundle: dict | None, record: dict | None, topics: list[str], retry: set[str], key_fn) -> bool:
-    """A settled review (result, no queued follow-up questions) whose current request was not yet answered.
+    """A settled review (result, no queued follow-up questions) not asked about yet. A record that answered this same
+    review and text stands, whatever has changed since in the topic list or the prompt.
 
     `key_fn`: the key function of the response cache the call will go through (it differs by transport)."""
     if not isinstance(bundle, dict) or not isinstance(bundle.get("result"), dict):
@@ -192,6 +205,10 @@ def due(bundle: dict | None, record: dict | None, topics: list[str], retry: set[
     try:
         if not any(review_input(bundle).values()):
             return False  # nothing verified to work from
+        if isinstance(record, dict) and record.get("input_sha256") == input_hash(bundle) and (
+                1 in votes(bundle, record) or record.get("status") != "checked"  # an unusable answer is one, too
+                and record.get("review_key") == bundle.get("first_pass_request_key")):
+            return False
         key = key_fn(build_request(bundle, topics))
     except (KeyError, TypeError, AttributeError):
         return False
@@ -199,12 +216,13 @@ def due(bundle: dict | None, record: dict | None, topics: list[str], retry: set[
 
 
 def suggest(bundle: dict, topics: list[str], registry: list[dict], cache_root: Path, *, execute=False,
-            sender=None, cache=None, vote: int = 1) -> dict:
-    """One call (or cache hit). Returns the extract report; `result` is present only when it validated."""
-    request = build_request(bundle, topics, vote)
+            sender=None, cache=None, vote: int = 1, first: dict | None = None) -> dict:
+    """One call (or cache hit). Returns the extract report; `result` is present only when it validated. `first`: vote
+    1's saved request, which votes 2 and 3 repeat."""
+    request = repeat_vote(first, vote) if first else build_request(bundle, topics, vote)
 
     def validator(result, document, registry, schema, key, sources=None):
-        return validate(result, topics, document)
+        return validate(result, topics, document, schema)
 
     return detailed.extract(bundle["document"], registry, cache_root, execute=execute, sender=sender,
                             request=request, validator=validator,

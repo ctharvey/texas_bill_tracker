@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from atlas.review.publish import status as review_publish_status  # noqa: E402
 from atlas.extraction import extract_bill as extraction_extract_bill  # noqa: E402
+from atlas.review import batches as review_batches  # noqa: E402
 from atlas.review import worker as review_worker  # noqa: E402
 from atlas.review import documents as review_documents  # noqa: E402
 from atlas.llm import flex_boundary  # noqa: E402
@@ -105,7 +106,10 @@ class StagesCase(unittest.TestCase):
         self.overrides = {}  # (name) -> callable(bill, text) -> body | exception, replaces the default reply
         self.changes, self.update_uncertainties, self.first_uncertainties = GOOD_CHANGES, [], []
         p = patch.object(extraction_extract_bill, 'load_registry', return_value=[]); p.start(); self.addCleanup(p.stop)
+        self.batch_dir = base / 'review_batches'  # never the repo's own approved batches
+        p = patch.object(review_batches, 'BATCH_DIR', self.batch_dir); p.start(); self.addCleanup(p.stop)
         self.sdk = FakeSDK(self)
+        self.expect_safety_stop = False  # it must never hold ordinary work, in any of these tests
 
     # ---- fixtures ----
     def put(self, bill, code, markdown):
@@ -170,6 +174,7 @@ class StagesCase(unittest.TestCase):
         with patch.object(sys, 'argv', argv + list(extra)), patch.object(flex_boundary, 'FlexBoundary', side_effect=make), \
                 contextlib.redirect_stdout(out):
             review_worker.main()
+        self.assertEqual('SAFETY STOP' in out.getvalue(), self.expect_safety_stop, out.getvalue())
         return out.getvalue()
 
     def sent_since(self, mark):
@@ -284,7 +289,7 @@ class StageTwoTests(StagesCase):
         self.assertEqual(self.sent_since(mark), [])
         self.assertEqual((self.cache / 'reviews' / 'HB1.json').read_bytes(), old_bytes)
 
-    def test_invalid_update_keeps_the_old_review_and_is_not_resent(self):
+    def test_invalid_update_keeps_the_old_review_and_is_retried_twice_with_more_room(self):
         self.run_main()
         old_bytes = (self.cache / 'reviews' / 'HB1.json').read_bytes()
         old_tags = json.loads(self.tags.read_text('utf-8'))['bills']['HB1']
@@ -297,9 +302,12 @@ class StageTwoTests(StagesCase):
         self.assertEqual(json.loads(self.tags.read_text('utf-8'))['bills']['HB1'], old_tags)
         self.assertIsNone(self.luna('changes'))
         mark = len(self.sdk.requests)
-        self.run_main()
-        self.assertEqual(self.sent_since(mark), [])  # the invalid response is cached, not re-billed
+        for _ in range(5):
+            self.run_main()
+        # Each retry is a different request; the invalid answers are cached and never billed again.
+        self.assertEqual(self.sent_since(mark), [('HB1', UPDATE)] * classification.MAX_FIRST_PASS_RETRIES)
         self.assertEqual((self.cache / 'reviews' / 'HB1.json').read_bytes(), old_bytes)
+        self.assertNotIn('HB1', json.loads((self.cache / 'queue.json').read_text('utf-8'))['retry'])
 
     def test_without_stages_a_new_version_is_not_rereviewed(self):
         self.run_main(stages=False)
@@ -428,9 +436,8 @@ class ReviewLeftCountTests(StagesCase):
         self.assertIn('Full review: 0 bills still need a first pass', self.run_main())
         self.assertEqual(self.dues, [(0, 0)])
 
-    def test_a_prompt_change_counts_every_reviewed_bill_until_each_is_redone(self):
-        # Counterexample for the old page: after a prompt change every bill is already "seen", so a count of
-        # unseen bills said 0 while the run re-reviewed all of them.
+    def test_a_prompt_change_leaves_nothing_due(self):
+        # A finished review of the current text stands (#17): nothing is counted as due and nothing is sent.
         self.run_main()
         real = classification.build_request
 
@@ -442,9 +449,9 @@ class ReviewLeftCountTests(StagesCase):
         mark = len(self.sdk.requests)
         with patch.object(classification, 'build_request', side_effect=changed_prompt):
             out = self.run_main()
-        self.assertIn('Full review: 3 bills still need a first pass', out)
-        self.assertEqual(self.sent_since(mark), [(b, CLASSIFY) for b in ('HB1', 'HB2', 'HB3')])
-        self.assertEqual(self.dues, [(3, 0), (2, 1), (1, 2), (0, 3)])
+        self.assertIn('Full review: 0 bills still need a first pass', out)
+        self.assertEqual(self.sent_since(mark), [])
+        self.assertEqual(self.dues, [(0, 0)])
 
     def test_a_new_version_counts_and_its_cached_revisit_does_not(self):
         self.run_main()
