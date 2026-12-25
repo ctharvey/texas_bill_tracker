@@ -1,6 +1,9 @@
 # Changelog
 
-## 2026-12-24
+## 2026-12-25
+- Law search results can be narrowed to one code (#42). In Laws mode, a heading search across more than one code shows a "Code" menu beside "Changed by bills", listing each code with its count, most results first ("Government Code (2)", "Penal Code (1)"). It applies after "Changed by bills", resets with a new search, and is for this visit only, like that filter. `lawCodeCounts` and `lawCodeOf` in `src/features/statutes/model.js`; the menu in `src/features/explorer/view.js`.
+- Each law search result has its own Follow button (#42), the same saved search as the Follow button on the law's page, with the same click handler; focus stays on the button after the list redraws.
+- The footer's "For AI agents" link becomes "For agents and developers", pointing at `agent.billatlas.org/llms.txt`, with an "API" link to `billatlas.org/openapi.json` beside it (#45). Static pages pick it up from the shell on the next data run; the app on the next release.
 - Daily sync backup settings (#47): the job now names the ovh folder at HostBrr (it still had the old Contabo path), checks HostBrr's host key against the server's pinned file, and starts `texas-bill-alert@.service` when it fails, like the other units. Server job only: installed by hand (`deploy/sync/README.md`).
 
 ## 2026-12-13
