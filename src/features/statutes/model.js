@@ -424,6 +424,17 @@ export function lawSearchMatches(entries, terms, changed = () => false) {
     return out.sort((a, b) => a.tier - b.tier || a.changed - b.changed || a.chapter - b.chapter || a.e[1].length - b.e[1].length
         || a.e[0].localeCompare(b.e[0], undefined, {numeric: true})).map(x => x.e);
 }
+// The codes a list of law results spans, most results first, then code order: [[code, n]] (#42). A key's code is
+// its first two letters ("PE 46.02", "CN 8.1-b").
+export const lawCodeOf = key => String(key || '').slice(0, 2);
+export function lawCodeCounts(items) {
+    const counts = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+        const code = lawCodeOf(Array.isArray(item) ? item[0] : item);
+        if (LAW_CODES.has(code)) counts.set(code, (counts.get(code) || 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
 // The heading words a search matched, for highlighting: does this heading word start with one of the terms' forms?
 export function lawTermMatcher(terms) {
     const forms = terms.flatMap(lawTermForms);
