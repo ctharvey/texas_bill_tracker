@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -126,10 +127,13 @@ class ConcurrentWorkerTests(FlexLoopCase):
 
     def test_deadline_stops_new_bills_but_in_flight_ones_finish_and_are_recorded(self):
         self.fake_time()
+        moved = threading.Event()
 
         def past_deadline(bill):
             if bill == 'HB1':
                 self.clock[0] += 3600
+                moved.set()
+            moved.wait(TIMEOUT)  # HB2 returning first would let its worker start HB3 before the deadline
             return OK
         self.sdk = BillSDK(both_in_flight(then=past_deadline))
         queue = self.run_workers('--max-minutes', '1')
@@ -140,7 +144,14 @@ class ConcurrentWorkerTests(FlexLoopCase):
     def test_quota_on_one_worker_ends_the_run(self):
         def quota(bill):
             from test_flex_worker_loop import Err
-            return Err(429, 'insufficient_quota') if bill == 'HB1' else OK
+            if bill == 'HB1':
+                return Err(429, 'insufficient_quota')
+            # HB2 returns once the stop is recorded; returning first would let its worker start HB3 before the stop.
+            for _ in range(TIMEOUT * 100):
+                if (self.cache / 'account_stop.json').exists():
+                    break
+                time.sleep(.01)
+            return OK
         self.sdk = BillSDK(both_in_flight(then=quota))
         with self.assertRaises(SystemExit):
             self.run_workers()
