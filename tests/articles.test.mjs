@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {ARTICLES} from '../src/articles/index.js';
-import {articleProblems, publishedArticles, articleBySlug, articlesForBill, articlesForMember, renderArticle, inline} from '../src/features/articles/model.js';
+import {articleProblems, publishedArticles, articleBySlug, articlesForBill, articlesForMember, renderArticle, inline, writtenByAi} from '../src/features/articles/model.js';
+import {articleLinks, articleMarkup} from '../src/features/articles/view.js';
 import {state} from '../src/core/state.js';
 import {pageMeta, routeForView} from '../src/core/routes.js';
 import {articleHead} from '../src/core/head.js';
@@ -116,4 +117,17 @@ test('articles have their own routes, title and description; an unknown slug is 
   assert.match(articlesMarkup(), /\/articles\/hb1285-flood-disclosures-home-sales/);
   assert.equal(articleLinks([]), '');
   assert.match(articleLinks(articlesForBill('HB1285'), 'Articles about this bill'), /<h3>Articles about this bill<\/h3>.*href="\/articles\/hb1285-flood-disclosures-home-sales"/);
+});
+
+test('an article is marked as written by AI, in lists and on its page, unless its entry says a person wrote it', () => {
+  const a = ARTICLES[0], person = {...a, ai: false};
+  assert.ok(writtenByAi(a) && writtenByAi({...a, ai: true}) && !writtenByAi(person));
+  assert.deepEqual(articleProblems(person), []);
+  assert.deepEqual(articleProblems({...a, ai: 'no'}), ['ai must be true or false']);
+  assert.match(articleLinks([a]), /class="ai-badge"/);
+  assert.doesNotMatch(articleLinks([person]), /ai-badge/);
+  const before = state.articleSlug, fetched = globalThis.fetch;
+  globalThis.fetch = async () => ({ok: true, text: async () => 'Body.'});
+  try { state.articleSlug = a.slug; assert.match(articleMarkup(), /This article was written by an AI model\./); }
+  finally { state.articleSlug = before; globalThis.fetch = fetched; }
 });

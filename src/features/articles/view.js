@@ -7,7 +7,7 @@ import {timeoutSignal, httpError} from '../../core/net.js';
 import {renderContent} from '../../core/router.js';
 import {buildUrl} from '../../prefs.js';
 import {billHref} from '../../core/links.js';
-import {publishedArticles, articleBySlug, renderArticle} from './model.js';
+import {publishedArticles, articleBySlug, renderArticle, writtenByAi} from './model.js';
 
 export const articleHref = slug => buildUrl('article', {}, {article: slug});
 
@@ -31,9 +31,12 @@ const billNumber = id => state.bills.find(b => b.id === id)?.number || id.replac
 const billLinks = a => a.bills.map(id => `<a class="text-link" href="${esc(billHref(id))}">${esc(billNumber(id))}</a>`).join(', ');
 const tagLine = a => a.tags?.length ? `<div class="drawer-pills">${a.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '';
 
+const aiBadge = a => writtenByAi(a) ? ' <span class="ai-badge" title="Written by an AI model; not official.">AI</span>' : '';
+const aiNote = a => writtenByAi(a) ? '<p class="article-ai"><span class="ai-badge">AI</span> This article was written by an AI model. It is not official and can contain mistakes, so check the bill’s own text before relying on it.</p>' : '';
+
 // One article as a row: headline, date and the bills it covers.
 function articleRow(a) {
-  return `<li class="article-row"><a class="article-row-title" href="${esc(articleHref(a.slug))}">${esc(a.title)}</a><small>${esc(dateText(a.date))} · ${billLinks(a)}</small><p>${esc(a.summary)}</p></li>`;
+  return `<li class="article-row"><a class="article-row-title" href="${esc(articleHref(a.slug))}">${esc(a.title)}</a>${aiBadge(a)}<small>${esc(dateText(a.date))} · ${billLinks(a)}</small><p>${esc(a.summary)}</p></li>`;
 }
 
 // The block a bill or member page shows when articles cover it; empty when none do.
@@ -55,6 +58,6 @@ export function articleMarkup() {
   const body = bodies.get(a.slug);
   const text = body === undefined ? '<p class="near-hint">Loading…</p>'
     : body === null ? '<div class="info-callout callout-warn">This article could not be loaded right now. Try again later.</div>' : body;
-  return `<article class="article-page"><p class="article-meta"><small>${esc(dateText(a.date))} · About ${billLinks(a)}</small></p>${tagLine(a)}<p class="article-summary">${esc(a.summary)}</p><div class="article-body">${text}</div>
+  return `<article class="article-page"><p class="article-meta"><small>${esc(dateText(a.date))} · About ${billLinks(a)}</small></p>${aiNote(a)}${tagLine(a)}<p class="article-summary">${esc(a.summary)}</p><div class="article-body">${text}</div>
     <p class="article-foot"><a class="text-link" href="/articles" data-view="articles">← Every article</a></p></article>`;
 }

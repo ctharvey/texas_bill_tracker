@@ -9,6 +9,7 @@
 //            the page of every member who authors, coauthors, sponsors or cosponsors one of them.
 //   members  optional: member codes ("A4965") of anyone else the article is about, linked from their pages too.
 //   tags     topic words for readers and for social posts.
+//   ai       optional: articles are marked as written by AI unless this is false. Set false only when a person wrote it.
 export const ARTICLES = [
   {
     slug: 'hb1285-flood-disclosures-home-sales',

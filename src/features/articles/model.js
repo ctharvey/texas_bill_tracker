@@ -19,8 +19,12 @@ export function articleProblems(a) {
   if (!Array.isArray(a?.bills) || !a.bills.length || !a.bills.every(id => BILL_ID.test(id))) out.push('bills must list bill IDs such as HB1285');
   if (a?.members !== undefined && !(Array.isArray(a.members) && a.members.every(c => MEMBER_CODE.test(c)))) out.push('members must list member codes such as A4965');
   if (a?.tags !== undefined && !(Array.isArray(a.tags) && a.tags.every(t => typeof t === 'string' && t.trim()))) out.push('tags must be words');
+  if (a?.ai !== undefined && typeof a.ai !== 'boolean') out.push('ai must be true or false');
   return out;
 }
+
+// Marked as written by AI unless the entry says a person wrote it (ai: false), so the mark is never missed.
+export const writtenByAi = a => a?.ai !== false;
 
 // Newest first; entries with problems are left out, so one bad entry never breaks the bill and member pages.
 export const publishedArticles = (list = ARTICLES) => list.filter(a => !articleProblems(a).length)

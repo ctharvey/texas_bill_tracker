@@ -676,7 +676,7 @@ mark.law-in{background:var(--teal-soft);color:#05504e;text-decoration:underline;
 .article-row small{display:block;margin-top:3px;color:var(--muted)}.article-row p{margin:6px 0 0;font-size:var(--fs-sm);line-height:1.55}
 .article-links{margin-bottom:6px}
 .article-page{background:var(--surface);border:1px solid var(--line);border-radius:calc(14px*var(--rs));box-shadow:var(--shadow);max-width:760px;padding:clamp(18px,3vw,36px)}
-.article-meta{margin:0;color:var(--muted)}.article-summary{font-size:var(--fs-lg);font-weight:600;line-height:1.55;margin:14px 0 0}
+.article-meta{margin:0;color:var(--muted)}.article-ai{margin:10px 0;font-size:var(--fs-sm);line-height:1.55;color:var(--muted)}.article-summary{font-size:var(--fs-lg);font-weight:600;line-height:1.55;margin:14px 0 0}
 .article-body{font-size:var(--fs-md);line-height:1.7}.article-body h3{font:var(--head-weight) 17px var(--font-head);margin:26px 0 6px}.article-body h4{font:var(--head-weight) var(--fs-lg) var(--font-head);margin:20px 0 4px}
 .article-body ul{padding-left:22px}.article-body li+li{margin-top:4px}.article-foot{margin:26px 0 0;font-size:var(--fs-sm)}
 
