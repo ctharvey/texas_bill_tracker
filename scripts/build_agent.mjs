@@ -20,6 +20,7 @@ import {homeMarkup, todayRow} from '../src/features/home/view.js';
 import {todayMarkup} from '../src/features/today/view.js';
 import {priorityMarkup} from '../src/features/priority/view.js';
 import {reviewParts} from '../src/features/review/view.js';
+import {publishedArticles, renderArticle, writtenByAi} from '../src/features/articles/model.js';
 
 export const SITE = 'https://billatlas.org/';
 export const AGENT = 'https://agent.billatlas.org/';
@@ -458,13 +459,22 @@ export function viewPages({bills, snapshot, tags = null, roster = null, status =
   } finally { Object.assign(state, saved); }
 }
 
-export function sitePages(bills, asOf, about = [], views = []) {
+// The articles (src/articles/), newest first, with their bodies drawn by the app's own renderer, for the data run's static
+// article pages. An article whose body cannot be read is left out, so the gateway keeps serving the app for it.
+export function articlePages(read = slug => readFileSync(new URL(`../src/articles/${slug}.md`, import.meta.url), 'utf8')) {
+  return publishedArticles().flatMap(a => {
+    try { return [{slug: a.slug, title: a.title, date: a.date, summary: a.summary, bills: a.bills, tags: a.tags || [], ai: writtenByAi(a), html: renderArticle(read(a.slug))}]; }
+    catch (error) { console.warn(`Article ${a.slug} skipped: ${error.code || error.message}`); return []; }
+  });
+}
+
+export function sitePages(bills, asOf, about = [], views = [], articles = []) {
   const ids = list => [...list].sort(byRecent).map(b => b.id);
   const topics = POLICY_AREAS.map(a => ({slug: topicSlug(a.name), name: a.name, bills: ids(bills.filter(b => b.topics.includes(a.name)))}));
   const agencies = [...groupBy(bills, b => b.agencies.map(a => a.id).filter(id => id !== SCOPE_AGENCY_ID))]
     .filter(([id]) => AGENCY_PAGE_ID.test(id)).sort((a, b) => a[0].localeCompare(b[0]))
     .map(([id, list]) => ({id, name: list.find(b => b.agencyNames[id])?.agencyNames[id] || AGENCY_NAME[id] || id, bills: ids(list)}));
-  return JSON.stringify({format: 'texas-bill-atlas-site-pages-v1', bill_data_as_of: asOf || null, topics, agencies, about, views}) + '\n';
+  return JSON.stringify({format: 'texas-bill-atlas-site-pages-v1', bill_data_as_of: asOf || null, topics, agencies, about, views, articles}) + '\n';
 }
 
 // One page per Texas House and Senate district: its member, their bills, and bills naming its counties or cities.
@@ -669,7 +679,7 @@ export function buildPages({snapshot, tags = null, extras = null, roster = null,
 
   put('saving.md', SAVING);
   put('data/pages.json', sitePages(bills, snapshot.generated_at, aboutPages({bills, snapshot, tags, roster, status}),
-    viewPages({bills, snapshot, tags, roster, status})));
+    viewPages({bills, snapshot, tags, roster, status}), articlePages()));
   put('data/bills.json', JSON.stringify({format: 'texas-bill-atlas-agent-v1', session: '90R', disclaimer: DISCLAIMER,
     bill_data_as_of: snapshot.generated_at, tags_as_of: tags?.generated_at || null, roster_as_of: roster?.generated_at || null,
     coverage_note: snapshot.coverage_note || null, sources: snapshot.sources || null, count: bills.length, coverage,

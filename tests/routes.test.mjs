@@ -10,7 +10,7 @@ function reread(url) {
   return parseLocation(u.pathname, u.hash, u.search);
 }
 
-const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, billrange: {range: 'HB-1000'}, county: {county: 'fort-bend'}, district: {district: 'house-6'}, article: {article: 'hb1285-flood-disclosures-home-sales'}};
+const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, billrange: {range: 'HB-1000'}, county: {county: 'fort-bend'}, week: {week: '2027-01-11'}, district: {district: 'house-6'}, article: {article: 'hb1285-flood-disclosures-home-sales'}};
 
 test('every view has exactly one route, and fixed paths are unique', () => {
   assert.deepEqual([...ROUTES.map(r => r.view)].sort(), [...VIEWS].sort());
@@ -91,12 +91,12 @@ test('every old #view link opens the same view as its path', () => {
   const old = {home: '', today: '#today', all: '#all?topic=Water&sort=latest', local: '#local', watchlist: '#watchlist?party=D',
     following: '#following', agencies: '#agencies', review: '#review', method: '#method', saving: '#saving', export: '#export',
     data: '#data', bill: '#bill?id=hb5', statute: '#statute?law=PE&sec=46.06', member: '#member?code=A4395', agency: '#agency?id=tceq', topic: '#topic?slug=energy-and-utilities',
-    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority', bills: '#bills', billrange: '#billrange?type=HB&start=1000', counties: '#counties', county: '#county?county=fort-bend', districts: '#districts', district: '#district?district=senate-18', articles: '#articles', article: '#article?slug=hb1285-flood-disclosures-home-sales'};
+    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority', bills: '#bills', billrange: '#billrange?type=HB&start=1000', counties: '#counties', county: '#county?county=fort-bend', districts: '#districts', district: '#district?district=senate-18', week: '#week?week=2027-01-11', articles: '#articles', article: '#article?slug=hb1285-flood-disclosures-home-sales'};
   assert.deepEqual(Object.keys(old).sort(), [...VIEWS].sort());
   for (const [view, hash] of Object.entries(old)) {
     const p = parseLocation('/', hash);
     assert.equal(p.view, view, hash);
-    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, range: p.range, county: p.county, district: p.district, article: p.article});
+    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, range: p.range, county: p.county, district: p.district, week: p.week, article: p.article});
     assert.ok(!url.startsWith('/#'), `${hash} -> ${url}`);
     assert.deepEqual(reread(url), p, `${hash} -> ${url}`);
   }
@@ -197,6 +197,7 @@ test('public/routes.json is the route table, and each route matches exactly the 
   const samples = {bill: [{bill: 'HB5'}, {bill: 'SJR12'}], statute: [{statute: 'PE 46.06'}, {statute: 'PE 46'}, {statute: 'ED 30A.151'}],
     member: [{member: 'A4285', slug: 'Suleman Lalani'}, {member: 'A4285'}], agency: [{agency: 'tceq'}], topic: [{topic: 'energy-and-utilities'}], lawcode: [{lawCode: 'PE'}],
     billrange: [{range: 'HB-1000'}, {range: 'HB-1'}, {range: 'SJR-100'}], county: [{county: 'harris'}, {county: 'fort-bend'}],
+    week: [{week: '2026-11-09'}, {week: '2027-01-11'}, {week: '2027-05-31'}],
     district: [{district: 'house-1'}, {district: 'house-150'}, {district: 'house-99'}, {district: 'senate-31'}, {district: 'senate-9'}],
     article: [{article: 'hb1285-flood-disclosures-home-sales'}, {article: 'a'}]};
   for (const view of VIEWS) for (const options of samples[view] || [{}]) {
@@ -206,6 +207,6 @@ test('public/routes.json is the route table, and each route matches exactly the 
   for (const path of ['/nope', '/bill/HB0', '/bill/hb5', '/law/PEN/1', '/member/B1234', '/today/x', '/live/bills.json', '/explorer/', '/law/pe', '/law/PEN', '/law/',
     '/bills/hb/1050', '/bills/HB/1000', '/bills/xb/100', '/bills/hb/0', '/bills/hb/', '/bills/',
     '/county/', '/county/Harris', '/county/fort--bend', '/county/harris/x',
-    '/district/house/0', '/district/house/151', '/district/house/06', '/district/senate/32', '/district/house', '/district/House/6', '/districts/', '/articles/', '/articles/Upper', '/articles/-x'])
+    '/district/house/0', '/district/house/151', '/district/house/06', '/district/senate/32', '/district/house', '/district/House/6', '/districts/', '/week', '/week/2027-1-11', '/week/2027-13-01', '/week/2027-01-11/', '/articles/', '/articles/Upper', '/articles/-x'])
     assert.deepEqual(matchers.filter(([, re]) => re.test(path)).map(([v]) => v), [], path);
 });

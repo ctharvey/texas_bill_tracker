@@ -131,3 +131,14 @@ test('an article is marked as written by AI, in lists and on its page, unless it
   try { state.articleSlug = a.slug; assert.match(articleMarkup(), /This article was written by an AI model\./); }
   finally { state.articleSlug = before; globalThis.fetch = fetched; }
 });
+
+test('the agent build lists every article with its drawn body; one it cannot read is left out', async () => {
+  const {articlePages} = await import('../scripts/build_agent.mjs');
+  const pages = articlePages(), a = pages.find(p => p.slug === 'hb1285-flood-disclosures-home-sales');
+  assert.equal(pages.length, publishedArticles().length);
+  assert.equal(a.ai, true);
+  assert.deepEqual(a.bills, ['HB1285']);
+  assert.match(a.html, /^<p>.*<h3>/s);
+  const warn = console.warn; console.warn = () => {};
+  try { assert.deepEqual(articlePages(() => { throw Error('gone'); }), []); } finally { console.warn = warn; }
+});

@@ -43,7 +43,7 @@ test('src/ registers every click handler exactly once, and nothing else', () => 
 test('src/ registers the twenty-six views once each, with the data page as the fallback', () => {
   const names = [...sources.matchAll(/registerView\('(\w+)'/g)].map(m => m[1]);
   assert.deepEqual(names.sort(), ['agencies', 'agency', 'all', 'article', 'articles', 'bill', 'billrange', 'bills', 'counties', 'county', 'data', 'district', 'districts', 'export', 'following', 'home', 'lawcode', 'laws', 'local', 'member', 'method', 'priority', 'review', 'saving',
-    'statute', 'today', 'topic', 'watchlist']);
+    'statute', 'today', 'topic', 'watchlist', 'week']);
   assert.match(sources, /setFallbackView\('data'\)/);
 });
 
