@@ -138,3 +138,28 @@ test('the Changed by bills filter and See all are registered click handlers', ()
   assert.match(app, /clickOn\('law-changed','#law-changed',\(\)=>\{toggleLawChanged\(\);renderResults\(\)/);
   assert.match(app, /clickOn\('law-see-all','#law-see-all',\(\)=>\{state\.scope='laws'/);
 });
+
+test('law results by code: counts most first, and each result has its own Follow (#42)', async () => {
+  const {lawCodeCounts, lawCodeOf} = await import('../src/features/statutes/model.js');
+  assert.equal(lawCodeOf('PE 46.02'), 'PE');
+  assert.deepEqual(lawCodeCounts([['PE 46.02', 'a'], ['GV 552', 'b'], ['PE 46', 'c'], ['GV 552.001', 'd'], ['ED 1.001', 'e'], ['ZZ 1', 'f']]),
+    [['GV', 2], ['PE', 2], ['ED', 1]], 'most results first, ties in code order, unknown codes left out');
+  assert.deepEqual(lawCodeCounts(null), []);
+
+  const saved = state.searches;
+  try {
+    state.searches = [{id: 's1', name: 'Penal Code § 46.02', filters: {query: 'PE 46.02'}}];
+    const html = lawResultsMarkup({status: 'ok', kind: 'words', items: [['PE 46.02', 'UNLAWFUL CARRYING WEAPONS'], ['PE 46', 'WEAPONS']]}, 50, 'weapons');
+    assert.match(html, /<button type="button" class="text-button law-result-follow following" data-follow-law="PE 46\.02" data-follow-label="Penal Code § 46\.02" aria-pressed="true"[^>]*>✓ Following<\/button>/);
+    assert.match(html, /data-follow-law="PE 46" data-follow-label="Penal Code chapter 46" aria-pressed="false" aria-label="Follow Penal Code chapter 46">\+ Follow<\/button>/);
+  } finally {
+    state.searches = saved;
+  }
+});
+
+test('the code choice is a change handler; Follow on a result reuses the law page\'s click handler', () => {
+  const app = read('src/app.js');
+  assert.match(app, /if\(e\.target\.id==='law-code'\)\{setLawCode\(e\.target\.value\);renderResults\(\)/);
+  assert.match(app, /clickOn\('follow-law','\[data-follow-law\]'/);
+  assert.match(app, /FOCUS_KEYS=\[[^\]]*'data-follow-law'/, 'focus stays on the button after the redraw');
+});
