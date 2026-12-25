@@ -55,7 +55,7 @@ def publish_luna(args, *, network_ok: bool) -> None:
                   % (len(withheld), ", ".join(withheld[:8])), flush=True)
         try:
             print("Published Luna tags for", _tags.publish_tags(args.cache_dir, args.publish_tags,
-                                                           detailed.load_registry(), live), "bills", flush=True)
+                                                           detailed.load_publish_registry(), live), "bills", flush=True)
         except OSError as error:
             print("Tag publish failed:", type(error).__name__, flush=True)
             raise SystemExit(3)

@@ -28,7 +28,7 @@ class LawCopy:
         self.law_dir, self.keep_texts = law_dir, keep_texts
         self.top = json.loads((law_dir / "index.json").read_text("utf-8"))
         self._codes: dict[str, dict] = {}
-        self._texts: dict[str, dict[str, str]] = {}
+        self._blocks: dict[str, list[tuple[str, str, str]]] = {}
 
     def code(self, code: str) -> dict | None:
         if code not in self._codes:
@@ -75,21 +75,57 @@ class LawCopy:
                 return key, entry
         return None
 
+    def chapter_versions(self, code: str, number: str) -> list[tuple[str, dict]]:
+        """[(chapter id as stored, its index entry)] for a chapter and every other chapter that separate bills enacted
+        with the same number, which the copy keeps as "491.v2", "491.v3" (#21): the main chapter first, then by version.
+        Empty when the chapter is not in the copy."""
+        found = self.chapter(code, number)
+        if not found:
+            return []
+        chapters, base = self.code(code)["chapters"], found[0]
+        later = sorted((int(m.group(1)), key) for key in chapters
+                       if (m := re.fullmatch(re.escape(base) + r"\.v([0-9]+)", key)))
+        return [found] + [(key, chapters[key]) for _, key in later
+                          if isinstance(chapters[key], dict) and chapters[key].get("file") == f"{code}/{key}.md"]
+
+    def section_blocks(self, code: str, chapter: str) -> list[tuple[str, str, str]]:
+        """[(section id, "Sec. ..." heading, '## Sec. ...' block without the leading '## ')] for one chapter file, in
+        file order: a number used twice in the file (two laws each added it) appears twice."""
+        name = f"{code}/{chapter}.md"
+        if name not in self._blocks:
+            blocks = _SECTION_SPLIT.split((self.law_dir / name).read_text("utf-8"))[1:]
+            rows = self.code(code)["chapters"][chapter].get("sections", [])
+            found = [(str(s[0]), str(s[1]) if len(s) > 1 else "", block.strip()) for s, block in zip(rows, blocks)]
+            if not self.keep_texts:
+                return found
+            self._blocks[name] = found
+        return self._blocks[name]
+
     def section_texts(self, code: str, chapter: str) -> dict[str, str]:
         """{section id: '## Sec. ...' block without the leading '## '} for one chapter file. Where the file has several
         sections with one number (CN 3.49-d-14, enacted twice), the text is every one of them, in file order."""
-        name = f"{code}/{chapter}.md"
-        if name not in self._texts:
-            blocks = _SECTION_SPLIT.split((self.law_dir / name).read_text("utf-8"))[1:]
-            ids = [s[0] for s in self.code(code)["chapters"][chapter].get("sections", [])]
-            texts: dict[str, str] = {}
-            for sid, block in zip(ids, blocks):
-                texts[sid] = f"{texts[sid]}\n\n{block.strip()}" if sid in texts else block.strip()
-            if not self.keep_texts:
-                return texts
-            self._texts[name] = texts
-        return self._texts[name]
+        texts: dict[str, str] = {}
+        for sid, _heading, block in self.section_blocks(code, chapter):
+            texts[sid] = f"{texts[sid]}\n\n{block}" if sid in texts else block
+        return texts
 
+    def section_versions(self, code: str, section: str) -> list[tuple[str, dict, str, str, str]]:
+        """Every version of a section in current law (#21), in order: [(chapter id, chapter entry, stored section id,
+        heading, text)]. Bills cite a number without naming the version, so all of them are this number's current
+        law: the same number in each version of its chapter ("491.001" in 491, 491.v2 and 491.v3), and every section
+        of one chapter that two laws gave the same number (AL 43.01). Empty when the copy has no such section."""
+        found = self.section_chapter(code, section)
+        if not found:
+            return []
+        local = self.local_section(code, section)
+        base = re.sub(r"\.v[0-9]+$", "", found[0])  # Found in a later version only: start from its main chapter.
+        out = []
+        for chapter, entry in self.chapter_versions(code, base) or [found]:
+            stored = self.section_id(entry, local)
+            if stored:
+                out += [(chapter, entry, sid, heading, text) for sid, heading, text in self.section_blocks(code, chapter)
+                        if sid == stored]
+        return out
 
 def _clip(text: str, limit: int) -> tuple[str, bool]:
     if len(text) <= limit:

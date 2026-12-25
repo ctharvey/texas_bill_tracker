@@ -15,11 +15,13 @@ import pages
 import page_head
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SESSION_YEAR, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS,
+    bill_number, bill_subject, clip
 )
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.statutes.parse import _latest_text, plain_text
 from atlas.feeds.members import bill_member_paths
+from atlas.feeds.ranges import range_key, range_label, range_path
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -44,10 +46,13 @@ def load_headlines(path: Path | None) -> dict[str, str]:
 LEGISLATION_TYPES = (("HJR", "Joint resolution"), ("SJR", "Joint resolution"), ("HCR", "Concurrent resolution"),
                      ("SCR", "Concurrent resolution"), ("HB", "Bill"), ("SB", "Bill"), ("HR", "Resolution"), ("SR", "Resolution"))
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+BILL_LAWS_MAX = 100  # Law links listed on a bill page, and carried in its JSON-LD.
 
 
-def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
-    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it."""
+def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, str]] | None = None) -> dict:
+    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it.
+    laws: the (url path, label, kind) law links the page shows (bill_law_links), carried as legislationChanges, the
+    same ones and no others; each is identified as its own law page identifies itself."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "").split())
     official = f"https://capitol.texas.gov/BillLookup/History.aspx?LegSess=90R&Bill={bill_id}"
@@ -76,6 +81,10 @@ def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
         data["workExample"] = {"@type": "LegislationObject", "name": str(latest.get("name") or latest["code"]),
                                "encodingFormat": "text/markdown", "contentUrl": f"{site}live/text/{bill_id}/{latest['code']}.md",
                                "legislationLegalValue": "https://schema.org/UnofficialLegalValue"}
+    shown = (laws or [])[:BILL_LAWS_MAX]
+    if shown:
+        data["legislationChanges"] = [{"@type": "Legislation", "legislationIdentifier": label, "url": f"{site}{path}"}
+                                      for path, label, _kind in shown]
     return data  # page_head.jsonld_script escapes "<" for the page.
 
 
@@ -106,8 +115,6 @@ def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bo
         shown += len(plain_text(text))
     return "\n".join(parts), False
 
-
-BILL_LAWS_MAX = 100
 
 
 def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, str] | None, in_app: bool = False,
@@ -167,6 +174,10 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         links.append(f'<li><a href="{a(full)}">Full bill text ({escape(name)}), Markdown copy of the official file</a></li>')
     links += [f'<li><a href="{a(f"{AGENT_SITE}bills/{bill_id}.md")}">Record, history and review for AI agents</a></li>',
               f'<li><a href="{a(official)}">Official bill history on Texas Legislature Online</a></li>']
+    key = range_key(bill_id) if in_app else None  # The bill-number pages exist only inside the shell.
+    if key:
+        out.append(f'<p>More bills by number: <a href="{a(f"{site}{range_path(key)}")}">{escape(range_label(key))}</a>'
+                   f' · <a href="{a(f"{site}bills")}">all bills by number</a>.</p>')
     out += ["<h2>Links</h2>", "<ul>\n" + "\n".join(links) + "\n</ul>",
             "<p>Texas Bill Atlas is an independent research tool, not an official state website.</p>"]
     return "\n".join(out)
@@ -183,7 +194,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     url, target = f"{site}bill/{bill_id}", f"{site}#bill?id={bill_id}"
-    title = clip(f"{bill_number(bill_id)}: {caption}", SHARE_TITLE_MAX)
+    title = clip(f"Texas {bill_number(bill_id)} ({SESSION_YEAR}): {bill_subject(caption)}", SHARE_TITLE_MAX)
     # The official caption is in the title; an AI-written line is labelled as one.
     description = clip(f"AI summary: {headline}" if headline else caption, SHARE_DESCRIPTION_MAX)
     # The bill's own card once the drawer has made it (the version in the URL is the one on disk), else the site card.
@@ -193,8 +204,13 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     # /bill/<ID>?c=<version> address. The canonical link stays plain for search engines.
     og_url = f"{url}?c={image_v}" if image_v else url
     markdown = f'<link rel="alternate" type="text/markdown" href="{page_head.attr(f"{AGENT_SITE}bills/{bill_id}.md")}">'
-    jsonld = (legislation_jsonld(bill, site),
-              page_head.breadcrumbs(site, [("Bill explorer", f"{site}explorer"), (bill_number(bill_id), url)]))
+    # Inside the shell the bill-number pages exist (ranges.py), so the trail runs through its range of 100.
+    key = range_key(bill_id) if shell is not None else None
+    trail = ([("Bills by number", f"{site}bills"), (range_label(key), f"{site}{range_path(key)}")] if key
+             else [("Bill explorer", f"{site}explorer")])
+    # Only the shell page lists the laws (share_body below), so only it states them.
+    jsonld = (legislation_jsonld(bill, site, laws if shell is not None else None),
+              page_head.breadcrumbs(site, [*trail, (bill_number(bill_id), url)]))
     head_args = dict(title=title, description=description, url=url, image=image, image_alt=image_alt, og_url=og_url,
                      jsonld=jsonld)
     if shell is not None:

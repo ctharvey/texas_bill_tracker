@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import pages
@@ -15,7 +16,9 @@ from atlas.feeds.site import SITE
 from atlas.feeds.rss import load_reviews, write_feeds
 from atlas.feeds.statutes.index import write_statutes
 from atlas.feeds.members import load_roster, write_member_feeds, write_member_pages
-from atlas.feeds.site_pages import bill_groups, load_site_pages, write_about_pages, write_group_pages, write_view_pages
+from atlas.feeds.ranges import write_range_pages
+from atlas.feeds.site_pages import (bill_groups, load_site_pages, write_about_pages, write_group_pages, write_hub_pages,
+                                    write_view_pages)
 from atlas.feeds.share import (
     LIVE_SNAPSHOT, load_headlines, load_rendered, submit_indexnow, write_bill_art, write_og_cards, write_share_pages
 )
@@ -56,6 +59,9 @@ def main() -> int:
     parser.add_argument("--shell", type=Path, default=pages.SHELL_PATH,
                         help="The deployed page shell (shell.html in the current release); bill and law pages are "
                              "standalone without one")
+    parser.add_argument("--caselaw-input", type=Path,
+                        default=Path(os.environ.get("TBA_CASELAW_INPUT", "/var/lib/texas-bill-atlas/caselaw")),
+                        help="Private caselaw bundles and activation pointer (docs/deployment.md); absent means disabled")
     parser.add_argument("--no-indexnow", action="store_true",
                         help="Don't submit changed pages (bills, laws, members, topics, agencies, about, today, home) to IndexNow "
                              "(only the server's live run submits anyway)")
@@ -74,6 +80,14 @@ def main() -> int:
     shell = pages.load_shell(args.shell)
     site_pages = load_site_pages(args.site_pages or args.snapshot.parent / "agent" / "data" / "pages.json")
     roster = load_roster(args.members or args.snapshot.parent / "members.json")
+    # Caselaw release (atlas.caselaw.publish): silent unless it changed or failed, and never blocks the feeds.
+    try:
+        from atlas.caselaw.publish import run_for_feeds
+        caselaw_line = run_for_feeds(args.caselaw_input, args.snapshot.parent)
+    except Exception as error:  # an import error in the publisher must not stop the data run
+        caselaw_line = f"Caselaw: failed: {type(error).__name__}: {error}"
+    if caselaw_line:
+        print(caselaw_line, flush=True)
     # The statute index comes first: bill pages list the law pages they change.
     statutes_dir = args.statutes or args.snapshot.parent / "statutes"
     written, unchanged, removed = write_statutes(snapshot, text_dir, statutes_dir, args.today, args.snapshot.parent / "law")
@@ -112,7 +126,9 @@ def main() -> int:
     groups = write_group_pages(site_pages, snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += write_about_pages(site_pages, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += write_view_pages(site_pages, args.share or args.snapshot.parent / "share", args.site, shell, changed)
+    groups += write_hub_pages(site_pages, snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += code_paths
+    groups += write_range_pages(snapshot, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     write_sitemaps(args.sitemap or args.snapshot.parent / "sitemap.xml", snapshot, args.site, law_keys, members, groups,
                    reviews, statute_index, args.snapshot.parent / "law", roster, site_pages)
     if not args.no_indexnow and args.site == SITE and args.snapshot == LIVE_SNAPSHOT:
