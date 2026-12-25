@@ -57,7 +57,7 @@ export function countyMarkup(){
   const tables=districtTables();
   if(!tables)return head('COUNTY','Loading the county…','');
   const county=currentCounty();
-  if(!county)return head('COUNTY','No such Texas county','')+`<p class="review-empty">This address names no Texas county. <a class="text-link" href="/counties">See every county</a>.</p>`;
+  if(!county)return head('COUNTY','No such Texas county','')+`<p class="review-empty" data-not-found>This address names no Texas county. <a class="text-link" href="/counties">See every county</a>.</p>`;
   if(!state.brackets)loadBrackets().then(()=>{if(state.view==='county')renderContent()});
   const d=countyData(county,tables),label=`${county} County`;
   const rows=list=>list.length?`<div class="near-rows">${list.map(r=>nearRow(r,{area:{counties:[county]}})).join('')}</div>`:'';
