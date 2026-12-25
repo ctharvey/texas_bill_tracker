@@ -39,9 +39,10 @@ def test_saving_page_privacy_promises(device):
     page = device.open("#saving")
     card = page.locator(".subpage-card")
     expect(card.locator(".data-field", has_text="Retention")).to_contain_text(
-        "A sync link unused for a year is deleted. Deleting it yourself removes it at once")
+        "A sync link unused for a year is deleted. Deleting it yourself removes it from the service at once and from"
+        " daily backups within 8 days")
     text = card.inner_text()
-    assert "Deleting it yourself removes it at once" in text
+    assert "removes it from the service at once and from daily backups within 8 days" in text
     assert "A sync link unused for a year is deleted" in text
     expect(card.locator(".data-field", has_text="Never collected")).to_contain_text(
         "Names, email addresses, accounts, tracking cookies or analytics")

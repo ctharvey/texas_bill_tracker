@@ -106,6 +106,9 @@ export const lawCodeHead = codeName => ({title: clip(`${codeName.startsWith('Tex
 // Bills by number (build_feeds ranges.index_page, range_page).
 export const billsHead = () => ({title: 'Texas bills by number', description: null});
 export const rangeHead = (label, typeName) => ({title: clip(`${label}: Texas ${typeName}`, TITLE_MAX), description: null});
+// County pages (build_feeds counties.index_page, county_page).
+export const countiesHead = () => ({title: 'Texas counties: bills and legislators', description: null});
+export const countyHead = label => ({title: clip(`${label}, Texas: bills and legislators`, TITLE_MAX), description: null});
 // About pages and Today: the page heading without its full stop.
 export const headingHead = heading => ({title: String(heading || '').replace(/\.+$/, ''), description: null});
 

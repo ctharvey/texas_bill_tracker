@@ -999,3 +999,8 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 /* Bills by number (/bills): each type's ranges in a wrapping row. */
 .range-list{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;list-style:none;margin:.4rem 0 1rem;padding:0}
 .range-type h3 .subtitle{font-weight:400;margin-left:.35rem}
+/* County pages (#63): the county index in columns, the members as a plain list. */
+.county-list{columns:14rem auto;column-gap:2rem;padding-left:1.1rem;margin:1rem 0}
+.county-list li{break-inside:avoid;margin:.15rem 0}
+.county-members{padding-left:1.1rem;margin:.5rem 0}
+.county-members li{margin:.25rem 0}
