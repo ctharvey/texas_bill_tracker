@@ -2,6 +2,7 @@
 Description=Bill Atlas sync database backup (local + HostBrr), issue #47
 After=network-online.target
 Wants=network-online.target
+OnFailure=texas-bill-alert@%n.service
 
 [Service]
 Type=oneshot
