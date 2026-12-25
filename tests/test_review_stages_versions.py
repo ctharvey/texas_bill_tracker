@@ -110,7 +110,7 @@ class DetectorTests(unittest.TestCase):
 
 class RequestTests(unittest.TestCase):
     def setUp(self):
-        self.registry = detailed.load_registry()
+        self.registry = detailed.load_registry(edition=1)  # every review made before agency editions (#25)
         self.old, self.new = doc(OLD_MD), doc(NEW_MD, "H")
 
     def test_stage_one_request_key_is_pinned(self):
@@ -139,7 +139,7 @@ class RequestTests(unittest.TestCase):
 
 class VersionUpdateTests(unittest.TestCase):
     def setUp(self):
-        self.registry = detailed.load_registry()
+        self.registry = detailed.load_registry(edition=1)  # every review made before agency editions (#25)
         self.old, self.new = doc(OLD_MD), doc(NEW_MD, "H")
         self.previous = stages.previous_for_update(bundle_for(self.old))
 
@@ -180,7 +180,7 @@ class VersionUpdateTests(unittest.TestCase):
 
 class FiscalTests(unittest.TestCase):
     def setUp(self):
-        self.registry = detailed.load_registry()
+        self.registry = detailed.load_registry(edition=1)  # every review made before agency editions (#25)
         self.agency = next(a for a in self.registry if a["id"] != "all-state-agencies")
         self.old = doc(OLD_MD)
         self.bundle = bundle_for(self.old)

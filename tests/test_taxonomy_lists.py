@@ -22,21 +22,28 @@ class TaxonomyListsTests(unittest.TestCase):
         self.assertEqual(registry[0]["id"], "all-state-agencies")
         self.assertIn("Data centers", classify_bill.load_policy_tags())
 
-    def test_name_only_agencies_are_published_but_never_sent_to_luna(self):
-        # #25: the request registry stays as it was, so no stored review becomes due again.
-        request_ids = [a["id"] for a in extract_bill.load_registry()]
-        publish = extract_bill.load_publish_registry()
-        self.assertEqual([a["id"] for a in publish][:len(request_ids)], request_ids)
-        added = {a["id"] for a in publish[len(request_ids):]}
-        self.assertIn("uil", added)
-        self.assertFalse(added & set(request_ids))
+    def test_an_edition_holds_only_the_agencies_added_by_then(self):
+        # #25: edition 1 is the list every review before the additions was made with; the latest adds the rest.
+        first = [a["id"] for a in extract_bill.load_registry(edition=1)]
+        latest = [a["id"] for a in extract_bill.load_registry()]
+        self.assertEqual(extract_bill.latest_agency_edition(), 2)
+        self.assertEqual(latest[:len(first)], first)
+        self.assertIn("uil", latest)
+        self.assertNotIn("uil", first)
+        self.assertEqual(extract_bill.load_registry(edition=2), extract_bill.load_registry())
+        self.assertEqual(extract_bill.load_publish_registry(), extract_bill.load_registry())
 
-    def test_a_name_only_id_already_listed_is_refused(self):
-        body = 'export default {"agencies":[["all-state-agencies","All"],["tea","TEA"]],' \
-               '"agencies_name_only":[["tea","Again"]],"policy_areas":[]};\n'
+    def test_bad_added_agencies_are_refused(self):
+        bodies = ['"agencies_added":[["tea","Again",2]]',  # already listed
+                  '"agencies_added":[["uil","UIL"]]',  # no edition
+                  '"agencies_added":[["uil","UIL",1]]']  # edition 1 is `agencies`
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaises(ValueError):
-                extract_bill.load_publish_registry(lists_file(directory, body))
+            for added in bodies:
+                with self.subTest(added=added):
+                    body = ('export default {"agencies":[["all-state-agencies","All"],["tea","TEA"]],'
+                            + added + ',"policy_areas":[]};\n')
+                    with self.assertRaises(ValueError):
+                        extract_bill.load_registry(lists_file(directory, body))
 
     def test_crlf_checkouts_read_the_same(self):
         text = extract_bill.TAXONOMY_LISTS.read_text("utf-8").replace("\r\n", "\n")
