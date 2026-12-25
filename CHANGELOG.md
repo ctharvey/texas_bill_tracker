@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-24
+- Daily sync backup settings (#47): the job now names the ovh folder at HostBrr (it still had the old Contabo path), checks HostBrr's host key against the server's pinned file, and starts `texas-bill-alert@.service` when it fails, like the other units. Server job only: installed by hand (`deploy/sync/README.md`).
+
 ## 2026-12-13
 - Status badges (#61): the data run writes `live/badge/<ID>.svg` for every bill, a small badge with the bill number and its latest stage ("HB 1 | Referred to committee"), coloured by stage and updated each run. Bill pages gain an "Embed or cite this bill" box under Sources with a copyable HTML snippet (the badge linked to the bill page), a Markdown version and a plain citation. No script, cookie or iframe on the embedding site. Served from `/live/badge/`, so no gateway change is needed.
 

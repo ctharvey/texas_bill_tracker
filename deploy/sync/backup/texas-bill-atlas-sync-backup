@@ -20,8 +20,8 @@ BACKUP_DIR=/var/lib/texas-bill-atlas/sync-backups
 KEEP_DAYS=7
 LAST_SUCCESS=/var/lib/texas-bill-atlas/sync-backup.last-success
 
-export BORG_REPO="ssh://ctharvey@192.200.112.194:53211/home/ctharvey/backups/contabo/bill-atlas-sync"
-export BORG_RSH="ssh -i /root/.ssh/hostbrr_bill_atlas_sync -o IdentitiesOnly=yes -o BatchMode=yes"
+export BORG_REPO="ssh://ctharvey@192.200.112.194:53211/home/ctharvey/backups/ovh/bill-atlas-sync"
+export BORG_RSH="ssh -i /root/.ssh/hostbrr_bill_atlas_sync -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=/root/.ssh/known_hosts_hostbrr -o StrictHostKeyChecking=yes -o ServerAliveInterval=30"
 export BORG_PASSCOMMAND="cat /root/.config/borg/bill-atlas-sync.passphrase"
 
 failed=0
