@@ -33,7 +33,10 @@ def load_policy_tags(path: Path = detailed.TAXONOMY_LISTS) -> list[str]:
 
 
 def load_statutory_context(document: dict, path: Path = ROOT / "scripts/statutory_definitions.json") -> list[dict]:
-    """Select reviewed chapter definitions from explicit amendment clauses, never topic similarity."""
+    """Select reviewed chapter definitions from explicit amendment clauses, never topic similarity. A document that
+    carries its own (review.queue.reviewed_document) keeps the ones its review was sent."""
+    if isinstance(document.get("statutory_context"), list):
+        return document["statutory_context"]
     source = " ".join(document["pages"])
     context = []
     for chapter in json.loads(path.read_text("utf-8")):
@@ -242,7 +245,8 @@ def response_cost(raw: dict) -> list[float] | None:
 
 
 def classify(document: dict, registry: list[dict], cache_root: Path, *, execute=False, sender=None,
-             cache=None, attempt: int = 0) -> dict:
+             cache=None, attempt: int = 0, request: dict | None = None) -> dict:
+    """`request`: an exact request to send or replay, in place of the one this code builds."""
     return detailed.extract(document, registry, cache_root, execute=execute, sender=sender,
-                            request=build_request(document, registry, attempt), validator=validate_result,
+                            request=request or build_request(document, registry, attempt), validator=validate_result,
                             cost_estimator=response_cost, cache=cache)

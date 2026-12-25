@@ -16,7 +16,7 @@ from atlas.review.documents import MarkdownOnly
 
 # Only these not-submitted reasons are specific to one bill. Every other one (budget, unresolved billing,
 # missing key or dependencies) is environmental and stops the run, so bills are never marked seen in bulk.
-PER_BILL_NOT_SUBMITTED = ("LongContext", "AlreadyBilled")
+PER_BILL_NOT_SUBMITTED = ("LongContext", "AlreadyBilled", "BatchLimit", "RedoHeld")
 # OutcomeUnresolved covers both a leftover pending row and the held-call cap.
 UNRESOLVED_STEP = ("an earlier call's outcome is unresolved; list calls with scripts/flex_boundary.py --cache-dir "
                    "CACHE, then --hold a leftover pending one or --release a reconciled held one")

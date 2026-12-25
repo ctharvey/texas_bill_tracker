@@ -33,12 +33,15 @@ from atlas.review.publish.tags import served_text_dir
 from atlas.review.publish.status import try_publish_status
 from atlas.review.publish.luna import publish_luna
 from atlas.review.queue import (
-    CAPACITY_PAUSE, DOWNLOAD_ERRORS, QUIET_ROTATION, agency_edition, answered, attach_law_context, first_pass_attempt,
-    note_first_pass, queue_candidates, quiet_bills, quiet_group, record_failure, reuse_law_context, review_rank,
-    review_text_hash
+    CAPACITY_PAUSE, DOWNLOAD_ERRORS, QUIET_ROTATION, agency_edition, answered, attach_law_context, finished,
+    first_pass_attempt, first_pass_retry_reason, keeps_review, note_first_pass, queue_candidates, quiet_bills,
+    quiet_group, record_failure, reuse_law_context, review_rank, review_text_hash, reviewed_document, saved_request,
+    usable_rank, verified_claims
 )
+from atlas.review.redo_stop import RedoStop
 from atlas.review.slots import RefusedBills, _key_fn, flex_crash_allowance, set_later_progress
 from atlas.review.second_pass import audit_jobs, audit_reviews, due_bills, entity_jobs, scan_entities, scope_votes
+from atlas.review import batches as _batches
 from atlas.review import queue as _queue
 from atlas.review import rebinding as _rebinding
 from atlas.review import second_pass as _passes
@@ -118,10 +121,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--law-context", action="store_true",
                         help="Send a text's first pass the current law it changes or names (from live/law); texts "
                              "already reviewed keep the request they were answered with")
-    parser.add_argument("--refresh-agencies", action="store_true",
-                        help="Review the --bill-id bills against the latest agency list (paid when the list grew since "
-                             "their review). Without it a reviewed text keeps the agency list it was reviewed with, "
-                             "so adding an agency never makes every bill due again")
+    parser.add_argument("--refresh", "--refresh-agencies", action="store_true",
+                        help="Review the --bill-id bills again with today's request: prompt, policy areas, agency list, "
+                             "current law and answer limit (paid when any of them changed). Without it a finished "
+                             "review of the same text stands, whatever changed since. For more than a few bills use an "
+                             "approved batch (docs/review-pipeline.md)")
     parser.add_argument("--law-dir", type=Path, default=None,
                         help="Copy of current law for --law-context (default: law/ beside the text folder)")
     return parser
@@ -260,9 +264,8 @@ class CodeUpdate:
 def main():
     parser = build_parser()
     args = parser.parse_args()
-    if args.refresh_agencies and not args.bill_id:
-        parser.error("--refresh-agencies needs the bills to rerun, as --bill-id (scripts/agency_rerun_candidates.py "
-                     "lists the bills whose review names a body added since)")
+    if args.refresh and not args.bill_id:
+        parser.error("--refresh needs the bills to review again, as --bill-id")
     detailed.check_cache_location(args.cache_dir)
     if args.max_bills is not None and args.max_bills < 1:
         parser.error("--max-bills must be at least 1")
@@ -361,7 +364,7 @@ def main():
         candidates = args.bill_id[:args.max_bills] if args.bill_id else queue_candidates(
             ids, queue, args.max_bills, first_pass_first=first_pass_first)
         queue.setdefault('retry', []); queue.setdefault('failed', {})
-        refresh = frozenset(args.bill_id) if args.refresh_agencies else frozenset()
+        refresh = frozenset(args.bill_id) if args.refresh else frozenset()
         registries: dict[int, list[dict]] = {}
 
         def registry_for(edition: int) -> list[dict]:
@@ -396,6 +399,12 @@ def main():
                                             read_json(args.cache_dir / "fiscal" / (bill_id + ".json")))
             return plan
 
+        batches, due = None, set()
+        if args.execute and args.input == "markdown" and not args.bill_id:
+            batches = budget.batches = _batches.Batches(_batches.load(), args.cache_dir, budget,
+                                                        later_passes=args.suggest_topics)
+        if args.execute and args.input == "markdown" and args.stages:
+            budget.redo_stop = RedoStop(args.cache_dir, text_dir, refresh, batches)
         if args.stages:
             from atlas.review import stages as review_stages
             plans = {b: visit_plan(b) for b in queue["seen"] if b in ids}
@@ -433,8 +442,8 @@ def main():
                 # A reviewed bill whose visit would only re-read its own cached answers waits its turn: each run
                 # revisits a 1/QUIET_ROTATION share of them (current validator, statute and question retries still
                 # reach every one within QUIET_ROTATION runs) instead of all ~1,500 (5.5 minutes, 14 Nov).
-                quiet = quiet_bills(args, queue, candidates, plans, text_dir, registry_for,
-                                    _key_fn(budget)[1], refresh)
+                quiet = quiet_bills(args, queue, candidates, plans, text_dir,
+                                    frozenset(batches.open_bills(ids) if batches is not None else ()))
                 if quiet:
                     # A fixed group per bill and a turn counter kept in the queue: each group's turn comes once
                     # every QUIET_ROTATION runs, however many other bills a run visits or how early it stops.
@@ -446,6 +455,15 @@ def main():
                     candidates = [c for c in candidates if c not in quiet or c in keep]
                     print("Full review: %d reviewed bills unchanged; revisiting %d of them this run (each at least "
                           "every %d runs)" % (len(quiet), len(keep), QUIET_ROTATION), flush=True)
+        if batches is not None:
+            # Approved re-reviews go after new bills and new texts, before revisits.
+            waiting = set(candidates)
+            owed = [b for b in batches.open_bills(ids) if b in waiting]
+            if owed:
+                unseen = [c for c in candidates if c not in queue["seen"] and c not in queue["failed"]]
+                candidates = list(dict.fromkeys(unseen + [b for b in candidates if b in due] + owed + candidates))
+            for line in batches.summary():
+                print(line, flush=True)
         deadline = time.monotonic() + args.max_minutes * 60
         new_failures = 0
         status_path = args.publish_tags.parent / "status.json" if args.publish_tags and args.execute else None
@@ -453,8 +471,8 @@ def main():
 
         def first_pass_due(bill_id: str, key_of) -> bool:
             """The review pass still owes this bill a paid first pass: a new bill, a new or revised version, or a
-            request with no stored answer (e.g. after a prompt change). A bill with no posted text is not counted;
-            the page lists it as failed. Mirrors `fetch_and_review`'s choice of request."""
+            retry whose request has no stored answer. A finished review of the current text is never due. A bill with
+            no posted text is not counted; the page lists it as failed. Mirrors `fetch_and_review`'s choice."""
             plan = visit_plan(bill_id)
             try:
                 document = load_markdown_document(bill_id, text_dir, plan["code"] if plan else "I")
@@ -464,14 +482,12 @@ def main():
             if (plan["review"] in ("first", "update")) if plan else not review_path.exists():
                 return True
             stored = read_json(review_path) or {}
-            if plan and plan["review"] == "revisit" and stored.get("version_update"):
-                key = stored.get("first_pass_request_key")  # the revisit rebuilds the identical update request
-            else:
-                attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
-                reuse_law_context(document, stored)
-                registry = registry_for(agency_edition(document, stored, bill_id in refresh))
-                key = key_of(classification.build_request(document, registry, attempt))
-            return not answered(args.cache_dir, key)
+            if keeps_review(queue, bill_id, document, stored):
+                return False
+            attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
+            reuse_law_context(document, stored)
+            registry = registry_for(agency_edition(document, stored))
+            return not answered(args.cache_dir, key_of(classification.build_request(document, registry, attempt)))
 
         # Bills the review pass still owes a first pass, counted once here and removed as each review lands, so the
         # progress page shows exactly what is left (not only never-seen bills).
@@ -487,7 +503,8 @@ def main():
                 review_left = None
 
         def publish(**kwargs) -> None:
-            try_publish_status(status_path, queue, **progress, **kwargs)
+            held = len(budget.redo_stop.held) if getattr(budget, "redo_stop", None) else 0
+            try_publish_status(status_path, queue, **progress, held_redos=held, **kwargs)
 
         stopped = False  # the main loop ended on a stop outcome or the time limit, not on an empty queue
         update = CodeUpdate(ROOT) if args.restart_on_update and args.execute and not args.bill_id else None
@@ -557,7 +574,8 @@ def main():
                 """The per-bill network work: no queue or status state is touched here (workers may run it)."""
                 if halt.is_set():
                     return "skipped", None  # another worker's outcome is stopping the run; this bill stays queued
-                kind, value = fetch_and_review(bill_id, ask, plan)
+                with budget.for_bill(bill_id):
+                    kind, value = fetch_and_review(bill_id, ask, plan)
                 if (kind in ("download_stopped", "error") and not isinstance(value, PER_BILL_ERRORS + (BudgetExceeded,))
                         and stops_run(value, budget)):
                     halt.set()
@@ -595,41 +613,63 @@ def main():
                 except Exception as error:
                     return "download_stopped", error
                 try:
-                    edition = agency_edition(document, read_json(args.cache_dir / "reviews" / (bill_id + ".json")),
-                                             bill_id in refresh)
+                    stored = read_json(args.cache_dir / "reviews" / (bill_id + ".json"))
+                    batch, attempt = None, 0
+                    request = batch_request(bill_id, document, stored, update, plan)
+                    if request:
+                        batch, attempt, request, document = request
+                    chosen = bill_id in refresh or batch is not None
+                    edition = agency_edition(document, stored, chosen)
                     registry = registry_for(edition)
+                    replay = None  # the saved request of a review that stands (queue.keeps_review)
+                    if not chosen and keeps_review(queue, bill_id, document, stored):
+                        if stored.get("reused_from"):  # its answer is the companion's: check that again, never replay it
+                            return "bundle", reuse_companion_review(
+                                bill_id, document, companions.get(bill_id), args.cache_dir, registry) or as_it_stands(stored)
+                        replay = saved_request(args.cache_dir, stored.get("first_pass_request_key"), _key_fn(budget)[1])
+                        if replay is None:
+                            print(bill_id, "keeps its review; its saved request or answer is missing, so it is not "
+                                  "checked again", flush=True)
+                            return "bundle", as_it_stands(stored)
+                        document = reviewed_document(stored)
                     if not plan or plan["review"] == "first":
                         bundle = None if args.no_companion_reuse else reuse_companion_review(
                             bill_id, document, companions.get(bill_id), args.cache_dir, registry)
                         if bundle is not None:
                             print(bill_id, "reused the review of identical companion", bundle["reused_from"], flush=True)
                             return "bundle", bundle
+                    if replay:
+                        request, attempt = replay, stored.get("first_pass_attempt") or 0
+                    elif not chosen:
+                        attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
                     first_pass = None
                     if update:
                         def first_pass():
                             return review_stages.version_update(
                                 document, old_document, update["previous"], registry, args.cache_dir,
-                                execute=args.execute, sender=budget.send, cache=getattr(budget, "response_cache", None),
-                                diff=update.get("diff"))
-                    attempt = 0
-                    if not update:
-                        stored = read_json(args.cache_dir / "reviews" / (bill_id + ".json"))
-                        attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
-                        if args.input == "markdown":
-                            attach_law_context(document, stored,
-                                               text_dir / bill_id / ((plan["code"] if plan else "I") + ".md"),
-                                               law_dir if args.law_context else None)
+                                execute=args.execute and not replay, sender=budget.send,
+                                cache=getattr(budget, "response_cache", None), diff=update.get("diff"),
+                                request=request, attempt=attempt)
+                    elif args.input == "markdown" and not request:
+                        attach_law_context(document, None if chosen else stored,
+                                           text_dir / bill_id / ((plan["code"] if plan else "I") + ".md"),
+                                           law_dir if args.law_context else None)
                     if plan and plan["review"] == "update" and first_pass_first:
                         ask = False  # a new or revised version's first pass comes first; questions on the next visit
                     bundle = run_document(document, registry, args.cache_dir, budget, args.execute,
                                           question_effort=args.question_effort, ask_questions=ask,
-                                          first_pass=first_pass, attempt=attempt)
+                                          first_pass=first_pass, attempt=attempt, request=request,
+                                          replay_of=stored if replay else None)
+                    if replay and "result" not in bundle:
+                        bundle = as_it_stands(stored)  # its answer no longer passes our checks: never asked again here
                     if "result" in bundle:
-                        bundle["agency_edition"] = edition  # its revisits rebuild this request (queue.agency_edition)
+                        bundle["agency_edition"] = edition
                     if update and "result" in bundle:
                         bundle["version_update"] = update
-                    if not update:
-                        bundle["fresh_first_pass"] = True  # read (and dropped) by `handle`: retries apply
+                    # Read (and dropped) by `handle`: retries apply. A version update is retried only when unfinished.
+                    bundle["fresh_first_pass"] = not update or "result" not in bundle
+                    bundle["visit"] = "chosen" if chosen else "replay" if replay else "new"
+                    bundle["batch"] = batch
                     if plan and plan["fiscal_due"] and "result" in bundle and not bundle.get("stop_run"):
                         fiscal_check(bill_id, bundle, registry)
                     return "bundle", bundle
@@ -668,6 +708,33 @@ def main():
                         "bill_id": bill_id, "binding": report["binding"],
                         "documents": [{k: d[k] for k in ("id", "type", "code", "sha256")} for d in docs],
                         "report": report}
+
+            def batch_request(bill_id: str, document: dict, stored, update, plan) -> tuple | None:
+                """(batch, attempt, request, document) when an approved batch re-reviews this bill now; else None. A
+                new version or text is not a batch's work: it is reviewed with today's request anyway."""
+                name = batches.open_batch(bill_id) if batches is not None else None
+                if name is None or not finished(document, stored):
+                    return None
+                attempt, document = batches.entry(name, bill_id)["attempt"], dict(document)
+                request, law = batches.resume(name, bill_id)
+                if request is not None and law:
+                    document["law_context"] = law
+                elif request is None:
+                    if update is None:
+                        attach_law_context(document, None, text_dir / bill_id / ((plan["code"] if plan else "I") + ".md"),
+                                           law_dir if args.law_context else None)
+                    registry = registry_for(detailed.latest_agency_edition())
+                    request = (classification.build_request(document, registry, attempt) if update is None else
+                               review_stages.build_version_update_request(document, registry, update["previous"],
+                                                                          update["diff"], attempt))
+                if not batches.begin(name, bill_id, request, _key_fn(budget)[1](request), document.get("law_context")):
+                    return None  # no room: an ordinary, free visit
+                return name, attempt, request, document
+
+            def as_it_stands(stored: dict) -> dict:
+                """A stored review kept without checking its answer again: nothing is asked, now or on a retry."""
+                return {**stored, "stop_run": None, "retry_after": 0,
+                        "pending_questions": [{**q, "held": True} for q in stored.get("pending_questions") or []]}
 
             def asks_questions(bill_id: str) -> bool:
                 # Only a first visit defers questions; a bill with an earlier review keeps asking them, so its
@@ -755,21 +822,52 @@ def main():
                 review_path = args.cache_dir / "reviews" / (bill_id + ".json")
                 fiscal = bundle.pop("fiscal_record", None)
                 fresh = bundle.pop("fresh_first_pass", False)
+                visit, batch = bundle.pop("visit", None), bundle.pop("batch", None)
                 previous = read_json(review_path)
-                # A retry (or a revisit of an earlier attempt) never replaces a better review of the same text.
-                kept = (fresh and isinstance(previous, dict) and review_text_hash(previous) == review_text_hash(bundle)
-                        and previous.get("first_pass_attempt", 0) != bundle.get("first_pass_attempt", 0)
-                        and review_rank(previous) > review_rank(bundle))
+                same_text = isinstance(previous, dict) and review_text_hash(previous) == review_text_hash(bundle)
+                if visit == "chosen":
+                    # Asked for with today's request: it replaces the old review even with fewer quotes (the reason it
+                    # was asked, like a new policy area, would be lost), unless it is unfinished or has no summary.
+                    kept = same_text and usable_rank(previous) > usable_rank(bundle)
+                else:
+                    # A retry (or a revisit of an earlier attempt) never replaces a better review of the same text.
+                    kept = (fresh and same_text and review_rank(previous) > review_rank(bundle)
+                            and ("result" not in bundle or previous.get("first_pass_attempt", 0)
+                                 != bundle.get("first_pass_attempt", 0)))
                 # A held question is never retried early: its call cannot be resent, so the bill waits its turn.
                 questions_waiting = any(not q.get('held') and q.get('reason', '').startswith((
                     'CapacityUnavailable', 'CacheCoolingDown', 'NotSubmitted', 'BudgetExceeded', 'Deferred',
                     'OutcomeUnresolved')) for q in bundle.get('pending_questions', []))
                 # Questions still owed may yet verify the summary: the first pass is judged once they are done.
-                retry_first_pass = (fresh and not questions_waiting
+                if (visit == "replay" and not questions_waiting and "summary" in verified_claims(previous or {})
+                        and first_pass_retry_reason(bundle) == "summary_unverified"):
+                    # Our own checks changed, not the bill: say so, and leave asking Luna again to an approved batch.
+                    queue.setdefault("first_pass_retry", {})[bill_id] = {
+                        "text_hash": review_text_hash(bundle), "tried": classification.MAX_FIRST_PASS_RETRIES,
+                        "reason": "summary_unverified"}
+                    print(bill_id, "its summary no longer passes the current checks; only a batch asks Luna again",
+                          flush=True)
+                batch_retry, settled = False, None
+                if batch and not questions_waiting and (bundle.get("first_pass") or {}).get("action") != "not_submitted":
+                    if usable_rank(bundle) == (True, True):
+                        settled = "reviewed"
+                    elif batches.next_attempt(batch, bill_id):
+                        batch_retry = True
+                    else:
+                        settled = "kept_old" if kept else "reviewed"
+                    if not kept and "result" in bundle and usable_rank(bundle) != (True, True):
+                        # Its tries are the batch's: an ordinary retry would spend past the batch's limit.
+                        queue.setdefault("first_pass_retry", {})[bill_id] = {
+                            "text_hash": review_text_hash(bundle), "tried": classification.MAX_FIRST_PASS_RETRIES,
+                            "reason": "summary_unverified"}
+                elif batches is not None and visit == "new" and "result" in bundle and not same_text:
+                    batches.note_new_text(bill_id)
+                retry_first_pass = (fresh and not batch and not questions_waiting
                                     and note_first_pass(queue, bill_id, bundle, previous if kept else bundle))
                 if kept:
-                    print(bill_id, "kept its earlier review; first-pass attempt %d was not better"
-                          % bundle.get("first_pass_attempt", 0), flush=True)
+                    print(bill_id, "kept its earlier review; %s was not better" % (
+                        "the new one" if visit == "chosen"
+                        else "first-pass attempt %d" % bundle.get("first_pass_attempt", 0)), flush=True)
                     fiscal = None
                 elif "result" in bundle or not review_path.exists():
                     if (isinstance(previous, dict) and previous.get("text_rebindings")
@@ -778,10 +876,12 @@ def main():
                         # Same content re-reviewed (e.g. a revisit cache hit): keep the re-attachment evidence.
                         bundle["text_rebindings"] = previous["text_rebindings"]
                     atomic_json(review_path, bundle)
+                if settled:
+                    batches.settle(batch, bill_id, settled)  # after the review is on disk: a stop between repeats it free
                 if fiscal is not None and "result" in bundle:
                     atomic_json(args.cache_dir / "fiscal" / (bill_id + ".json"), fiscal)
                     print(bill_id, "fiscal check", fiscal["report"].get("status"), flush=True)
-                retryable = retry_first_pass or questions_waiting
+                retryable = retry_first_pass or questions_waiting or batch_retry
                 if retry_first_pass:
                     entry = queue["first_pass_retry"][bill_id]
                     print(bill_id, "first pass %s; retry %d of %d is queued" % (
@@ -815,6 +915,13 @@ def main():
                 capacity_waits = 0
                 return False
 
+            def handled(bill_id: str, kind: str, value) -> bool:
+                try:
+                    return handle(bill_id, kind, value)
+                finally:
+                    if batches is not None:
+                        batches.end(bill_id)  # after its outcome is recorded, so its kept room is never given twice
+
             if args.workers == 1:
                 while True:
                     if out_of_time():
@@ -823,7 +930,7 @@ def main():
                     if bill_id is None:
                         break
                     publish(current=bill_id, upcoming=list(pending)[:5], running=True)
-                    if handle(bill_id, *work(bill_id, asks_questions(bill_id), visit_plan(bill_id))):
+                    if handled(bill_id, *work(bill_id, asks_questions(bill_id), visit_plan(bill_id))):
                         stopped = True; break
             else:
                 # Workers run only `work`; every queue, status and review write stays on this thread. A capacity
@@ -851,7 +958,7 @@ def main():
                         done, _ = wait(running, timeout=timeout, return_when=FIRST_COMPLETED)
                         for future in done:
                             bill_id = running.pop(future)
-                            if handle(bill_id, *future.result()):
+                            if handled(bill_id, *future.result()):
                                 stopping = stopped = True
                         if done:  # a finished bill leaves the progress view now, not when the next one starts
                             active = list(running.values())
@@ -910,6 +1017,12 @@ def main():
                     publish_luna(args, network_ok=False)
             progress["pass_name"] = None
             print("New model spending this run: $%.6f" % budget.run_spent)
+            for line in batches.summary() if batches is not None else ():
+                print(line, flush=True)
+            if getattr(budget, "redo_stop", None) and budget.redo_stop.held:
+                RUN_TROUBLE.set()
+                print("SAFETY STOP: held paid calls for %d finished reviews this run. Check what changed in the review "
+                      "code; to redo bills on purpose use a batch" % len(budget.redo_stop.held), flush=True)
             publish_luna(args, network_ok=not halt.is_set() and not STOP_REQUESTED.is_set())
             if idle_inputs is not None:
                 settle_idle_marker(args, idle_inputs, luna_before, idle=(

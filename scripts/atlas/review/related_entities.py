@@ -1,7 +1,7 @@
 """Related-entities pass: a supplemental Luna read of a bill's text listing every government body it involves.
 
-Luna sees no agency list; names are matched to it in code (review_pipeline.agency_id_for). The request depends only
-on the bill and its exact text, so it is a response-cache hit until the text changes. Records stay private in
+Luna sees no agency list; names are matched to it in code (review_pipeline.agency_id_for). A bill
+is asked once per text; a later prompt change reaches only new texts. Records stay private in
 <cache>/entities/; publishing adds only verified bodies that match a listed agency the review does not already have.
 """
 from __future__ import annotations
@@ -59,12 +59,13 @@ def validate(result: dict, document: dict) -> dict:
 
 
 def due(bundle: dict | None, record: dict | None, request_key: str, text_sha256: str | None = None) -> bool:
-    """Due when there is no record for this request, or the record is bound to other text (a re-render can keep the
-    request identical; re-running it is then a response-cache hit that rebinds the record)."""
+    """Due when there is no record of this text. A changed prompt alone never asks again (#17); a re-render can keep
+    the request identical, and re-running it is then a response-cache hit that rebinds the record."""
     if not isinstance(bundle, dict):
         return False
-    return (not isinstance(record, dict) or record.get("request_key") != request_key
-            or (text_sha256 is not None and record.get("text_sha256") != text_sha256))
+    if isinstance(record, dict) and text_sha256 is not None:
+        return record.get("text_sha256") != text_sha256
+    return not isinstance(record, dict) or record.get("request_key") != request_key
 
 
 def scan(bill_id: str, document: dict, registry: list[dict], cache_root: Path, *, execute=False, sender=None,
