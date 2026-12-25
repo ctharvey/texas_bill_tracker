@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25
+- Law search results can be narrowed to one code (#42). In Laws mode, a heading search across more than one code shows a "Code" menu beside "Changed by bills", listing each code with its count, most results first ("Government Code (2)", "Penal Code (1)"). It applies after "Changed by bills", resets with a new search, and is for this visit only, like that filter. `lawCodeCounts` and `lawCodeOf` in `src/features/statutes/model.js`; the menu in `src/features/explorer/view.js`.
+- Each law search result has its own Follow button (#42), the same saved search as the Follow button on the law's page, with the same click handler; focus stays on the button after the list redraws.
+- The footer's "For AI agents" link becomes "For agents and developers", pointing at `agent.billatlas.org/llms.txt`, with an "API" link to `billatlas.org/openapi.json` beside it (#45). Static pages pick it up from the shell on the next data run; the app on the next release.
+
 ## 2026-12-13
 - Status badges (#61): the data run writes `live/badge/<ID>.svg` for every bill, a small badge with the bill number and its latest stage ("HB 1 | Referred to committee"), coloured by stage and updated each run. Bill pages gain an "Embed or cite this bill" box under Sources with a copyable HTML snippet (the badge linked to the bill page), a Markdown version and a plain citation. No script, cookie or iframe on the embedding site. Served from `/live/badge/`, so no gateway change is needed.
 
