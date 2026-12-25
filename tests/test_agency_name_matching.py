@@ -111,6 +111,10 @@ class PublicAgenciesTests(unittest.TestCase):
     def publish(self, *agencies):
         return [(a["id"], a["name"]) for a in review_publish_agencies.public_agencies(list(agencies), {}, NAMES)]
 
+    def test_a_listed_id_is_published_under_its_registry_name(self):
+        self.assertEqual(self.publish(agency("the Railroad Commission", "rrc")), [("rrc", NAMES["rrc"])])
+        self.assertEqual(self.publish(agency("Some new body", "not-listed")), [("not-listed", "Some new body")])
+
     def test_matched_labels_take_the_listed_name(self):
         self.assertEqual(self.publish(agency("state auditor")), [("sao", NAMES["sao"])])
         self.assertEqual(self.publish(agency("Department of Information Resources"), agency("the department")),
