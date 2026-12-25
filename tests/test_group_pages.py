@@ -225,7 +225,7 @@ class AgentListsFeedTheDataRun(unittest.TestCase):
         snapshot = json.loads((ROOT / 'tests/e2e/fixtures/live/bills.json').read_text('utf-8'))
         with tempfile.TemporaryDirectory() as tmp:
             paths = feeds_site_pages.write_group_pages(data, snapshot, Path(tmp), shell=SHELL)
-        self.assertEqual(len([p for p in paths if p.startswith('topic/')]), 24)
+        self.assertEqual(len([p for p in paths if p.startswith('topic/')]), 25)
         self.assertGreater(len([p for p in paths if p.startswith('agency/')]), 10)
         self.assertIn('topic/energy-and-utilities', paths)
 

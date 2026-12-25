@@ -16,7 +16,7 @@ from atlas.llm.extraction_cache import ResponseCache
 
 OLD_MD = "# HB 1\n\nThe commission shall publish maps.\n\nThe department shall file a quarterly report.\n"
 NEW_MD = "# HB 1\n\nThe commission shall publish maps.\n\nThe board shall audit each permit annually.\n"
-PINNED_STAGE1_KEY = "f120ecc1d84920d994944b83220486e907c590f5e8fbce94bf3e9e7fcc7ad812"
+PINNED_STAGE1_KEY = "323e828b2fe81cb4e8c289ae3fd694937fa5a2669acb43782fd2b402c425cb36"
 
 
 def evidence(quote="The commission shall publish maps.", span="P002S001"):

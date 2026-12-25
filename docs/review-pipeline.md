@@ -83,6 +83,8 @@ the file to `main` is the approval: the next review run starts it.
   the ledger's upper bounds, and a call that would still pass the limit is refused before it is sent. Later calls the
   new review causes (headline, scope votes, fiscal check, audit) count too. New bills go on when a batch is full. Raise
   `limit_usd` to continue, or set `"paused": true` to stop it at the next run.
+- **The first batch**, `2026-12-family-law`, adds the Family law area: bills with an official Family subject or a change
+  to the Family Code outside juvenile justice, a 60-bill check for misses, and seven reviews that looked cut off.
 - **Progress** is in the run's log ("Batch ...: 12 of 60 bills settled, $0.31 of $3.00 spent") and in
   `<cache>/batches/<name>.json`, which holds the ledger key of every call made for the batch. Never delete it while the
   batch file is there: the batch would start over (answers already paid for are still read from the cache).

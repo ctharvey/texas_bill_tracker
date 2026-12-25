@@ -43,6 +43,16 @@ class FileTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), '')
         self.assertEqual(len(batches), len(list(review_batches.BATCH_DIR.glob('*.json'))))
 
+    def test_the_family_law_batch(self):
+        data = json.loads((review_batches.BATCH_DIR / '2026-12-family-law.json').read_text('utf-8'))
+        batch = review_batches.parse(data, '2026-12-family-law')
+        self.assertEqual([len(g['bills']) for g in data['groups']], [129, 60, 7])
+        self.assertEqual(batch['limit'], 3)
+        self.assertIn('Family law', classification.load_policy_tags())
+        self.assertEqual(batch['bills']['HB634'], 0)  # the two bills the issue names
+        self.assertEqual(batch['bills']['SB180'], 0)
+        self.assertEqual(batch['bills']['HB126'], classification.MAX_FIRST_PASS_RETRIES)
+
 
 class BatchTests(StandingCase):
     def setUp(self):
