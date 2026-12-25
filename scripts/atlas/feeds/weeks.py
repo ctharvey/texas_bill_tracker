@@ -127,8 +127,9 @@ def _count(n: int, one: str, many: str) -> str:
 
 
 def week_lead(data: dict) -> str:
-    counts = (f"{_count(data['filed_count'], 'bill was', 'bills were')} filed and "
-              f"{data['moved_count']:,} moved forward")
+    counts = f"{_count(data['filed_count'], 'bill was', 'bills were')} filed"
+    if data["moved_count"]:
+        counts += f" and {data['moved_count']:,} moved forward"
     return f"{counts} in the Texas Legislature {'so far this week' if data['open'] else 'this week'}, {week_label(data['week'], data['end'])}."
 
 
@@ -138,7 +139,7 @@ def _a(value: object) -> str:
 
 def week_page(data: dict, by_id: dict[str, dict], headlines: dict[str, str], shell: str, site: str = SITE) -> str:
     label, url = week_label(data["week"], data["end"]), site + week_path(data["week"])
-    title = clip(f"Texas bills this week: {label}", SHARE_TITLE_MAX)
+    title = clip(f"Texas bills filed and moved: {label}", SHARE_TITLE_MAX)
     lead = week_lead(data)
     names = [name for name, _rows in (data["moved"] or data["filed"]) if name != OTHER][:3]
     description = clip(lead + (f" Most were about {', '.join(names).lower()}." if len(names) > 1 else ""), SHARE_DESCRIPTION_MAX)

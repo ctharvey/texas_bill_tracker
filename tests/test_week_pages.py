@@ -90,7 +90,8 @@ class Weeks(unittest.TestCase):
         many = {'generated_at': '2026-11-10T12:00:00Z', 'bills': [bill(f'HB{n}', '2026-11-09', ('2026-11-09', 'Filed')) for n in range(1, 31)]}
         data, = w.week_data(many, {})
         page = w.week_page(data, {b['id']: b for b in many['bills']}, {}, SHELL, SITE)
-        self.assertIn('so far this week', page)
+        self.assertIn('30 bills were filed in the Texas Legislature so far this week, Nov 9 to 15, 2026.', page)
+        self.assertIn('<title>Texas bills filed and moved: Nov 9 to 15, 2026 · Bill Atlas</title>', page)
         self.assertIn(f'<p>Also: <a href="{SITE}bill/HB26">HB 26</a>, ', page)
         self.assertNotIn('Relating to HB26.', page)
 

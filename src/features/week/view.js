@@ -54,7 +54,7 @@ export function weekMarkup() {
   };
   const nav = [d.previous && isWeek(d.previous) ? `<a class="text-link" href="${esc(weekPath(d.previous))}">← The week before</a>` : '',
     d.next && isWeek(d.next) ? `<a class="text-link" href="${esc(weekPath(d.next))}">The week after →</a>` : '', all].filter(Boolean).join(' · ');
-  return `${head(weekLabel(key), d.open ? 'So far this week' : '90th Legislature')}<p class="near-hint">${plural(d.filed_count || 0, 'bill was', 'bills were')} filed and ${(d.moved_count || 0).toLocaleString()} moved forward ${d.open ? 'so far this week' : 'this week'}, from the official record. Topics come from Luna’s reviews where a bill has one (Luna is an AI model and can be wrong) and from caption rules otherwise.</p>
+  return `${head(weekLabel(key), d.open ? 'So far this week' : '90th Legislature')}<p class="near-hint">${plural(d.filed_count || 0, 'bill was', 'bills were')} filed${d.moved_count ? ` and ${d.moved_count.toLocaleString()} moved forward` : ''} ${d.open ? 'so far this week' : 'this week'}, from the official record. Topics come from Luna’s reviews where a bill has one (Luna is an AI model and can be wrong) and from caption rules otherwise.</p>
     ${section('moved', 'Moved forward', d.moved)}${section('filed', 'Filed', d.filed)}<p class="near-hint">${nav}</p>`;
 }
 
@@ -64,5 +64,5 @@ export function weekListMarkup() {
   if (!d || typeof d !== 'object') return '';
   const rows = d.weeks.filter(w => Array.isArray(w) && isWeek(w[0]));
   if (!rows.length) return '';
-  return `<section class="near-group week-list" aria-label="Week by week"><h3>Week by week <span class="near-count">${rows.length}</span></h3><p class="near-hint">Every bill filed and every bill that moved, one page for each week.</p><ul class="article-list">${rows.map(([week, , filed, moved]) => `<li class="article-row"><a class="article-row-title" href="${esc(weekPath(week))}">${esc(weekLabel(week))}</a><small>${plural(Number(filed) || 0, 'bill', 'bills')} filed · ${(Number(moved) || 0).toLocaleString()} moved forward</small></li>`).join('')}</ul></section>`;
+  return `<section class="near-group week-list" aria-label="Week by week"><h3>Week by week <span class="near-count">${rows.length}</span></h3><p class="near-hint">Every bill filed and every bill that moved, one page for each week.</p><ul class="article-list">${rows.map(([week, , filed, moved]) => `<li class="article-row"><a class="article-row-title" href="${esc(weekPath(week))}">${esc(weekLabel(week))}</a><small>${plural(Number(filed) || 0, 'bill', 'bills')} filed${Number(moved) ? ` · ${Number(moved).toLocaleString()} moved forward` : ''}</small></li>`).join('')}</ul></section>`;
 }
