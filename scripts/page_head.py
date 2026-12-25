@@ -123,6 +123,17 @@ def collection(*, name: str, url: str, description: str, about: dict | None = No
     return data
 
 
+def article(*, headline: str, url: str, description: str, date: str, site: str, about: list[str] = ()) -> dict:
+    """An article of the site's own; `about` are the bill pages it covers. The publisher is named, never an author:
+    the page itself says whether an AI model wrote it."""
+    data = {"@context": "https://schema.org", "@type": "Article", "headline": headline, "url": url,
+            "description": description, "datePublished": date, "inLanguage": "en",
+            "publisher": {"@type": "Organization", "name": SITE_NAME, "url": site}}
+    if about:
+        data["about"] = [{"@type": "Legislation", "url": u} for u in about]
+    return data
+
+
 def website(site: str) -> dict:
     """The home page's WebSite, with the explorer's text search as its SearchAction."""
     return {"@context": "https://schema.org", "@type": "WebSite", "name": SITE_NAME, "url": site, "inLanguage": "en",

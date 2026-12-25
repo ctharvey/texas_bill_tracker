@@ -83,6 +83,9 @@ between files without reinstalling units. A push that changes a job's code or in
   sponsor authorizations and journal notes are not moves. Every week is worked out again each run from the snapshot's
   dated actions (a bill with 12, the most the snapshot keeps, from its `history.json`), so official corrections reach past weeks.
   `src/features/week/view.js` draws the page in the app.
+- Article pages (#53, `scripts/atlas/feeds/articles.py`, with the shell): `live/share/articles.html` and
+  `live/share/articles/<slug>.html` from the `articles` list in the agent build's `data/pages.json`, whose bodies the app's
+  own renderer drew. A new article shows here after the next agent build and the data run that follows it.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
   laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
