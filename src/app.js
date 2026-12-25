@@ -286,7 +286,7 @@ function refreshNamedHeading(){
 function pageHead(view){
   if(view==='home')return {title:HOME_TITLE,description:HOME_DESCRIPTION};
   const bill=view==='bill'?state.bills.find(b=>b.id===state.openBill):null;
-  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline);
+  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline,bill);
   const member=view==='member'?memberByCode(state.roster,state.memberCode):null;
   if(member)return memberHead(memberTitle(member),member.chamber,member.district);
   const group=view==='agency'||view==='topic'?groupTitle(view):null;
@@ -450,6 +450,8 @@ function registerClicks(){
     if(open.tagName!=='A'||cardClickOpens({button:e.button,metaKey:e.metaKey,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey})){e.preventDefault();openBillPage(open.dataset.open,true)}
   });
   clickOn('copy-ai','[data-copy-ai]',copyAi=>copyForAi(copyAi,{companionsOf}));
+  // Embed box on a bill page: copy the snippet beside the button.
+  clickOn('copy-embed','[data-copy-embed]',btn=>{const box=btn.parentElement?.querySelector('textarea');if(box)copyText(box.value,{html:'HTML snippet',markdown:'Markdown snippet',citation:'Citation'}[btn.dataset.copyEmbed]||'Snippet')});
   // Ask AI menu: close after a pick, on a click elsewhere, or on Escape.
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('details.ask-ai[open]'))if(!menu.contains(e.target)||e.target.closest('[data-ask-ai]'))menu.open=false});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menu=document.querySelector('details.ask-ai[open]');if(menu){menu.open=false;menu.querySelector('summary').focus()}});

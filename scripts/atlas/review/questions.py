@@ -169,12 +169,14 @@ def claim_at(result: dict, label: str) -> dict:
 
 
 def resolution_request(question: dict, result: dict, document: dict, sources: list[dict],
-                       effort: str = "high") -> dict:
+                       effort: str = "high", registry: list[dict] | None = None) -> dict:
+    """`registry`: the agency list the bill's review was made with (default: the latest edition)."""
+    registry = detailed.load_registry() if registry is None else registry
     def obj(properties):
         return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
     string = {"type": "string"}
     variants = []
-    contract = classification.build_request(document, detailed.load_registry())["text"]["format"]["schema"]
+    contract = classification.build_request(document, registry)["text"]["format"]["schema"]
     for label in question["affected_claims"]:
         group = label.split(':')[0]
         properties = contract['properties'][group]
@@ -207,7 +209,7 @@ def resolution_request(question: dict, result: dict, document: dict, sources: li
             "statutory_sources": [{k: v for k, v in s.items() if k != 'retrieved_at'} for s in sources],
             "reviewed_definitions": [{k: v for k, v in s.items() if k != 'verified_on'}
                                      for s in classification.load_statutory_context(document)],
-            "canonical_agencies": [x for x in detailed.load_registry() if x["id"] != "all-state-agencies"]}
+            "canonical_agencies": [x for x in registry if x["id"] != "all-state-agencies"]}
     bank = {}
     materials = [(sid, document['spans'][sid]['text']) for sid in ids if sid in keep]
     materials += [(s['id'], s['text']) for s in sources]
@@ -247,7 +249,7 @@ def resolution_request(question: dict, result: dict, document: dict, sources: li
 
 def resolve(question, result, document, registry, cache_root, budget, execute, sources=None, effort="high"):
     sources = sources if sources is not None else statutory_sources(question, document, cache_root)
-    request = resolution_request(question, result, document, sources, effort)
+    request = resolution_request(question, result, document, sources, effort, registry)
     cache = budget.response_cache  # the run's FlexBoundary is both the spend ledger and the response cache
     atomic_json(cache_root / "requests" / (cache.key(request) + ".json"), request)
     def submit():

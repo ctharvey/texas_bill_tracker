@@ -230,19 +230,19 @@ export default {
     ["lieutenant-governor","Office of the Lieutenant Governor"],
     ["anatomical-board","Anatomical Board of the State of Texas"]
   ],
-  "agencies_name_only": [
-    ["legislative-redistricting-board","Legislative Redistricting Board"],
-    ["uil","University Interscholastic League"],
-    ["mmmrc","Texas Maternal Mortality and Morbidity Review Committee"],
-    ["tidc","Texas Indigent Defense Commission"],
-    ["tcdd","Texas Council for Developmental Disabilities"],
-    ["school-safety-center","Texas School Safety Center"],
-    ["cmhcc","Correctional Managed Health Care Committee"],
-    ["forensic-science-commission","Texas Forensic Science Commission"],
-    ["brazos-river-authority","Brazos River Authority"],
-    ["lcra","Lower Colorado River Authority"],
-    ["nueces-river-authority","Nueces River Authority"],
-    ["trinity-river-authority","Trinity River Authority of Texas"]
+  "agencies_added": [
+    ["legislative-redistricting-board","Legislative Redistricting Board",2],
+    ["uil","University Interscholastic League",2],
+    ["mmmrc","Texas Maternal Mortality and Morbidity Review Committee",2],
+    ["tidc","Texas Indigent Defense Commission",2],
+    ["tcdd","Texas Council for Developmental Disabilities",2],
+    ["school-safety-center","Texas School Safety Center",2],
+    ["cmhcc","Correctional Managed Health Care Committee",2],
+    ["forensic-science-commission","Texas Forensic Science Commission",2],
+    ["brazos-river-authority","Brazos River Authority",2],
+    ["lcra","Lower Colorado River Authority",2],
+    ["nueces-river-authority","Nueces River Authority",2],
+    ["trinity-river-authority","Trinity River Authority of Texas",2]
   ],
   "policy_areas": [
     {"name":"Education","pattern":"\\b(school|student|teacher|education|curricul|voucher|scholarship|classroom)\\b"},

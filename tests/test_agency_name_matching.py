@@ -36,7 +36,7 @@ class NameKeyTests(unittest.TestCase):
 class Issue25NameTests(unittest.TestCase):
     """#25: names Luna gave without an id (live tags, 2026-12-12) that now get one when tags are published."""
 
-    def test_name_only_bodies_get_their_id(self):
+    def test_added_bodies_get_their_id(self):
         for name, registry_id in [("Legislative Redistricting Board", "legislative-redistricting-board"),
                                   ("University Interscholastic League", "uil"),
                                   ("Texas Maternal Mortality and Morbidity Review Committee", "mmmrc"),

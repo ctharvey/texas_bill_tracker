@@ -33,7 +33,7 @@ from atlas.review.publish.tags import served_text_dir
 from atlas.review.publish.status import try_publish_status
 from atlas.review.publish.luna import publish_luna
 from atlas.review.queue import (
-    CAPACITY_PAUSE, DOWNLOAD_ERRORS, QUIET_ROTATION, answered, attach_law_context, first_pass_attempt,
+    CAPACITY_PAUSE, DOWNLOAD_ERRORS, QUIET_ROTATION, agency_edition, answered, attach_law_context, first_pass_attempt,
     note_first_pass, queue_candidates, quiet_bills, quiet_group, record_failure, reuse_law_context, review_rank,
     review_text_hash
 )
@@ -118,6 +118,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--law-context", action="store_true",
                         help="Send a text's first pass the current law it changes or names (from live/law); texts "
                              "already reviewed keep the request they were answered with")
+    parser.add_argument("--refresh-agencies", action="store_true",
+                        help="Review the --bill-id bills against the latest agency list (paid when the list grew since "
+                             "their review). Without it a reviewed text keeps the agency list it was reviewed with, "
+                             "so adding an agency never makes every bill due again")
     parser.add_argument("--law-dir", type=Path, default=None,
                         help="Copy of current law for --law-context (default: law/ beside the text folder)")
     return parser
@@ -256,6 +260,9 @@ class CodeUpdate:
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    if args.refresh_agencies and not args.bill_id:
+        parser.error("--refresh-agencies needs the bills to rerun, as --bill-id (scripts/agency_rerun_candidates.py "
+                     "lists the bills whose review names a body added since)")
     detailed.check_cache_location(args.cache_dir)
     if args.max_bills is not None and args.max_bills < 1:
         parser.error("--max-bills must be at least 1")
@@ -354,6 +361,14 @@ def main():
         candidates = args.bill_id[:args.max_bills] if args.bill_id else queue_candidates(
             ids, queue, args.max_bills, first_pass_first=first_pass_first)
         queue.setdefault('retry', []); queue.setdefault('failed', {})
+        refresh = frozenset(args.bill_id) if args.refresh_agencies else frozenset()
+        registries: dict[int, list[dict]] = {}
+
+        def registry_for(edition: int) -> list[dict]:
+            """The agency list of an edition, read once per run (tests patch detailed.load_registry)."""
+            if edition not in registries:
+                registries[edition] = detailed.load_registry(edition=edition)
+            return registries[edition]
         text_dir = args.text_dir or args.snapshot.parent / "text"
         law_dir = args.law_dir or text_dir.parent / "law"
         history_dir = args.history_dir or args.snapshot.parent / "history"
@@ -418,8 +433,8 @@ def main():
                 # A reviewed bill whose visit would only re-read its own cached answers waits its turn: each run
                 # revisits a 1/QUIET_ROTATION share of them (current validator, statute and question retries still
                 # reach every one within QUIET_ROTATION runs) instead of all ~1,500 (5.5 minutes, 14 Nov).
-                quiet = quiet_bills(args, queue, candidates, plans, text_dir, detailed.load_registry(),
-                                    _key_fn(budget)[1])
+                quiet = quiet_bills(args, queue, candidates, plans, text_dir, registry_for,
+                                    _key_fn(budget)[1], refresh)
                 if quiet:
                     # A fixed group per bill and a turn counter kept in the queue: each group's turn comes once
                     # every QUIET_ROTATION runs, however many other bills a run visits or how early it stops.
@@ -436,7 +451,7 @@ def main():
         status_path = args.publish_tags.parent / "status.json" if args.publish_tags and args.execute else None
         progress = {"run_started_at": utc_stamp(), "pass_name": "review", "passes": {}, "pass_jobs": []}
 
-        def first_pass_due(bill_id: str, registry: list[dict], key_of) -> bool:
+        def first_pass_due(bill_id: str, key_of) -> bool:
             """The review pass still owes this bill a paid first pass: a new bill, a new or revised version, or a
             request with no stored answer (e.g. after a prompt change). A bill with no posted text is not counted;
             the page lists it as failed. Mirrors `fetch_and_review`'s choice of request."""
@@ -454,6 +469,7 @@ def main():
             else:
                 attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
                 reuse_law_context(document, stored)
+                registry = registry_for(agency_edition(document, stored, bill_id in refresh))
                 key = key_of(classification.build_request(document, registry, attempt))
             return not answered(args.cache_dir, key)
 
@@ -462,8 +478,8 @@ def main():
         review_left: set[str] | None = None
         if status_path is not None and args.input == "markdown" and not args.bill_id:
             try:
-                registry_now, (_, key_of) = detailed.load_registry(), _key_fn(budget)
-                review_left = {b for b in ids if first_pass_due(b, registry_now, key_of)}
+                _, key_of = _key_fn(budget)
+                review_left = {b for b in ids if first_pass_due(b, key_of)}
                 progress["passes"]["review"] = {"due": len(review_left), "checked": 0}
                 print("Full review: %d bills still need a first pass" % len(review_left), flush=True)
             except Exception as error:  # noqa: BLE001 - progress display only; never stops a run
@@ -579,7 +595,9 @@ def main():
                 except Exception as error:
                     return "download_stopped", error
                 try:
-                    registry = detailed.load_registry()
+                    edition = agency_edition(document, read_json(args.cache_dir / "reviews" / (bill_id + ".json")),
+                                             bill_id in refresh)
+                    registry = registry_for(edition)
                     if not plan or plan["review"] == "first":
                         bundle = None if args.no_companion_reuse else reuse_companion_review(
                             bill_id, document, companions.get(bill_id), args.cache_dir, registry)
@@ -606,6 +624,8 @@ def main():
                     bundle = run_document(document, registry, args.cache_dir, budget, args.execute,
                                           question_effort=args.question_effort, ask_questions=ask,
                                           first_pass=first_pass, attempt=attempt)
+                    if "result" in bundle:
+                        bundle["agency_edition"] = edition  # its revisits rebuild this request (queue.agency_edition)
                     if update and "result" in bundle:
                         bundle["version_update"] = update
                     if not update:
