@@ -7,9 +7,10 @@ const AGENCY_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const TOPIC_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const LAW_CODE = /^[A-Z]{2}$/;
 // Views with one static page each, by view name ('all' is the explorer at /explorer).
-const PAGES = new Set(['home', 'today', 'laws', 'priority', 'agencies', 'review', 'all', 'bills', 'counties']);
+const PAGES = new Set(['home', 'today', 'laws', 'priority', 'agencies', 'review', 'all', 'bills', 'counties', 'districts']);
 const RANGE = /^(HJR|SJR|HCR|SCR|HB|SB|HR|SR)-(1|[1-9]\d{0,2}00)$/;  // core/ranges.js RANGE_KEY.
 const COUNTY = /^[a-z]+(?:-[a-z]+)*$/;  // core/counties.js COUNTY_SLUG.
+const DISTRICT = /^(house|senate)-[1-9]\d{0,2}$/;  // core/districts.js DISTRICT_KEY.
 
 export function parseStaticView(value){
   const text=typeof value==='string'?value:'';
@@ -25,6 +26,7 @@ export function parseStaticView(value){
   if(kind==='code')return LAW_CODE.test(key)?{kind,key}:null;
   if(kind==='range')return RANGE.test(key)?{kind,key}:null;
   if(kind==='county')return COUNTY.test(key)?{kind,key}:null;
+  if(kind==='district')return DISTRICT.test(key)?{kind,key}:null;
   if(kind==='law'||kind==='chapter')return key?{kind,key}:null;
   return null;
 }
@@ -39,6 +41,7 @@ export function staticMatches(sv,p){
   if(sv.kind==='code')return p.view==='lawcode'&&p.lawCode===sv.key;
   if(sv.kind==='range')return p.view==='billrange'&&p.range===sv.key;
   if(sv.kind==='county')return p.view==='county'&&p.county===sv.key;
+  if(sv.kind==='district')return p.view==='district'&&p.district===sv.key;
   return p.statute===sv.key;
 }
 

@@ -62,6 +62,12 @@
    "indexable": true
   },
   {
+   "view": "districts",
+   "path": "/districts",
+   "match": "^/districts$",
+   "indexable": true
+  },
+  {
    "view": "counties",
    "path": "/counties",
    "match": "^/counties$",
@@ -137,6 +143,12 @@
    "view": "county",
    "path": "/county/<slug>",
    "match": "^/county/[a-z]+(-[a-z]+)*$",
+   "indexable": true
+  },
+  {
+   "view": "district",
+   "path": "/district/<chamber>/<n>",
+   "match": "^/district/(house/([1-9]|[1-9][0-9]|1[0-4][0-9]|150)|senate/([1-9]|[12][0-9]|3[01]))$",
    "indexable": true
   },
   {

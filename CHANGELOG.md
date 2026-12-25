@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-25
+- District pages (#39): `/districts` lists all 150 Texas House and 31 Senate districts with who represents each, and `/district/house/6` or `/district/senate/18` shows one district: its member (party, first year in the Legislature, a link to their member page and a Follow button), the counties it covers, linked to their county pages with the part of a split county, and up to 50 of the member's bills, newest action first, with their role. Written by the data run with the site shell (`scripts/atlas/feeds/districts.py`) and drawn by the app (`src/features/district/view.js`, addresses in `src/core/districts.js`). A district with no member in the roster is `noindex, follow` and left out of the sitemap and IndexNow; the others are in the groups sitemap. Member pages, county pages and Near you link each district to its page. Live after a release, the next data run, and gateway rules for `/districts` and `/district/*` on cth.hosting.
+
 ## 2026-12-13
 - Status badges (#61): the data run writes `live/badge/<ID>.svg` for every bill, a small badge with the bill number and its latest stage ("HB 1 | Referred to committee"), coloured by stage and updated each run. Bill pages gain an "Embed or cite this bill" box under Sources with a copyable HTML snippet (the badge linked to the bill page), a Markdown version and a plain citation. No script, cookie or iframe on the embedding site. Served from `/live/badge/`, so no gateway change is needed.
 
