@@ -3,6 +3,7 @@
 import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
 import {countyBySlug, countyPath} from '../../core/counties.js';
+import {districtPath} from '../../core/districts.js';
 import {countyDistricts, membersFor, gazetteer, areaReasons} from '../../geo.js';
 import {newestFirst} from '../../taxonomy.js';
 import {memberHref} from '../../core/links.js';
@@ -49,7 +50,7 @@ function membersMarkup(county,tables){
   const rows=[];
   for(const chamber of ['house','senate'])for(const {district,share} of d[chamber])for(const m of membersFor(state.roster,chamber,district)){
     const name=m.code?`<a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a>`:esc(memberTitle(m));
-    rows.push(`<li>${name}, ${chamber==='house'?'House':'Senate'} District ${esc(district)}${share<0.999?` <small>(${Math.round(share*100)}% of the county)</small>`:''}</li>`);
+    rows.push(`<li>${name}, <a class="text-link" href="${esc(districtPath(chamber,district))}">${chamber==='house'?'House':'Senate'} District ${esc(district)}</a>${share<0.999?` <small>(${Math.round(share*100)}% of the county)</small>`:''}</li>`);
   }
   return rows.length?`<section class="near-group"><h3>Legislators</h3><ul class="county-members">${rows.join('')}</ul></section>`:'';
 }

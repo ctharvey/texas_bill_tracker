@@ -131,6 +131,7 @@ EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation",
                "agencies": ("CollectionPage", "BreadcrumbList"),
                "bills": ("CollectionPage", "BreadcrumbList"),
                "counties": ("CollectionPage", "BreadcrumbList"), "county": ("CollectionPage", "BreadcrumbList"),
+               "districts": ("CollectionPage", "BreadcrumbList"), "district": ("CollectionPage", "BreadcrumbList"),
                "": ("WebSite",)}
 
 
@@ -272,7 +273,7 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
     parts = rel.split("/")
     if rel == "home":
         return site
-    if rel in ("today", "agencies", "explorer", "review", "priority-bills", "counties"):
+    if rel in ("today", "agencies", "explorer", "review", "priority-bills", "counties", "districts"):
         return f"{site}{rel}"
     if rel == "bills":
         return f"{site}bills"
@@ -286,6 +287,9 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
         return f"{site}law/{parts[1]}/{parts[2]}"
     if len(parts) == 2 and parts[0] == "county" and re.fullmatch(r"[a-z]+(?:-[a-z]+)*", parts[1]):  # #63.
         return f"{site}county/{parts[1]}"
+    if (len(parts) == 3 and parts[0] == "district" and parts[1] in ("house", "senate")
+            and re.fullmatch(r"[1-9][0-9]{0,2}", parts[2])):  # #39.
+        return f"{site}district/{parts[1]}/{parts[2]}"
     if rel == "law/index":
         return f"{site}law"
     if len(parts) == 2 and parts[0] == "law" and re.fullmatch(r"[A-Z]{2}", parts[1]):  # A code page.

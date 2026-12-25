@@ -1004,3 +1004,6 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 .county-list li{break-inside:avoid;margin:.15rem 0}
 .county-members{padding-left:1.1rem;margin:.5rem 0}
 .county-members li{margin:.25rem 0}
+/* District pages (#39): the district index in columns. */
+.district-list{columns:16rem auto;column-gap:2rem;padding-left:1.1rem;margin:.5rem 0 1rem}
+.district-list li{break-inside:avoid;margin:.15rem 0}
