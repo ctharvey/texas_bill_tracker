@@ -10,7 +10,9 @@ from xml.sax.saxutils import escape
 import pages
 import page_head
 from atlas.common import MEMBER_CODE, roster_member
-from atlas.feeds.site import BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, bill_number, clip
+from atlas.feeds.site import (
+    BILL_ID, SHARE_TITLE_MAX, SITE, SITE_CARD, bill_number, clip, describe, fit_list
+)
 from atlas.feeds.write import _write_page, write_if_changed
 from atlas.feeds.rss import all_items, render_rss
 
@@ -141,6 +143,25 @@ def _newest_action_first(bill: dict) -> tuple:
             match.group(1) if match else "", -int(match.group(2)) if match else 0)
 
 
+def member_description(title: str, where: str, bills: list[dict]) -> str:
+    """"Sen. Jane Doe, Texas Senate · District 5 · Republican. 3 bills in the 90th Legislature: SB 1, SB 2, SB 3." As
+    many bill numbers as fit; with few bills, the first one's caption fills the room."""
+    total = len(bills)
+    if not total:
+        return describe(f"{title}, {where}.", "No bills in the 90th Legislature yet.",
+                        "Follow them to see each bill they file.")
+    first = bills[0]
+    caption = first.get("caption") or first.get("title") or ""
+    if total == 1:  # The one bill, with as much of its caption as fits.
+        return describe(f"{title}, {where}. 1 bill in the 90th Legislature, {bill_number(first['id'])}"
+                        + (f": {caption}" if caption else "."))
+    fill = f"{bill_number(first['id'])}: {caption}" if caption else ""
+    return fit_list(lambda listed: describe(f"{title}, {where}.",
+                                            f"{total} bill{'s' if total != 1 else ''} in the 90th Legislature: {listed}.",
+                                            fill=fill),
+                    [bill_number(b["id"]) for b in bills])
+
+
 def member_page(member: dict, bills: list[tuple[dict, str]], shell: str, site: str = SITE) -> str:
     """One legislator's page inside the site shell: who they are, where the party comes from, and every bill they
     author, coauthor or sponsor in the snapshot, newest action first."""
@@ -162,11 +183,8 @@ def member_page(member: dict, bills: list[tuple[dict, str]], shell: str, site: s
     for rows in groups.values():
         rows.sort(key=_newest_action_first)
     total = sum(len(rows) for rows in groups.values())
-    first = [b for rows in groups.values() for b in rows][:6]
-    listed = ", ".join(bill_number(b["id"]) for b in first) + (f" and {total - 6} more" if total > 6 else "")
-    description = clip(f"{title}, {where}. " + (f"{total} bill{'s' if total != 1 else ''} in the 90th Legislature: "
-                                               f"{listed}." if total else "No bills in the 90th Legislature yet."),
-                       SHARE_DESCRIPTION_MAX)
+    ordered = [b for rows in groups.values() for b in rows]
+    description = member_description(title, where, ordered)
     official = [u for u in ((member.get("links") or {}).get("tlo"), (member.get("links") or {}).get("lrl"))
                 if isinstance(u, str) and u.startswith("https://")]
     profile = page_head.member_profile(

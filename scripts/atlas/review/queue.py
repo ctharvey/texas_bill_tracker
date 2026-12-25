@@ -8,6 +8,7 @@ import time
 import law_context
 
 from atlas.extraction import classify_bill as classification
+from atlas.extraction import extract_bill as detailed
 from atlas.review.files import _read_json
 from atlas.review.documents import load_markdown_document
 
@@ -46,6 +47,17 @@ def reuse_law_context(document: dict, stored) -> bool:
     if items:
         document["law_context"] = items
     return True
+
+
+def agency_edition(document: dict, stored, refresh: bool = False) -> int:
+    """The agency list edition a visit's first pass sends Luna. A stored review of this same text keeps the edition
+    it was made with (1 when it has none: made before editions), so a revisit rebuilds the request that was answered
+    and costs nothing, however the list has grown. A new text, or a bill chosen with --refresh-agencies, gets the
+    latest edition: the only ways a newly added agency reaches a bill's review (#25)."""
+    if not refresh and isinstance(stored, dict) and review_text_hash(stored) == document.get("text_hash"):
+        edition = stored.get("agency_edition")
+        return edition if isinstance(edition, int) and not isinstance(edition, bool) and edition >= 1 else 1
+    return detailed.latest_agency_edition()
 
 
 def attach_law_context(document: dict, stored, markdown_path: Path, law_dir: Path | None) -> None:
@@ -157,18 +169,19 @@ def quiet_group(bill_id: str) -> int:
     return hashlib.sha256(bill_id.encode("utf-8")).digest()[0] % QUIET_ROTATION
 
 
-def quiet_bills(args, queue: dict, candidates: list[str], plans: dict, text_dir: Path, registry: list[dict],
-                key_of) -> set[str]:
+def quiet_bills(args, queue: dict, candidates: list[str], plans: dict, text_dir: Path, registry_for,
+                key_of, refresh: frozenset = frozenset()) -> set[str]:
     """Seen bills whose visit would only re-read their own cached answers: the same version and text as reviewed,
     no fiscal check due, the first-pass request the current code builds already answered and stored, the current
-    validator, and not waiting in the retry, failed or text-blocked lists. Anything unreadable is not quiet."""
+    validator, and not waiting in the retry, failed or text-blocked lists. Anything unreadable is not quiet.
+    `registry_for(edition)` gives the agency list of an edition; `refresh` holds bills chosen for the latest one."""
     retry, failed = set(queue.get("retry", [])), set(queue.get("failed", {}))
     blocked = set(queue.get("text_blocked") or [])
     out = set()
     for bill_id in candidates:
         plan = plans.get(bill_id)
         if (bill_id not in queue["seen"] or bill_id in retry or bill_id in failed or bill_id in blocked
-                or not plan or plan["review"] != "revisit" or plan["fiscal_due"]):
+                or bill_id in refresh or not plan or plan["review"] != "revisit" or plan["fiscal_due"]):
             continue
         stored = _read_json(args.cache_dir / "reviews" / (bill_id + ".json"))
         if not isinstance(stored, dict) or not isinstance(stored.get("result"), dict):
@@ -180,6 +193,7 @@ def quiet_bills(args, queue: dict, candidates: list[str], plans: dict, text_dir:
             key = stored.get("first_pass_request_key")
             attempt = first_pass_attempt(queue, bill_id, stored, document.get("text_hash"))
             reuse_law_context(document, stored)
+            registry = registry_for(agency_edition(document, stored))
             if (not stored.get("version_update")
                     and key != key_of(classification.build_request(document, registry, attempt))):
                 continue

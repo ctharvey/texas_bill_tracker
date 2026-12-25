@@ -994,6 +994,7 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 @media(prefers-contrast:more){
   .bill-description,.method-card p,.tools-note,.area-audience,.home-counts{color:var(--ink)}
 }
+.embed-section .embed-badge{display:block;height:20px;width:auto}.embed-field{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:start;margin-top:10px}.embed-field label{grid-column:1/-1;font-size:var(--fs-xs);font-weight:700;color:var(--muted)}.embed-field textarea{width:100%;min-width:0;font:var(--fs-xs)/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:6px 8px;border:1px solid var(--line);border-radius:calc(6px*var(--rs));background:var(--surface);color:var(--ink);resize:vertical}
 
 /* Bills by number (/bills): each type's ranges in a wrapping row. */
 .range-list{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;list-style:none;margin:.4rem 0 1rem;padding:0}
