@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import pages
@@ -147,7 +148,9 @@ def main() -> int:
         brackets = json.loads((brackets_dir / "index.json").read_text("utf-8"))
     except (OSError, ValueError):
         brackets = None
-    tables = load_tables(args.districts or default_tables())
+    tables = load_tables(args.districts or default_tables(args.shell.parent / "data" / "geo" / "districts.json"))
+    if tables is None:
+        print("District tables missing: no county pages, and district pages without their counties", file=sys.stderr, flush=True)
     groups += write_county_pages(snapshot, reviews, roster, tables, brackets,
                                  args.share or args.snapshot.parent / "share", args.site, shell, changed)
     groups += write_district_pages(snapshot, roster, tables, args.share or args.snapshot.parent / "share", args.site,

@@ -2,6 +2,8 @@
 its legislators; counties no bill names or reaches are noindex and left out of the sitemap."""
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -57,6 +59,28 @@ class Slugs(unittest.TestCase):
         self.assertEqual(len({c.county_slug(n) for n in tables['counties']}), 254)
         self.assertIsNone(c.load_tables(None))
         self.assertIsNone(c.load_tables(ROOT / 'missing.json'))
+
+    def test_the_data_run_finds_the_tables_from_the_code_the_server_unpacks(self):
+        # texas-bill-data unpacks scripts/ and data/census only; the tables come from the published release.
+        with tempfile.TemporaryDirectory() as tmp:
+            code, current, live = Path(tmp) / 'code', Path(tmp) / 'current', Path(tmp) / 'live'
+            shutil.copytree(ROOT / 'scripts', code / 'scripts', ignore=shutil.ignore_patterns('__pycache__', 'og_art'))
+            shutil.copytree(ROOT / 'data/census', code / 'data/census')
+            (current / 'data/geo').mkdir(parents=True)
+            shutil.copy(ROOT / 'data/geo/districts.json', current / 'data/geo/districts.json')
+            (current / 'shell.html').write_text(SHELL, encoding='utf-8')
+            live.mkdir()
+            (live / 'bills.json').write_text(json.dumps(SNAPSHOT), encoding='utf-8')
+            run = subprocess.run([sys.executable, str(code / 'scripts/build_feeds.py'), '--snapshot', str(live / 'bills.json'),
+                                  '--out', str(live / 'feeds'), '--shell', str(current / 'shell.html'), '--no-indexnow'],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(len(list((live / 'share/county').glob('*.html'))), 254)
+            self.assertIn(f'{SITE}county/fort-bend', (live / 'sitemaps/groups.xml').read_text(encoding='utf-8'))
+            (current / 'data/geo/districts.json').unlink()
+            run = subprocess.run(run.args, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn('District tables missing', run.stderr)
 
 
 class Matching(unittest.TestCase):

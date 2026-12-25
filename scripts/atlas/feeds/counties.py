@@ -30,8 +30,11 @@ BRACKET_STATUS = ("new", "changed")  # The bill's own limits; "existing" ones ar
 ROBOTS_THIN = "noindex, follow"
 
 
-def default_tables() -> Path:
-    return REPO_ROOT / "data" / "geo" / "districts.json"
+def default_tables(published: Path | None = None) -> Path:
+    """data/geo/districts.json beside scripts/, else the copy the deployer publishes with every release. The server's
+    data job unpacks only scripts/ and data/census, so without the second path no county page was ever written there."""
+    own = REPO_ROOT / "data" / "geo" / "districts.json"
+    return published if published and not own.is_file() and published.is_file() else own
 
 
 def load_tables(path: Path | None) -> dict | None:
