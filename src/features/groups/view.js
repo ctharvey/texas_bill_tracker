@@ -5,6 +5,8 @@ import {billRow, billRows} from '../bills/row.js';
 import {agencyName} from '../../core/labels.js';
 import {AGENCY_NAME} from '../../taxonomy.js';
 import {buildUrl} from '../../prefs.js';
+import {guidesForTopic} from '../guides/model.js';
+import {guideLinks} from '../guides/view.js';
 import {agencyBills, topicName, topicBills} from './model.js';
 
 const known = id => Boolean(id && (AGENCY_NAME[id] || state.luna?.agencies?.[id]));
@@ -29,5 +31,6 @@ export function agencyMarkup() {
 export function topicMarkup() {
   const name = topicName(state.topicSlug);
   if (!name) return `${head('TOPIC', 'Topic not found')}<div class="info-callout callout-warn" data-not-found>No policy topic matches ${state.topicSlug ? `<strong>${esc(state.topicSlug)}</strong>` : 'this address'}. Browse topics in the <a class="text-link" href="/explorer" data-view="all">Bill explorer</a>.</div>`;
-  return `${head('TOPIC', name)}${body(topicBills(state.bills, name), buildUrl('all', {topic: name}), 'topic')}`;
+  const guides = guidesForTopic(state.topicSlug).map(g => `<p class="guide-link">Guide: ${guideLinks([g])[0]}. ${esc(g.summary)}</p>`).join('');
+  return `${head('TOPIC', name)}${guides}${body(topicBills(state.bills, name), buildUrl('all', {topic: name}), 'topic')}`;
 }

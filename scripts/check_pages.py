@@ -133,6 +133,7 @@ EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation",
                "counties": ("CollectionPage", "BreadcrumbList"), "county": ("CollectionPage", "BreadcrumbList"),
                "districts": ("CollectionPage", "BreadcrumbList"), "district": ("CollectionPage", "BreadcrumbList"),
                "week": ("CollectionPage", "BreadcrumbList"), "articles": ("Article", "BreadcrumbList"),
+               "guide": ("CollectionPage", "BreadcrumbList"),
                "": ("WebSite",)}
 
 
@@ -295,6 +296,8 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
         return f"{site}week/{parts[1]}"
     if len(parts) == 2 and parts[0] == "articles" and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", parts[1]):  # #53.
         return f"{site}articles/{parts[1]}"
+    if len(parts) == 2 and parts[0] == "guide" and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", parts[1]):
+        return f"{site}guide/{parts[1]}"
     if rel == "law/index":
         return f"{site}law"
     if len(parts) == 2 and parts[0] == "law" and re.fullmatch(r"[A-Z]{2}", parts[1]):  # A code page.

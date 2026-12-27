@@ -34,6 +34,7 @@ export const ROUTES = [
   {view: 'district', pattern: '/district/<chamber>/<n>', match: '^/district/(house/([1-9]|[1-9][0-9]|1[0-4][0-9]|150)|senate/([1-9]|[12][0-9]|3[01]))$', indexable: true, description: 'A Texas House or Senate district: who represents it in the 90th Legislature, the counties it covers, and their bills.'},
   {view: 'week', pattern: '/week/<Monday>', match: '^/week/20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', indexable: true, description: 'One week at the Texas Legislature: every bill filed and every bill that moved, grouped by topic.'},
   {view: 'article', pattern: '/articles/<slug>', match: '^/articles/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'A plain-language article on Texas bills in the 90th Legislature, with links to each bill it covers.'},
+  {view: 'guide', pattern: '/guide/<slug>', match: '^/guide/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'Every Texas bill in the 90th Legislature on one issue, grouped by what it would do.'},
   {view: 'member', pattern: '/member/<code>/<name-slug>', match: '^/member/A[0-9]{3,5}(/[a-z0-9-]{1,60})?$', indexable: true, description: 'A member of the 90th Texas Legislature and the bills they filed.'},
 ];
 

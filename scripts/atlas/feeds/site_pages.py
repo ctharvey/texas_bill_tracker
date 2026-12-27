@@ -14,6 +14,7 @@ from atlas.feeds.site import (
 )
 from atlas.feeds.write import _write_page
 from atlas.feeds.members import MEMBER_CAPTION_MAX
+from atlas.feeds.guides import guide_entries
 
 
 # Topic and agency pages (SEO chunk 5 phase 2): live/share/topic/<slug>.html and live/share/agency/<id>.html, served at
@@ -64,7 +65,7 @@ def bill_groups(data: dict | None) -> dict[str, list[tuple[str, str, str]]]:
 
 
 def group_page(kind: str, key: str, name: str, bill_ids: list[str], by_id: dict[str, dict], shell: str,
-               site: str = SITE) -> str:
+               site: str = SITE, guides: list[dict] | None = None) -> str:
     """One topic's or agency's page inside the site shell: the bills in it, newest action first (the agent's order),
     the 100 most recent listed and the rest one link away in the explorer."""
     from urllib.parse import quote
@@ -98,6 +99,9 @@ def group_page(kind: str, key: str, name: str, bill_ids: list[str], by_id: dict[
     head = page_head.head_html(title=title, description=description, url=url, image=f"{site}{SITE_CARD}",
                                jsonld=(page, trail))
     body = [f"<h1>{escape(name)}</h1>", f"<p>{escape(lead)}</p>"]
+    if kind == "topic":
+        body += [f'<p class="guide-link">Guide: <a href="{a(f"{site}guide/{g["slug"]}")}">{escape(g["title"])}</a>. '
+                 f'{escape(g["summary"])}</p>' for g in guides or [] if g["topic"]["slug"] == key]
     if kind == "agency":
         body.append("<p>These are possible effects, not confirmed legal obligations.</p>")
     body.append(f"<p>{escape(_GROUP_SOURCE)}</p>")
@@ -126,6 +130,7 @@ def write_group_pages(data: dict | None, snapshot: dict, share_dir: Path, site: 
     if shell is None or data is None:
         return []
     by_id = {b["id"]: b for b in snapshot.get("bills") or [] if isinstance(b, dict) and BILL_ID.fullmatch(str(b.get("id", "")))}
+    guides = guide_entries(data)
     paths = []
     for kind in ("topic", "agency"):
         entries = _group_entries(data, kind)
@@ -136,7 +141,7 @@ def write_group_pages(data: dict | None, snapshot: dict, share_dir: Path, site: 
         keep = set()
         for key, name, bill_ids in entries:
             keep.add(f"{key}.html")
-            _write_page(folder / f"{key}.html", group_page(kind, key, name, bill_ids, by_id, shell, site),
+            _write_page(folder / f"{key}.html", group_page(kind, key, name, bill_ids, by_id, shell, site, guides),
                         f"{kind}/{key}", changed)
             paths.append(f"{kind}/{key}")
         pattern = TOPIC_SLUG if kind == "topic" else AGENCY_ID

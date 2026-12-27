@@ -681,6 +681,14 @@ mark.law-in{background:var(--teal-soft);color:#05504e;text-decoration:underline;
 .article-meta{margin:0;color:var(--muted)}.article-ai{margin:10px 0;font-size:var(--fs-sm);line-height:1.55;color:var(--muted)}.article-summary{font-size:var(--fs-lg);font-weight:600;line-height:1.55;margin:14px 0 0}
 .article-body{font-size:var(--fs-md);line-height:1.7}.article-body h3{font:var(--head-weight) 17px var(--font-head);margin:26px 0 6px}.article-body h4{font:var(--head-weight) var(--fs-lg) var(--font-head);margin:20px 0 4px}
 .article-body ul{padding-left:22px}.article-body li+li{margin-top:4px}.article-foot{margin:26px 0 0;font-size:var(--fs-sm)}
+.guide-topic{margin:12px 0 0;font-size:var(--fs-sm);color:var(--muted)}
+.guide-group{margin:22px 0 0}.guide-group>h2{font:var(--head-weight) var(--fs-lg) var(--font-head);margin:0 0 6px}.guide-group>p{margin:0 0 8px;font-size:var(--fs-sm);line-height:1.55;color:var(--muted)}
+.guide-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.guide-list>li{background:var(--surface);border:1px solid var(--line);border-radius:calc(10px*var(--rs));padding:12px 16px}
+.guide-bill{margin:0;font-size:var(--fs-xs);line-height:1.55;color:var(--muted)}
+.guide-says{margin:0;font-size:var(--fs-sm);line-height:1.55}.guide-bill+.guide-says{margin-top:6px}
+.guide-foot{margin:26px 0 0;font-size:var(--fs-sm)}
+.guide-link{margin:10px 0 0;font-size:var(--fs-sm);color:var(--muted)}
 
 /* -- Explorer, continued (these rules must follow the ones above) -- */
 .related-section .review-chips+p{margin-top:8px}

@@ -88,8 +88,15 @@ between files without reinstalling units. A push that changes a job's code or in
 - Article pages (#53, `scripts/atlas/feeds/articles.py`, with the shell): `live/share/articles.html` and
   `live/share/articles/<slug>.html` from the `articles` list in the agent build's `data/pages.json`, whose bodies the app's
   own renderer drew. A new article shows here after the next agent build and the data run that follows it.
+- Issue guide pages (`scripts/atlas/feeds/guides.py`, with the shell): `live/share/guide/<slug>.html` (`/guide/data-centers`)
+  from the agent build's `guides` list in `data/pages.json`, whose bodies the app's `guideMarkup()` draws, and listed in the
+  groups sitemap; bill pages and topic pages link to them, and a guide no longer listed loses its page. The list is `GUIDES`
+  in `src/guides/index.js`, edited by hand: a new guide is a new entry, whose shape `tests/guides.test.mjs` checks. To add a
+  bill, put it in a group entry, or under `excluded` with a reason, and update `reviewed` after checking the text. The agent
+  build warns about bills that carry the guide's subject but are neither listed nor excluded (it never adds them), and about
+  guides with problems, which it leaves out.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
-  laws list sections and chapters, groups list topics, agencies and bill-number pages, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
+  laws list sections and chapters, groups list topics, agencies, bill-number pages and guides, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
   data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
   and bill-number pages by their own bills, home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
 - Status badges `live/badge/<ID>.svg` (`scripts/atlas/feeds/badges.py`, written quietly after the share pages): a

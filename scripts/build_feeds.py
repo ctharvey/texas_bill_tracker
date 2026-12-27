@@ -30,6 +30,7 @@ from atlas.feeds.counties import default_tables, load_tables, write_county_pages
 from atlas.feeds.districts import write_district_pages
 from atlas.feeds.weeks import write_week_pages
 from atlas.feeds.articles import write_article_pages
+from atlas.feeds.guides import bill_guides, write_guide_pages
 from atlas.feeds.sitemaps import write_api_docs, write_sitemaps
 from atlas.feeds.badges import write_badges
 
@@ -113,7 +114,8 @@ def main() -> int:
                                                     headlines, load_rendered(og_dir / "rendered.json"), text_dir, changed,
                                                     shell, bill_groups(site_pages) if shell else None,
                                                     roster if shell else None,
-                                                    bill_law_links(statute_index) if shell else None)
+                                                    bill_law_links(statute_index) if shell else None,
+                                                    bill_guides(site_pages) if shell else None)
     print(f"Share pages: {written} written, {unchanged} unchanged, {removed} removed", flush=True)
     write_api_docs(args.snapshot.parent)
     # Status badges (live/badge/<ID>.svg), quiet so the golden stdout keeps its lines.
@@ -163,6 +165,7 @@ def main() -> int:
     # After the weeks, which the articles page lists.
     groups += write_article_pages(site_pages, args.snapshot.parent, args.share or args.snapshot.parent / "share",
                                   args.site, shell, changed)
+    groups += write_guide_pages(site_pages, args.share or args.snapshot.parent / "share", args.site, shell, changed)
     write_sitemaps(args.sitemap or args.snapshot.parent / "sitemap.xml", snapshot, args.site, law_keys, members, groups,
                    reviews, statute_index, args.snapshot.parent / "law", roster, site_pages)
     if not args.no_indexnow and args.site == SITE and args.snapshot == LIVE_SNAPSHOT:

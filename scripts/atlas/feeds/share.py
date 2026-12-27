@@ -173,12 +173,14 @@ def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bo
 def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, str] | None, in_app: bool = False,
                groups: list[tuple[str, str, str]] | None = None,
                member_paths: dict[tuple[str, str], str] | None = None,
-               laws: list[tuple[str, str, str]] | None = None) -> str:
+               laws: list[tuple[str, str, str]] | None = None,
+               guides: list[tuple[str, str]] | None = None) -> str:
     """The share page's visible content: the official record, a labelled AI line, the start of the bill text, links.
     in_app: the page is inside the site shell, where the app takes it over, so it has no "Open in" link.
     groups: (kind, key, name) of the topic and agency pages that list this bill (bill_groups), linked when given.
     member_paths: (field, name) -> member page path (bill_member_paths); laws: (url path, label, kind) of the law
-    pages this bill changes (bill_law_links), listed up to BILL_LAWS_MAX."""
+    pages this bill changes (bill_law_links), listed up to BILL_LAWS_MAX. guides: (slug, title) of the guides listing
+    this bill (bill_guides), linked when given."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     official = f"https://capitol.texas.gov/BillLookup/History.aspx?LegSess=90R&Bill={bill_id}"
@@ -209,6 +211,8 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         found = [f'<a href="{a(f"{site}{k}/{key}")}">{escape(name)}</a>' for k, key, name in groups or [] if k == kind]
         if found:
             out.append(f"<p><strong>{label}:</strong> {', '.join(found)}. From AI review or caption rules.</p>")
+    for slug, title in guides or []:
+        out.append(f'<p class="guide-link">Part of the guide <a href="{a(f"{site}guide/{slug}")}">{escape(title)}</a></p>')
     if laws:
         items = "\n".join(f'<li>{escape(kind)} <a href="{a(f"{site}{path}")}">{escape(label)}</a></li>'
                           for path, label, kind in laws[:BILL_LAWS_MAX])
@@ -241,7 +245,8 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
                text: tuple[dict, str] | None = None, shell: str | None = None,
                groups: list[tuple[str, str, str]] | None = None,
                member_paths: dict[tuple[str, str], str] | None = None,
-               laws: list[tuple[str, str, str]] | None = None) -> str:
+               laws: list[tuple[str, str, str]] | None = None,
+               guides: list[tuple[str, str]] | None = None) -> str:
     """The page at /bill/<ID>, served to everyone. With the deployed shell (scripts/pages.py) it is the whole site page
     and the app takes it over in place. Without one (no release has published it yet) it is the standalone page, whose
     script sends people to the app at the site root and lets crawlers stay."""
@@ -269,7 +274,7 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     if shell is not None:
         # The shell's head slot also holds the site icons, so the page brings its own.
         head = page_head.head_html(**head_args, links=(markdown,))
-        content = f'\n<article class="bill-page static-page" aria-label="Bill details">\n{share_body(bill, site, headline, text, True, groups, member_paths, laws)}\n</article>\n'
+        content = f'\n<article class="bill-page static-page" aria-label="Bill details">\n{share_body(bill, site, headline, text, True, groups, member_paths, laws, guides)}\n</article>\n'
         # page-version covers only this bill's part, so a new shell alone is not a change to submit to IndexNow.
         version = hashlib.sha256((head + content).encode()).hexdigest()[:12]
         return pages.render_page(shell, head=f'{head}<meta name="page-version" content="{version}">',
@@ -466,12 +471,13 @@ def write_share_pages(snapshot: dict, out_dir: Path, site: str = SITE, headlines
                       changed: list[str] | None = None, shell: str | None = None,
                       groups: dict[str, list[tuple[str, str, str]]] | None = None,
                       roster: dict | None = None,
-                      laws: dict[str, list[tuple[str, str, str]]] | None = None) -> tuple[int, int, int]:
+                      laws: dict[str, list[tuple[str, str, str]]] | None = None,
+                      guides: dict[str, list[tuple[str, str]]] | None = None) -> tuple[int, int, int]:
     """One share page per bill, rewritten only when it changes; pages for bills no longer in the snapshot removed.
     With text_dir the page shows the start of the bill's latest text; with shell it is built inside the site shell.
     Rewritten pages ("bill/<ID>") are added to `changed`, except pages whose own part (page-version) is unchanged: a
     new shell rewrites every page, but no bill changed. roster links the names it resolves to member pages; laws
-    (bill_law_links) lists the law pages each bill changes."""
+    (bill_law_links) lists the law pages each bill changes; guides (bill_guides) links the guides listing each bill."""
     out_dir.mkdir(parents=True, exist_ok=True)
     headlines, rendered, keep = headlines or {}, rendered or {}, set()
     written = unchanged = removed = 0
@@ -483,7 +489,7 @@ def write_share_pages(snapshot: dict, out_dir: Path, site: str = SITE, headlines
         path = out_dir / f"{bill['id']}.html"
         page = share_page(bill, site, headlines.get(bill["id"]), rendered.get(bill["id"]), text, shell,
                           (groups or {}).get(bill["id"]), bill_member_paths(bill, roster) if roster else None,
-                          (laws or {}).get(bill["id"]))
+                          (laws or {}).get(bill["id"]), (guides or {}).get(bill["id"]))
         if _write_page(path, page, f"bill/{bill['id']}", changed):
             written += 1
         else:

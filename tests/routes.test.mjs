@@ -10,7 +10,7 @@ function reread(url) {
   return parseLocation(u.pathname, u.hash, u.search);
 }
 
-const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, billrange: {range: 'HB-1000'}, county: {county: 'fort-bend'}, week: {week: '2027-01-11'}, district: {district: 'house-6'}, article: {article: 'hb1285-flood-disclosures-home-sales'}};
+const KEYS = {bill: {bill: 'HB5'}, statute: {statute: 'PE 46.06'}, member: {member: 'A4395'}, agency: {agency: 'tceq'}, topic: {topic: 'energy-and-utilities'}, lawcode: {lawCode: 'PE'}, billrange: {range: 'HB-1000'}, county: {county: 'fort-bend'}, week: {week: '2027-01-11'}, district: {district: 'house-6'}, article: {article: 'hb1285-flood-disclosures-home-sales'}, guide: {guide: 'data-centers'}};
 
 test('every view has exactly one route, and fixed paths are unique', () => {
   assert.deepEqual([...ROUTES.map(r => r.view)].sort(), [...VIEWS].sort());
@@ -91,12 +91,12 @@ test('every old #view link opens the same view as its path', () => {
   const old = {home: '', today: '#today', all: '#all?topic=Water&sort=latest', local: '#local', watchlist: '#watchlist?party=D',
     following: '#following', agencies: '#agencies', review: '#review', method: '#method', saving: '#saving', export: '#export',
     data: '#data', bill: '#bill?id=hb5', statute: '#statute?law=PE&sec=46.06', member: '#member?code=A4395', agency: '#agency?id=tceq', topic: '#topic?slug=energy-and-utilities',
-    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority', bills: '#bills', billrange: '#billrange?type=HB&start=1000', counties: '#counties', county: '#county?county=fort-bend', districts: '#districts', district: '#district?district=senate-18', week: '#week?week=2027-01-11', articles: '#articles', article: '#article?slug=hb1285-flood-disclosures-home-sales'};
+    laws: '#laws', lawcode: '#lawcode?law=PE', priority: '#priority', bills: '#bills', billrange: '#billrange?type=HB&start=1000', counties: '#counties', county: '#county?county=fort-bend', districts: '#districts', district: '#district?district=senate-18', week: '#week?week=2027-01-11', articles: '#articles', article: '#article?slug=hb1285-flood-disclosures-home-sales', guide: '#guide?slug=data-centers'};
   assert.deepEqual(Object.keys(old).sort(), [...VIEWS].sort());
   for (const [view, hash] of Object.entries(old)) {
     const p = parseLocation('/', hash);
     assert.equal(p.view, view, hash);
-    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, range: p.range, county: p.county, district: p.district, week: p.week, article: p.article});
+    const url = buildUrl(p.view, p.filters, {bill: p.bill, statute: p.statute, member: p.member, agency: p.agency, topic: p.topic, lawCode: p.lawCode, range: p.range, county: p.county, district: p.district, week: p.week, article: p.article, guide: p.guide});
     assert.ok(!url.startsWith('/#'), `${hash} -> ${url}`);
     assert.deepEqual(reread(url), p, `${hash} -> ${url}`);
   }
@@ -199,7 +199,7 @@ test('public/routes.json is the route table, and each route matches exactly the 
     billrange: [{range: 'HB-1000'}, {range: 'HB-1'}, {range: 'SJR-100'}], county: [{county: 'harris'}, {county: 'fort-bend'}],
     week: [{week: '2026-11-09'}, {week: '2027-01-11'}, {week: '2027-05-31'}],
     district: [{district: 'house-1'}, {district: 'house-150'}, {district: 'house-99'}, {district: 'senate-31'}, {district: 'senate-9'}],
-    article: [{article: 'hb1285-flood-disclosures-home-sales'}, {article: 'a'}]};
+    article: [{article: 'hb1285-flood-disclosures-home-sales'}, {article: 'a'}], guide: [{guide: 'data-centers'}, {guide: 'a'}]};
   for (const view of VIEWS) for (const options of samples[view] || [{}]) {
     const path = buildUrl(view, {}, options).split(/[?#]/)[0];
     assert.deepEqual(matchers.filter(([, re]) => re.test(path)).map(([v]) => v), [view], path);

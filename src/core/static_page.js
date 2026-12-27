@@ -29,6 +29,7 @@ export function parseStaticView(value){
   if(kind==='county')return COUNTY.test(key)?{kind,key}:null;
   if(kind==='district')return DISTRICT.test(key)?{kind,key}:null;
   if(kind==='article')return TOPIC_SLUG.test(key)?{kind,key}:null;  // The same shape as a topic's.
+  if(kind==='guide')return TOPIC_SLUG.test(key)?{kind,key}:null;
   if(kind==='week')return WEEK.test(key)?{kind,key}:null;
   if(kind==='law'||kind==='chapter')return key?{kind,key}:null;
   return null;
@@ -46,6 +47,7 @@ export function staticMatches(sv,p){
   if(sv.kind==='county')return p.view==='county'&&p.county===sv.key;
   if(sv.kind==='district')return p.view==='district'&&p.district===sv.key;
   if(sv.kind==='article')return p.view==='article'&&p.article===sv.key;
+  if(sv.kind==='guide')return p.view==='guide'&&p.guide===sv.key;
   if(sv.kind==='week')return p.view==='week'&&p.week===sv.key;
   return p.statute===sv.key;
 }
