@@ -71,6 +71,25 @@ test('a filed bill of this session links to its page', () => {
   assert.match(html, /<a class="text-link" href="\/bill\/HB1">HB 1<\/a> is filed/);
 });
 
+test('once one list is out, it is dated and cited, and the others say they are not announced', () => {
+  const lists = PRIORITY_SESSIONS[0].lists;
+  const saved = {...lists};
+  const empty = {announced: null, sources: [], items: []};
+  Object.assign(lists, {speaker: empty, governor: empty, ltgov: {announced: '2027-01-29',
+    sources: [{title: 'Sample', date: '2027-01-29', url: 'https://www.ltgov.texas.gov/x'}],
+    items: [{bill: 'SB1', label: 'One'}, {bill: 'SB2', label: 'Two'}, {label: 'Three'}]}});
+  try {
+    const html = withBills([{id: 'SB1'}], priorityMarkup);
+    assert.doesNotMatch(html, /data-priority-state="not-announced"/);
+    assert.match(html, /Announced Jan 29, 2027/);
+    assert.equal(html.match(/Not yet announced/g).length, 2);
+    assert.match(html, /href="\/bill\/SB1">SB 1<\/a><\/strong><span>One<\/span>/);
+    assert.match(html, /<strong>SB 2<\/strong><span>Two <small>\(not filed yet\)<\/small>/);
+    assert.match(html, /<li>Three<\/li>/);
+    assert.match(html, /href="https:\/\/www\.ltgov\.texas\.gov\/x"/);
+  } finally { Object.assign(lists, saved); }
+});
+
 test('the page has its own address and static copy', () => {
   assert.equal(buildUrl('priority', {}), '/priority-bills');
   assert.equal(parseLocation('/priority-bills', '').view, 'priority');

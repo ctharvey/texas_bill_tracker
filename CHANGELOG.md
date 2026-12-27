@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-27
+- Priority bills page redesign: each session is one full-width frame with a section per list, instead of narrow separate cards. Bill numbers have their own column (no more "1. SB 1"), lists run in two columns on wide screens and one on phones, sources sit on their own lines, and "Not yet announced" shows beside a list only once another list is out. What each list is gets explained once, under the current session. The lists themselves are unchanged.
+
 ## 2026-12-26
 - Issue guide pages: `/guide/<slug>` lists the bills on one subject, grouped by what it would do, with a neutral description for each group and bill. The first is `/guide/data-centers` (30 bills on data centers: sales tax exemptions, local incentives, permits, public disclosure, water and cooling, and electricity costs), linked from each bill's page and from its topic page. The guides are edited by hand in `src/guides/index.js`; the agent build draws each body with the app's own renderer (`guidePages` in `scripts/build_agent.mjs`) into `data/pages.json`, and the data run writes the pages inside the site shell (`scripts/atlas/feeds/guides.py`), listed in the groups sitemap and IndexNow. Needs the gateway's `/guide/<slug>` route (cth.hosting) BEFORE this is released.
 
