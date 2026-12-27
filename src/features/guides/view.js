@@ -62,8 +62,8 @@ function topicLine(guide) {
 // What the page covers, how fresh it is, and the bills left off on purpose.
 function callout(guide) {
   const sentences = [
-    `This page lists the bills the Texas Legislature files under the subject "${esc(guide.subject)}".`,
-    `Each description covers the bill as filed and was last checked on ${esc(dateText(guide.reviewed))}; a bill can change after that.`,
+    `This page lists the bills the Texas Legislature files under the subject "${esc(guide.subject)}" as of ${esc(dateText(guide.reviewed))}.`,
+    `Each description covers the bill as filed and was last checked that day; a bill can change after that.`,
     'The status beside each bill comes from the latest official data.',
   ];
   for (const entry of Array.isArray(guide.excluded) ? guide.excluded : [])

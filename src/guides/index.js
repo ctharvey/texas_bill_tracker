@@ -16,7 +16,7 @@ export const GUIDES = [
   {
     slug: 'data-centers',
     title: 'Texas data center bills in the 2027 session',
-    summary: 'Every data center bill filed for the 2027 Texas session, grouped by what it would do: sales tax exemptions, local incentives, permits, public disclosure, water and electricity costs.',
+    summary: 'Data center bills filed for the 2027 Texas session, grouped by what it would do: sales tax exemptions, local incentives, permits, public disclosure, water and electricity costs.',
     subject: 'Data Centers',
     topic: 'data-centers',
     reviewed: '2026-12-26',

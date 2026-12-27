@@ -198,7 +198,7 @@ test('the guide body links its topic page and each bill page, and escapes the gu
     excluded: [{bill: 'HB1', reason: '<b>left off</b>'}]};
   const html = withBills([bill('HB167', 'HB <167>', {author: '<b>Doe</b>'})], () => guideMarkup(g));
   assert.doesNotMatch(html, /<b>|<i>|<script>/);
-  assert.match(html, /subject "Data &lt;Centers&gt;"\./);
+  assert.match(html, /subject "Data &lt;Centers&gt;" as of /);
   assert.match(html, /&lt;b&gt;B&lt;\/b&gt;/);
   assert.match(html, /by &lt;b&gt;Doe&lt;\/b&gt;/);
   assert.match(html, /&lt;b&gt;left off&lt;\/b&gt;/);
@@ -214,8 +214,8 @@ test('the real guide lists each of its 30 bills once, with its review date, subj
     assert.equal(html.match(new RegExp(`\\b${number}\\b`, 'g'))?.length, 1, number);
   }
   assert.equal(html.match(/\(no current record\)/g).length, 30);
-  assert.match(html, /last checked on Dec 26, 2026/);
-  assert.match(html, /files under the subject "Data Centers"\./);
+  assert.match(html, /as of Dec 26, 2026\./);
+  assert.match(html, /files under the subject "Data Centers" as of /);
   assert.match(html, /<p class="article-ai"><span class="ai-badge">AI<\/span> The groups and descriptions on this page were written by an AI model/);
   assert.match(html, /30 bills listed\./);
   assert.match(html, /<a class="text-link" href="\/topic\/data-centers">See the topic page<\/a>/);
