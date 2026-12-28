@@ -41,6 +41,9 @@ class Units(unittest.TestCase):
         self.assertIn('-s "$RUNTIME_DIRECTORY/failures"', starts[2])
         self.assertIn('exit 1', starts[2])
 
+    def test_data_unit_caps_memory(self):
+        self.assertIn(('MemoryMax', '2G'), directives(SCRIPTS / 'texas-bill-data.service'))
+
 
 if __name__ == '__main__':
     unittest.main()

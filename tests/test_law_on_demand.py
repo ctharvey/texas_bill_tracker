@@ -1,5 +1,6 @@
 """Law sections and chapters with no static page, rendered on request by the sync service (law_on_demand.py):
-noindex, self canonical, current text, a real 404 for keys not in the law copy."""
+noindex (except the search codes' sections, #60), self canonical, current text, a real 404 for keys not in the law
+copy."""
 import http.client
 import json
 from pathlib import Path
@@ -56,6 +57,98 @@ class Fixture(unittest.TestCase):
         return status, headers, body.decode('utf-8')
 
 
+def write_versions(law: Path) -> None:
+    """Health and Safety Code chapter 491 three times (491, 491.v2, 491.v3, as the live copy keeps chapters separate
+    bills enacted with one number) and Alcoholic Beverage Code 43.01 twice in one chapter (#21)."""
+    chapters = {
+        ('HS', '491'): ('CHAPTER 491. IBOGAINE TREATMENT', [('491.001', 'DEFINITIONS.', 'Ibogaine means a drug.')]),
+        ('HS', '491.v2'): ('CHAPTER 491. PATIENT ACCESS TO INVESTIGATIONAL SUN PROTECTION PRODUCTS',
+                           [('491.001', 'DEFINITIONS.', 'Sun protection product means a lotion.'),
+                            ('491.009', 'RULES.', 'The executive commissioner may adopt rules.')]),
+        ('HS', '491.v3'): ('CHAPTER 491. ACCESS TO INDIVIDUALIZED INVESTIGATIONAL TREATMENTS',
+                           [('491.001', 'DEFINITIONS.', 'Individualized treatment means a drug made for one patient.')]),
+        ('AL', '43'): ('CHAPTER 43. GENERAL PROVISIONS',
+                       [('43.01', 'SALES BY PERMITTEE.', 'A permittee may sell wine.'),
+                        ('43.01', 'DELIVERY HOURS.', 'A permittee may deliver beer before noon.')]),
+    }
+    codes = {}
+    for (code, number), (heading, sections) in chapters.items():
+        (law / code).mkdir(exist_ok=True)
+        body = f"# {code}, {heading}\n\n{heading}\n\n" + "".join(
+            f"## Sec. {sid}. {title} {text}\n\n" for sid, title, text in sections)
+        (law / code / f"{number}.md").write_text(body, "utf-8")
+        codes.setdefault(code, {})[number] = {"heading": heading, "file": f"{code}/{number}.md", "sha256": "b" * 64,
+                                              "sections": [[sid, f"Sec. {sid}. {title}"] for sid, title, _ in sections]}
+    for code, entries in codes.items():
+        (law / code / "index.json").write_text(json.dumps({"code": code, "chapters": entries}), "utf-8")
+    top = json.loads((law / "index.json").read_text("utf-8"))
+    top["codes"].update({"HS": {"name": "Health and Safety Code"}, "AL": {"name": "Alcoholic Beverage Code"}})
+    (law / "index.json").write_text(json.dumps(top), "utf-8")
+
+
+class Versions(Fixture):
+    """Several laws gave one number to different sections or chapters (#21): every version is shown."""
+
+    def setUp(self):
+        super().setUp()
+        write_versions(self.law)
+
+    def test_a_section_in_every_version_of_its_chapter_shows_each_with_its_chapter_heading(self):
+        status, _headers, page = self.get('/law/HS/491.001')
+        self.assertEqual(status, 200)
+        body = content(page)
+        self.assertIn('<h2>Current law: 3 versions</h2>', body)
+        self.assertIn('without saying which version they change', body)
+        for name, text in [('Chapter 491: Ibogaine Treatment', 'Ibogaine means a drug.'),
+                           ('Chapter 491: Patient Access to Investigational Sun Protection Products',
+                            'Sun protection product means a lotion.'),
+                           ('Chapter 491: Access to Individualized Investigational Treatments',
+                            'Individualized treatment means a drug made for one patient.')]:
+            self.assertIn(f'<h3>{name}</h3>', body)
+            self.assertIn(text, body)
+        self.assertLess(body.index('Ibogaine means'), body.index('Sun protection product'))
+        self.assertIn('href="https://billatlas.org/live/law/HS/491.v2.md"', body)
+
+    def test_a_section_only_a_later_version_has_opens_with_its_own_text(self):
+        status, _headers, page = self.get('/law/HS/491.009')
+        self.assertEqual(status, 200)
+        body = content(page)
+        self.assertIn('The executive commissioner may adopt rules.', body)
+        self.assertIn('<h2>Current law</h2>', body)
+        self.assertNotIn('versions', body.split('<h2>Links</h2>')[0].split('<h2>Current law</h2>')[1])
+
+    def test_one_number_twice_in_a_chapter_shows_both_as_versions(self):
+        _status, _headers, page = self.get('/law/AL/43.01')
+        body = content(page)
+        self.assertIn('<h2>Current law: 2 versions</h2>', body)
+        self.assertIn('<h3>Version 1</h3>', body)
+        self.assertIn('<h3>Version 2</h3>', body)
+        first, second = body.split('<h3>Version 2</h3>')
+        self.assertIn('A permittee may sell wine.', first)
+        self.assertNotIn('before noon', first)
+        self.assertIn('A permittee may deliver beer before noon.', second)
+
+    def test_a_chapter_page_lists_every_version_and_its_sections(self):
+        _status, _headers, page = self.get('/law/HS/491')
+        body = content(page)
+        self.assertIn('<h3>Chapter 491 · 3 versions in current law</h3>', body)
+        self.assertIn('<h4>Version 1: Ibogaine Treatment</h4>', body)
+        self.assertIn('<h4>Version 2: Patient Access to Investigational Sun Protection Products</h4>', body)
+        self.assertIn('<h4>Version 3: Access to Individualized Investigational Treatments</h4>', body)
+        self.assertIn('<a href="https://billatlas.org/law/HS/491.009">§ 491.009</a>', body)
+        self.assertNotIn('<h3>Sections in this chapter</h3>', body)
+
+    def test_version_addresses_stay_internal(self):
+        status, _headers, _page = self.get('/law/HS/491.v2')
+        self.assertEqual(status, 404)
+
+    def test_a_chapter_with_one_version_is_unchanged(self):
+        _status, _headers, page = self.get('/law/GV/403')
+        self.assertNotIn('versions in current law', content(page))
+        _status, _headers, page = self.get('/law/GV/2271.001')
+        self.assertIn('<h2>Current law</h2>', content(page))
+
+
 class SectionPages(Fixture):
     def test_an_untouched_section_has_its_own_head_and_current_text(self):
         status, headers, page = self.get('/law/GV/2271.001')
@@ -63,7 +156,7 @@ class SectionPages(Fixture):
         self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
         self.assertEqual(headers['X-Robots-Tag'], 'noindex, follow')
         self.assertEqual(headers['Cache-Control'], 'no-cache')
-        self.assertIn('<title>Government Code § 2271.001: DEFINITIONS · Texas Bill Atlas</title>', head(page))
+        self.assertIn('<title>Texas Government Code § 2271.001: Definitions · Bill Atlas</title>', head(page))
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/GV/2271.001">', head(page))
         self.assertIn('<meta name="robots" content="noindex, follow">', head(page))
         self.assertIn('<section id="dynamic-content" data-static-view="law:GV 2271.001"', page)
@@ -74,7 +167,7 @@ class SectionPages(Fixture):
         self.assertIn('<a href="https://billatlas.org/law/GV/2271">', body)  # Its chapter, rendered on request too.
         self.assertNotIn('<ul>\n\n</ul>', body)
         description = re.search(r'<meta name="description" content="([^"]*)"', page)[1]
-        self.assertTrue(description.startswith('The current text of Government Code § 2271.001.'), description)
+        self.assertTrue(description.startswith('Government Code § 2271.001: Definitions. Its current text.'), description)
 
     def test_a_section_in_the_statute_index_lists_its_bills(self):
         # Between the index update and the data run writing its page, the on-demand page says the same thing.
@@ -240,6 +333,57 @@ class Addresses(Fixture):
         with self.assertRaises(svc.Rejected) as caught:
             app.handle('GET', '/law/GV/403', {}, None, '203.0.113.9')
         self.assertEqual(caught.exception.status, 404)
+
+
+class SearchCodes(Fixture):
+    """Sections of the most-searched codes are indexable even when no bill changes them (#60); their chapters and every
+    other code stay noindex."""
+
+    def setUp(self):
+        super().setUp()
+        (self.law / 'PE').mkdir()
+        heading = 'CHAPTER 49. INTOXICATION AND ALCOHOLIC BEVERAGE OFFENSES'
+        (self.law / 'PE' / '49.md').write_text(
+            f'# Penal Code, {heading}\n\n## Sec. 49.04. DRIVING WHILE INTOXICATED. A person commits an offense if '
+            'the person is intoxicated while operating a motor vehicle in a public place.\n\n', 'utf-8')
+        (self.law / 'PE' / 'index.json').write_text(json.dumps({'code': 'PE', 'chapters': {'49': {
+            'heading': heading, 'file': 'PE/49.md', 'sha256': 'c' * 64,
+            'sections': [['49.04', 'Sec. 49.04. DRIVING WHILE INTOXICATED.']]}}}), 'utf-8')
+        top = self.law / 'index.json'
+        index = json.loads(top.read_text('utf-8'))
+        index['codes']['PE'] = {'name': 'Penal Code'}
+        top.write_text(json.dumps(index), 'utf-8')
+
+    def test_the_search_codes_start_with_the_most_searched(self):
+        self.assertEqual(lod.feeds_statutes_parse.SEARCH_CODES, ('PE', 'FA', 'TN', 'PR'))
+        self.assertIsNone(lod.section_robots('PE'))
+        self.assertEqual(lod.section_robots('GV'), 'noindex, follow')
+
+    def test_a_penal_code_section_no_bill_changes_is_indexable(self):
+        status, headers, page = self.get('/law/PE/49.04')
+        self.assertEqual(status, 200)
+        self.assertNotIn('X-Robots-Tag', headers)
+        self.assertNotIn('name="robots"', head(page))
+        self.assertIn('<link rel="canonical" href="https://billatlas.org/law/PE/49.04">', head(page))
+        self.assertIn('A person commits an offense if the person is intoxicated', content(page))
+        self.assertIn('No bill in the 90th Legislature changes this section yet', content(page))
+
+    def test_it_passes_the_crawl_checker_as_an_indexable_page(self):
+        _status, _headers, page = self.get('/law/PE/49.04')
+        found = cp.inspect(page, SITE + 'law/PE/49.04')
+        self.assertEqual(found['failures'], [])
+        self.assertNotIn('noindex', found['robots'] or '')
+
+    def test_its_chapter_and_other_codes_stay_noindex(self):
+        status, headers, page = self.get('/law/PE/49')
+        self.assertEqual((status, headers['X-Robots-Tag']), (200, 'noindex, follow'))
+        self.assertIn('<meta name="robots" content="noindex, follow">', head(page))
+        self.assertEqual(self.get('/law/GV/2271.001')[1]['X-Robots-Tag'], 'noindex, follow')
+
+    def test_a_redirect_and_a_404_are_unchanged(self):
+        self.assertEqual(self.get('/law/pe/49.04')[1]['Location'], '/law/PE/49.04')
+        status, headers, _page = self.get('/law/PE/49.99')
+        self.assertEqual((status, headers['X-Robots-Tag']), (404, 'noindex'))
 
 
 class OverHttp(Fixture):

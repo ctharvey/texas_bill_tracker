@@ -117,12 +117,14 @@ class VoteTests(SuggestionCase):
         current = topic_suggestions.scope_hash(json.loads(review.read_text('utf-8')))
         self.assertEqual({e['scope']['input_sha256'] for e in self.record()['votes'].values()}, {current})
 
-    def test_votes_asked_under_an_earlier_prompt_never_count(self):
-        # Old prompt: false, false. After a prompt change, vote 1 is due again (its request changed); the old vote 2
-        # must not pair with it, so a new true, true publishes true instead of an old false outvoting it.
-        self.answers = {1: FALSE, 2: FALSE}
+    def test_a_prompt_change_keeps_the_votes_and_never_mixes_wordings(self):
+        # Vote 1 was asked under the old wording. After a prompt change its missing votes repeat its own request, so
+        # the three answer one question; a decided bill is not asked again.
+        self.answers = {1: FALSE, 2: Err(429, 'flex_unavailable')}
         self.start()
-        self.assertFalse(self.marker()['applies'])
+        self.assertIsNone(self.marker())
+        sent, real = [], self.respond
+        self.respond = lambda bill, name, text: (sent.append(text), real(bill, name, text))[1]
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             prompt = Path(tmp) / 'scripts' / 'atlas' / 'review' / 'prompts' / 'topic_suggestions_prompt.txt'
@@ -130,12 +132,14 @@ class VoteTests(SuggestionCase):
             prompt.write_text((topic_suggestions.ROOT / prompt.relative_to(tmp))
                               .read_text('utf-8') + '\nA revised rule.\n', 'utf-8')
             with patch.object(topic_suggestions, 'ROOT', Path(tmp)):
-                # Mixed with the old vote 2 (false), the new vote 1 would split and vote 3 (false) would decide.
-                self.answers = {1: TRUE, 2: TRUE, 3: FALSE}
+                self.answers = {1: TRUE, 2: FALSE, 3: TRUE}
                 mark = len(self.sdk.requests)
                 self.second_pass_only()
-                self.assertEqual(self.votes_sent(mark), 2)
-                self.assertTrue(self.marker()['applies'])
+                self.assertEqual(self.votes_sent(mark), 1)  # vote 2 only
+                self.assertFalse(any('A revised rule.' in text for text in sent))
+                self.assertFalse(self.marker()['applies'])
+                self.second_pass_only()
+                self.assertEqual(self.votes_sent(mark), 1)
 
     def test_each_vote_is_its_own_request_and_vote_1_is_unchanged(self):
         self.answers = {1: TRUE, 2: TRUE}

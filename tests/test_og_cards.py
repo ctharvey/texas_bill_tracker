@@ -1,4 +1,5 @@
 """Per-bill share cards: chip labels, card model/version, cards.json, rendered.json and share page images."""
+import datetime as dt
 import json
 from pathlib import Path
 import re
@@ -196,6 +197,21 @@ def test_share_page_carries_schema_org_legislation_from_the_official_record_only
     assert data['workExample']['contentUrl'] == 'https://billatlas.org/live/text/HJR3/I.md'
     assert data['workExample']['legislationLegalValue'] == 'https://schema.org/UnofficialLegalValue'
     assert 'AI line' not in json.dumps(data)
+
+
+def test_legal_force_is_stated_only_for_enacted_bills_with_a_recorded_effective_date():
+    # #41, on the final record of six real 89R bills. HB 2 became law, but its record gives no single day.
+    real = json.loads((ROOT / 'tests/fixtures/89R-bills.json').read_text('utf-8'))
+    force = {k: feeds_share.legal_force(b, dt.date(2025, 7, 1)) for k, b in real.items()}
+    assert force == {'HB1001': None, 'HB1232': None, 'HB2': None, 'HB2516': 'InForce', 'HJR2': None, 'SB3': None}
+    law = {**BILL, 'status': 'Enacted', 'actions': ['Signed by the Governor', 'Effective on 9/1/27'], 'last_action': '06/20/2027 E Effective on 9/1/27'}
+    assert feeds_share.legal_force(law, dt.date(2027, 8, 31)) == 'NotInForce'
+    assert feeds_share.legal_force(law, dt.date(2027, 9, 1)) == 'InForce'
+    assert feeds_share.legal_force({**law, 'last_action': '07/01/2027 H Remarks'}, dt.date(2027, 8, 31)) == 'NotInForce'
+    for changed in ({'status': 'Vetoed'}, {'status': 'Passed'}, {'actions': [], 'last_action': '06/20/2027 E Effective on 13/1/27'}, {'actions': None, 'last_action': None}):
+        assert feeds_share.legal_force({**law, **changed}, dt.date(2027, 9, 2)) is None
+    assert feeds_share.legislation_jsonld(law, today=dt.date(2027, 9, 1))['legislationLegalForce'] == 'https://schema.org/InForce'
+    assert 'legislationLegalForce' not in jsonld(feeds_share.share_page(BILL))
 
 
 def test_share_page_jsonld_cannot_be_closed_by_a_caption_and_skips_missing_fields():

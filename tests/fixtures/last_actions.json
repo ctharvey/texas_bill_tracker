@@ -1,0 +1,26 @@
+{
+  "_comment": "Last-action lines and the type both src/taxonomy.js lastActionInfo and scripts/atlas/feeds/badges.py action_type give them. Keep the two lists of patterns in step.",
+  "cases": [
+    {"last_action": "11/09/2026 H Filed", "key": "filed"},
+    {"last_action": "", "key": "filed"},
+    {"last_action": "11/12/2026 S Received by the Secretary of the Senate", "key": "filed"},
+    {"last_action": "2/10/2027 H Referred to State Affairs", "key": "referred"},
+    {"last_action": "2/10/2027 S Read first time", "key": "referred"},
+    {"last_action": "3/01/2027 H Scheduled for public hearing on . . .", "key": "scheduled"},
+    {"last_action": "3/08/2027 H Left pending in committee", "key": "heard"},
+    {"last_action": "3/15/2027 H Reported favorably w/o amendment(s)", "key": "reported"},
+    {"last_action": "3/20/2027 H Placed on General State Calendar", "key": "calendar"},
+    {"last_action": "4/02/2027 H Read 2nd time", "key": "floor"},
+    {"last_action": "4/02/2027 H Passed to engrossment as amended", "key": "floor"},
+    {"last_action": "4/03/2027 H Passed", "key": "passed"},
+    {"last_action": "4/03/2027 H Reported engrossed", "key": "passed"},
+    {"last_action": "4/05/2027 S Received from the House", "key": "other_chamber"},
+    {"last_action": "5/20/2027 S Sent to the Governor", "key": "governor"},
+    {"last_action": "6/10/2027 E Signed by the Governor", "key": "law"},
+    {"last_action": "9/01/2027 E Effective on 9/1/27", "key": "law"},
+    {"last_action": "6/15/2027 E Vetoed by the Governor", "key": "vetoed"},
+    {"last_action": "5/01/2027 H Withdrawn from schedule", "key": "withdrawn"},
+    {"last_action": "5/30/2027 S Filed with the Secretary of State", "key": "secretary"},
+    {"last_action": "4/10/2027 H Motion to reconsider tabled", "key": "other"}
+  ]
+}

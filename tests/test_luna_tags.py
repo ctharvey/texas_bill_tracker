@@ -66,6 +66,28 @@ class PublicEntryTests(unittest.TestCase):
         self.assertIsNone(review_publish_tags.public_entry({'bill_id': 'HB1', 'status': 'deferred'}, 'now'))
 
 
+class ChangesFlagTests(unittest.TestCase):
+    """The tags entry's `changes` flag and publish_changes follow one rule, so the page never asks for a missing file."""
+
+    def test_version_update_review_is_flagged_and_published(self):
+        from atlas.review.publish import changes as review_publish_changes
+        bundle = review(resolved=ALL)
+        self.assertNotIn('changes', review_publish_tags.public_entry(bundle, 'now'))
+        bundle.update(version_update={'from_code': 'I'}, changes=[], document={'version': 'E', 'text_sha256': 'x'})
+        self.assertIs(review_publish_tags.public_entry(bundle, 'now')['changes'], True)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache, out = Path(tmp) / 'cache', Path(tmp) / 'changes'
+            (cache / 'reviews').mkdir(parents=True)
+            (cache / 'reviews' / 'HB273.json').write_text(json.dumps(bundle), 'utf-8')
+            plain = review(bill_id='HB274', resolved=ALL)
+            (cache / 'reviews' / 'HB274.json').write_text(json.dumps(plain), 'utf-8')
+            self.assertEqual(review_publish_changes.publish_changes(cache, out), 1)
+            self.assertEqual(sorted(p.name for p in out.glob('*.json')), ['HB273.json'])
+            for path in sorted((cache / 'reviews').glob('*.json')):
+                flagged = review_publish_tags.has_changes(json.loads(path.read_text('utf-8')))
+                self.assertEqual(flagged, (out / path.name).is_file(), path.name)
+
+
 class PublishTagsTests(unittest.TestCase):
     def test_publish_writes_public_overlay_for_reviewed_bills(self):
         with tempfile.TemporaryDirectory() as temp:

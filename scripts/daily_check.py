@@ -450,7 +450,9 @@ def run_checks(include_ci=True, sample=8):
         _, data = get_json(SITES[0] + "live/luna/status.json")
         ok, detail = freshness("luna status", data.get("updated_at"), now, MAX_AGE_HOURS["luna"])
         state = "running" if data.get("running") else "idle"
-        return ok, f"{detail}, {state}, {len(data.get('reviewed') or [])} reviewed"
+        held = data.get("held_redos") or 0  # the review worker's safety stop: a code mistake to look into
+        return ok and not held, f"{detail}, {state}, {len(data.get('reviewed') or [])} reviewed" + (
+            f", SAFETY STOP held paid calls for {held} finished reviews" if held else "")
     check("Luna review status fresh", luna)
 
     for site in SITES:

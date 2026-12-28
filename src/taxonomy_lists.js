@@ -230,6 +230,21 @@ export default {
     ["lieutenant-governor","Office of the Lieutenant Governor"],
     ["anatomical-board","Anatomical Board of the State of Texas"]
   ],
+  "agencies_unlisted": ["senate","house"],
+  "agencies_added": [
+    ["legislative-redistricting-board","Legislative Redistricting Board",2],
+    ["uil","University Interscholastic League",2],
+    ["mmmrc","Texas Maternal Mortality and Morbidity Review Committee",2],
+    ["tidc","Texas Indigent Defense Commission",2],
+    ["tcdd","Texas Council for Developmental Disabilities",2],
+    ["school-safety-center","Texas School Safety Center",2],
+    ["cmhcc","Correctional Managed Health Care Committee",2],
+    ["forensic-science-commission","Texas Forensic Science Commission",2],
+    ["brazos-river-authority","Brazos River Authority",2],
+    ["lcra","Lower Colorado River Authority",2],
+    ["nueces-river-authority","Nueces River Authority",2],
+    ["trinity-river-authority","Trinity River Authority of Texas",2]
+  ],
   "policy_areas": [
     {"name":"Education","pattern":"\\b(school|student|teacher|education|curricul|voucher|scholarship|classroom)\\b"},
     {"name":"School choice","pattern":"education savings account|school voucher|charter school|school choice"},
@@ -254,6 +269,7 @@ export default {
     {"name":"Civil rights","pattern":"discriminat|voter registration rejection|civil right|equal protection"},
     {"name":"Criminal justice","pattern":"prison|probation|criminal offense|sentenc|correctional|jail"},
     {"name":"Economic development","pattern":"incentive|economic development|investment|job creation"},
-    {"name":"Government operations","pattern":"state agenc(?:y|ies)|public procurement|government contract|administrative procedure|agency report"}
+    {"name":"Government operations","pattern":"state agenc(?:y|ies)|public procurement|government contract|administrative procedure|agency report"},
+    {"name":"Family law","pattern":"\\b(marriage|marry|divorce|paternity|child support|parent-child|family (law|code|violence)|foster (care|child|parent|home|youth)|conservatorship of (a|the) (child|department)|child custody|child (abuse|neglect)|protective orders?|adoption of (a )?child)"}
   ]
 };

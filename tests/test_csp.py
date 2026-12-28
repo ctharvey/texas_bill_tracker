@@ -37,7 +37,7 @@ class ContentSecurityPolicy(unittest.TestCase):
         self.assertIn(census, rules['script-src'])  # address lookup loads the geocoder as JSONP
         for host in re.findall(r'<link href="(https://[^/"]+)/[^"]*" rel="stylesheet"', INDEX):
             self.assertIn(host, rules['style-src'])
-        self.assertEqual(rules['font-src'], ["'self'"])  # fonts are self-hosted (src/fonts/, #57)
+        self.assertEqual(rules['font-src'], ["'self'"])  # fonts are self-hosted (public/fonts/, #57)
         self.assertEqual(rules['object-src'], ["'none'"])
         self.assertEqual(rules['connect-src'], ["'self'"])
 

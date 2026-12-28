@@ -8,6 +8,7 @@ from atlas.extraction import extract_bill as detailed
 from atlas.llm.extraction_cache import atomic_json
 from atlas.review.files import _read_json
 from atlas.review.documents import load_markdown_document
+from atlas.review.queue import saved_request
 from atlas.review.slots import RefusedBills, _key_fn, _second_pass, _slot_pass, later_slots, single_job_units
 from atlas.review import topic_suggestions
 from atlas.review import audit as review_audit
@@ -87,9 +88,11 @@ def topic_jobs(args, queue: dict, budget, refused: "RefusedBills", per_bill: boo
             if vote is None or vote in asked:
                 return
             asked.add(vote)
-            yield (lambda b=bundle, v=vote: topic_suggestions.suggest(b, topics, registry, args.cache_dir,
+            first = saved_request(args.cache_dir, ((record.get("votes") or {}).get("1") or record).get("request_key"),
+                                  key_fn)
+            yield (lambda b=bundle, v=vote, f=first: topic_suggestions.suggest(b, topics, registry, args.cache_dir,
                                                                       execute=args.execute, sender=budget.send,
-                                                                      cache=cache, vote=v),
+                                                                      cache=cache, vote=v, first=f),
                    lambda report, b=bundle, r=record, v=vote, i=bill_id: atomic_json(
                        out / (i + ".json"), topic_suggestions.with_vote(b, r, v, report)),
                    "scope vote %d" % vote)
@@ -137,7 +140,7 @@ def audit_jobs(args, queue: dict, budget):
                 key = key_fn(review_audit.build_request(bundle, document))
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if not review_audit.due(bundle, _read_json(out / (bill_id + ".json")), key):
+            if not review_audit.due(bundle, _read_json(out / (bill_id + ".json")), key, document["text_sha256"]):
                 continue
             yield (bill_id,
                    lambda b=bundle, d=document: review_audit.audit(b, d, registry, args.cache_dir,

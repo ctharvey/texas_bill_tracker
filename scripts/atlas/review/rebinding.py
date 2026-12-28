@@ -74,7 +74,10 @@ def reuse_companion_review(bill_id: str, document: dict, companions: list, cache
             law = (donor.get("document") or {}).get("law_context")
             # The same text changes the same law: the donor's law citations verify against what it was sent.
             reused_document = {**document, "law_context": law} if law else document
-            schema = classification.build_request(document, registry)["text"]["format"]["schema"]
+            # The contract the donor's review answered, so a later policy area change does not void it.
+            sent = _read_json(cache_dir / "requests" / (donor["first_pass_request_key"] + ".json"))
+            schema = (review_stages.first_pass_schema(sent) if isinstance(sent, dict)
+                      else classification.build_request(document, registry)["text"]["format"]["schema"])
             result = copy.deepcopy(donor["result"])
             if result.get("bill_id") != donor_id:
                 continue
@@ -91,6 +94,7 @@ def reuse_companion_review(bill_id: str, document: dict, companions: list, cache
                 "validation": validation, "questions": donor.get("questions", []),
                 "resolutions": donor.get("resolutions", []), "pending_questions": donor.get("pending_questions", []),
                 "first_pass_request_key": donor["first_pass_request_key"], "status": donor.get("status"),
+                "agency_edition": donor.get("agency_edition", 1),
                 "publishable": False, "stop_run": None, "retry_after": 0, "reused_from": donor_id}
     return None
 

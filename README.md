@@ -21,12 +21,15 @@ hours old.
 - **Near you**: your House member and Senator, their bills, and bills naming your county or city. Location stays in
   the browser.
 - Member pages for every legislator, with tenure, district and bills by role.
+- **Articles**: short, plain-language write-ups of bills, linked from each bill's page and from the pages of its
+  authors and sponsors. To add one, see [src/articles/index.js](src/articles/index.js).
 - No accounts. Watchlists, followed legislators and saved searches live in the browser, and can move by link, file
   or an optional private sync link. Every bill and legislator has an RSS feed.
 
 ## Running locally
 
-The site is static: serve the checkout and open it.
+The site is static: serve the checkout and open it. The fonts load from `/fonts/` on the live site, so a plain
+local server shows system fonts instead.
 
 ```bash
 python3 -m http.server 8787        # then open http://localhost:8787

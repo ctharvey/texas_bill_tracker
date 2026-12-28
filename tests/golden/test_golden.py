@@ -122,8 +122,9 @@ def test_search_results(agent_out):
 
 
 def test_model_requests_are_byte_identical():
-    """The paid response cache is keyed on request content: moving prompts or schemas must not change these."""
-    registry = extract_bill.load_registry()
+    """The paid response cache is keyed on request content: moving prompts or schemas must not change these. Edition 1
+    of the agency list is what every review made before agency editions was sent, and those reviews keep it (#25)."""
+    registry = extract_bill.load_registry(edition=1)
     requests = {}
     for bill in ("HB110", "HB717", "HB1001"):
         markdown = (LIVE / "text" / bill / "I.md").read_text("utf-8")

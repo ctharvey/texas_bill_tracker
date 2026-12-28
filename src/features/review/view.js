@@ -8,6 +8,7 @@ import {runState, passRows, passJobs, lookup, RUN_LIMIT_MINUTES} from './model.j
 import {updateEntries} from './updates.js';
 import {stampText, dateText} from '../../core/format.js';
 import {changeCounts, changeRows, todayRow} from '../home/view.js';
+import {billRows} from '../bills/row.js';
 
 const clockText=ms=>new Date(ms).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT';
 export function reviewParts(){
@@ -67,7 +68,7 @@ export function reviewMarkup(){
   ${now}
   ${updatesSection({stampText,changeCounts,changeRows})}
   <div class="review-columns">
-    <section class="review-recent" aria-labelledby="review-recent-title"><h3 id="review-recent-title">Recently reviewed</h3>${recent.length?`<div class="today-list">${recent.map(b=>todayRow({bill:b,actions:[`Reviewed ${dateText(b.luna.reviewed_at)}`]})).join('')}</div>`:'<p class="review-empty">No reviews published yet.</p>'}</section>
+    <section class="review-recent" aria-labelledby="review-recent-title"><h3 id="review-recent-title">Recently reviewed</h3>${recent.length?billRows(recent.map(b=>todayRow({bill:b,actions:[`Reviewed ${dateText(b.luna.reviewed_at)}`]}))):'<p class="review-empty">No reviews published yet.</p>'}</section>
     <div class="review-side">
       <form class="review-lookup" id="review-lookup-form" role="search"><label for="review-lookup">Check one bill</label><input id="review-lookup" maxlength="20" placeholder="Bill number, such as HB 474" autocomplete="off"><p class="review-lookup-result" id="review-lookup-result" aria-live="polite"></p></form>
       ${group('Follow-up questions queued',s.questionsQueued.map(id=>chip(id,'first-pass review published; follow-up questions run on a later visit')),'No follow-up questions waiting.')}

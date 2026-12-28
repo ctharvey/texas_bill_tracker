@@ -1,0 +1,17 @@
+[Unit]
+Description=Alert when Texas Bill Atlas data or timers go stale
+OnFailure=texas-bill-alert@%n.service
+
+[Service]
+Type=oneshot
+# Reads ALERT_WEBHOOK_URL from the same optional file the alert unit uses. Runs as root so it can read the
+# web root and ask systemctl about the other timers (AF_UNIX to the system bus). STATE_DIRECTORY holds the state.
+EnvironmentFile=-/etc/texas-bill-alert.env
+StateDirectory=texas-bill-stale
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/lib/texas-bill-atlas/stale_check.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TimeoutStartSec=60

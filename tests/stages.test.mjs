@@ -121,3 +121,52 @@ test('a bill without stage_files still fetches every stage file', async () => {
     assert.equal(mayHaveStageFile({id: 'SB2', stage_files: 'junk'}, 'fiscal'), true);
     assert.equal(mayHaveStageFile({id: 'SB2', stage_files: ['fiscal']}, 'witnesses-H'), false);
 });
+
+// luna/changes is asked for only when Luna's tags entry flags a changes file; before Luna's data arrives the page waits
+// and asks on the redraw after it loads.
+const withLuna = async (luna, lunaPending, fn) => {
+    const before = [state.luna, state.lunaPending];
+    state.luna = luna; state.lunaPending = lunaPending;
+    try { return await fn(); } finally { [state.luna, state.lunaPending] = before; }
+};
+
+test('the changes file is asked for only when the Luna entry flags one', async () => {
+    await withLuna({bills: {}}, false, async () => {
+        assert.ok(!(await requested({id: 'HB7', stage_files: [], luna: {changes: false}})).includes('luna/changes/<ID>.json'));
+        assert.ok((await requested({id: 'HB7', stage_files: [], luna: {changes: true}})).includes('luna/changes/<ID>.json'));
+        // Luna loaded, bill not reviewed: no changes file can exist.
+        assert.ok(!(await requested({id: 'HB7', stage_files: []})).includes('luna/changes/<ID>.json'));
+    });
+    // Luna's data unavailable: ask, as before.
+    await withLuna(null, false, async () => {
+        assert.ok((await requested({id: 'HB7', stage_files: []})).includes('luna/changes/<ID>.json'));
+    });
+});
+
+test('opened before Luna loads, the page asks for a flagged changes file on the redraw', async () => {
+    const urls = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async url => {
+        urls.push(String(url));
+        return String(url).includes('luna/changes/') ? {ok: true, status: 200, json: async () => ({marker: 1})} : {ok: false, status: 404, body: null};
+    };
+    try {
+        stageFiles.id = null; stageFiles.files = null; stageFiles.reuse = false;
+        state.openBill = 'HB9';
+        await withLuna(null, true, async () => {
+            stageSections({id: 'HB9', stage_files: []});
+            assert.equal(stageFiles.changesWaiting, true);
+            assert.equal((await stageFiles.files)[1], null);
+        });
+        assert.ok(!urls.some(u => u.includes('luna/changes/')));
+        await withLuna({bills: {}}, false, async () => {
+            stageFiles.reuse = true;
+            try { stageSections({id: 'HB9', stage_files: [], luna: {changes: true}}); } finally { stageFiles.reuse = false; }
+            assert.deepEqual((await stageFiles.files)[1], {marker: 1});
+        });
+        assert.equal(urls.filter(u => u.includes('luna/changes/HB9')).length, 1);
+        assert.equal(urls.filter(u => u.includes('text/HB9/index.json')).length, 1, 'the other stage files are reused');
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});

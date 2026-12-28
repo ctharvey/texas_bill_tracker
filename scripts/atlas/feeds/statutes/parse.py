@@ -25,6 +25,10 @@ CODE_ABBR = {
 CODE_NAME = {abbr: name for name, abbr in CODE_ABBR.items()}
 # Every code that has law pages: the 27 statutory codes (which also drive the bill parser) and the Constitution.
 LAW_NAME = {**CODE_NAME, "CN": "Texas Constitution"}
+# Codes whose sections are indexed even when no bill changes them (#60): the on-demand page drops its noindex and the
+# laws sitemap lists every section in the copy. Started with the most-searched codes; widen after Search Console shows
+# how crawlers and searches take them (candidates: CR, ED).
+SEARCH_CODES = ("PE", "FA", "TN", "PR")
 
 
 def law_path(code: str, number: str) -> str:

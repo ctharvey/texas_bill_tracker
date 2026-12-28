@@ -5,9 +5,11 @@ import {timeoutSignal, httpError} from '../../core/net.js';
 import {cleanNear, NEAR_KEY, placeFromPoint, censusPoint, censusUrl, countyDistricts, membersFor, billsByMember, areaFor, gazetteer, areaReasons} from '../../geo.js';
 import {writeJson} from '../../core/storage.js';
 import {esc, $} from '../../core/dom.js';
-import {memberHref, billHref} from '../../core/links.js';
+import {memberHref} from '../../core/links.js';
+import {districtPath} from '../../core/districts.js';
 import {memberTitle, tenurePill, memberNameHtml} from '../members/names.js';
-import {tenureTag, newestFirst, lastActionInfo, openLinkHtml} from '../../taxonomy.js';
+import {tenureTag, newestFirst} from '../../taxonomy.js';
+import {billRow, billRows} from '../bills/row.js';
 import {safeHref, unique} from '../../core/format.js';
 import {renderContent} from '../../core/router.js';
 
@@ -90,7 +92,7 @@ function memberCard(chamber,district,followButton){
   if(!district)return `<div class="near-member"><small>${title}</small><strong>District not set</strong></div>`;
   const people=membersFor(state.roster,chamber,district);
   if(!people.length)return `<div class="near-member"><small>${title} · District ${esc(district)}</small><strong>No member listed yet</strong><p><a class="text-link" href="https://capitol.texas.gov/Members/Members.aspx?Chamber=${chamber==='house'?'H':'S'}" target="_blank" rel="noopener noreferrer">Check Texas Legislature Online ↗</a></p></div>`;
-  return people.map(m=>`<div class="near-member"><small>${title} · District ${esc(district)}</small><strong>${m.code?`<a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a>`:esc(memberTitle(m))}</strong><p>${tenurePill(m)} ${esc(m.party||'Party not recorded')}${tenureTag(m)?` · ${esc(tenureTag(m).detail)}`:''}</p>${m.code?`<p>${followButton(m)}</p><a class="text-link" href="${esc(memberHref(m.code))}">All their bills →</a> `:''}${safeHref(m.links?.tlo)?`<a class="text-link" href="${esc(safeHref(m.links.tlo))}" target="_blank" rel="noopener noreferrer">Texas Legislature Online ↗</a>`:''}</div>`).join('');
+  return people.map(m=>`<div class="near-member"><small>${title} · <a class="text-link" href="${esc(districtPath(chamber,district))}">District ${esc(district)}</a></small><strong>${m.code?`<a class="text-link" href="${esc(memberHref(m.code))}">${esc(memberTitle(m))}</a>`:esc(memberTitle(m))}</strong><p>${tenurePill(m)} ${esc(m.party||'Party not recorded')}${tenureTag(m)?` · ${esc(tenureTag(m).detail)}`:''}</p>${m.code?`<p>${followButton(m)}</p><a class="text-link" href="${esc(memberHref(m.code))}">All their bills →</a> `:''}${safeHref(m.links?.tlo)?`<a class="text-link" href="${esc(safeHref(m.links.tlo))}" target="_blank" rel="noopener noreferrer">Texas Legislature Online ↗</a>`:''}</div>`).join('');
 }
 export function nearData(){
   const near=state.near,geo=state.nearGeo;
@@ -115,20 +117,16 @@ function placeNote(note,area){
   const county=/^Names (.+) County$/.exec(note);
   return county&&area?.counties?.length<=1?'':note.replace(/^Names /,'');
 }
-export function nearRow({bill:b,notes},opts={}){
-  const last=lastActionInfo(b),brief=typeof b.headline==='string'&&b.headline?b.headline:'';
+export function nearRow({bill,notes},opts={}){
   const who=opts.showWho?notes.filter(n=>typeof n!=='string').map(n=>`${memberNameHtml(n.member,`${n.member.chamber==='house'?'Rep.':'Sen.'} ${n.member.display_name}`)} · ${esc(n.role)}`):
     notes.filter(n=>typeof n!=='string'&&n.role!=='Author').map(n=>esc(n.role));
-  const places=unique(notes.filter(n=>typeof n==='string').map(n=>placeNote(n,opts.area)).filter(Boolean));
-  const meta=[...who.map(w=>`<span class="near-who">${w}</span>`),...places.map(x=>`<span class="tag near-place">${esc(x)}</span>`),
-    ...b.topics.slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`),last.label!=='Filed'?`<span class="tag">${esc(last.label)}</span>`:''].join('');
-  return `<article class="near-row" data-bill-id="${esc(b.id)}"><p class="near-row-head">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} ${brief?`<span class="near-brief">${esc(brief)}</span> <span class="ai-badge" title="Written by Luna, the AI model that reads each bill’s full text; not official.">AI</span>`:openLinkHtml(b.id,billHref(b.id),'bill-title-link',b.title)}</p>${brief?`<p class="near-caption" title="${esc(b.title)}">${esc(b.title)}</p>`:''}${meta?`<div class="near-meta">${meta}</div>`:''}</article>`;
+  return billRow(bill,{who,places:unique(notes.filter(n=>typeof n==='string').map(n=>placeNote(n,opts.area)).filter(Boolean))});
 }
 function nearList(key,rows,empty,opts={}){
   const main=rows.filter(r=>!isCeremonial(r.bill)),fold=rows.filter(r=>isCeremonial(r.bill));
   const limit=state.nearShow?.[key]||5;
-  const list=main.length?`<div class="near-rows">${main.slice(0,limit).map(r=>nearRow(r,opts)).join('')}</div>${main.length>limit?`<button class="text-link near-more" data-near-more="${key}">Show all ${main.length}</button>`:''}`:fold.length?'':`<p class="review-empty">${empty}</p>`;
-  const folded=fold.length?`<details class="near-resolutions"><summary>${fold.length} ${fold.length===1?'resolution':'resolutions'} honoring local people and places</summary><div class="near-rows">${fold.map(r=>nearRow(r,opts)).join('')}</div></details>`:'';
+  const list=main.length?`${billRows(main.slice(0,limit).map(r=>nearRow(r,opts)))}${main.length>limit?`<button class="text-link near-more" data-near-more="${key}">Show all ${main.length}</button>`:''}`:fold.length?'':`<p class="review-empty">${empty}</p>`;
+  const folded=fold.length?`<details class="near-resolutions"><summary>${fold.length} ${fold.length===1?'resolution':'resolutions'} honoring local people and places</summary>${billRows(fold.map(r=>nearRow(r,opts)))}</details>`:'';
   return list+folded;
 }
 export function nearMarkup({followButton}){

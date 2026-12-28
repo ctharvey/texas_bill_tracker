@@ -39,6 +39,13 @@ def review_time(cache_dir: Path, bundle, path: Path) -> str:
     return dt.datetime.fromtimestamp(when, dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def has_changes(bundle) -> bool:
+    """Whether publish_changes writes luna/changes/<BILL>.json for this review: a version-update review with a changes
+    list. The tags entry carries the same answer (`changes: true`), so the bill page asks for that file only then."""
+    return (isinstance(bundle, dict) and isinstance(bundle.get("version_update"), dict)
+            and isinstance(bundle.get("changes"), list))
+
+
 def public_entry(bundle: dict, reviewed_at: str, scope: dict | None = None,
                  names: dict[str, str] | None = None, entities: list[dict] | None = None) -> dict | None:
     """Verified claims only; a field whose every claim failed verification is omitted (caption fallback).
@@ -78,6 +85,8 @@ def public_entry(bundle: dict, reviewed_at: str, scope: dict | None = None,
     if scope is not None:
         entry["all_state_agencies"] = {"applies": scope["applies"], "explanation": scope["explanation"]}
     entry["unverified_omitted"] = omitted
+    if has_changes(bundle):
+        entry["changes"] = True
     return entry
 
 

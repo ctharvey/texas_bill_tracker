@@ -133,7 +133,18 @@ def paragraph_diff(old_markdown: str, new_markdown: str, limit_chars: int = 2000
     return _diff(detailed.plain_paragraphs(old_markdown), detailed.plain_paragraphs(new_markdown), limit_chars)
 
 
-def build_version_update_request(document: dict, registry: list[dict], previous: dict, diff: str) -> dict:
+def first_pass_schema(request: dict) -> dict:
+    """The classification contract inside a first-pass or version-update request (the latter adds `changes`)."""
+    schema = copy.deepcopy(request["text"]["format"]["schema"])
+    if "changes" in schema["properties"]:
+        del schema["properties"]["changes"]
+        schema["required"] = [name for name in schema["required"] if name != "changes"]
+    return schema
+
+
+def build_version_update_request(document: dict, registry: list[dict], previous: dict, diff: str,
+                                 attempt: int = 0) -> dict:
+    """`attempt`: a retry of an update that was cut off, with more output room and the retry note (classify_bill)."""
     request = copy.deepcopy(classify_bill.build_request(document, registry))
     request["input"][0]["content"][0]["text"] += (
         "\n" + (ROOT / "scripts/atlas/review/prompts/version_update_prompt.txt").read_text("utf-8"))
@@ -149,11 +160,13 @@ def build_version_update_request(document: dict, registry: list[dict], previous:
     schema["required"] = [*schema["required"], "changes"]
     request["text"]["format"]["name"] = "texas_bill_version_update_v1"
     # The full classification plus changes: stage 1's 12000 cut off an 89R HB2 update (9477 reasoning tokens).
-    request["max_output_tokens"] = 32000
+    request["max_output_tokens"] = 32000 + classify_bill.FIRST_PASS_TOKENS * attempt
     request["input"][1]["content"][0]["text"] += (
         "\nPREVIOUS VERSION REVIEW (" + previous["version"] + "; evidence quotes refer to that text):\n"
         + json.dumps(previous["result"], sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         + "\nPARAGRAPH DIFF FROM THE PREVIOUS VERSION:\n" + diff)
+    if attempt:
+        request["input"][1]["content"][0]["text"] += classify_bill.RETRY_NOTE.format(attempt=attempt)
     return request
 
 
@@ -164,8 +177,7 @@ def validate_version_update(result, document, registry, schema, key, sources=Non
     if not isinstance(changes, list):
         raise ValueError("changes must be a list")
     validation = classify_bill.validate_result(
-        result, document, registry, classify_bill.build_request(document, registry)["text"]["format"]["schema"],
-        key, sources)
+        result, document, registry, first_pass_schema({"text": {"format": {"schema": schema}}}), key, sources)
     errors = list(validation["errors"])
     checked = []
     for change in changes:
@@ -188,11 +200,10 @@ def page_diff(old_document: dict, document: dict) -> str:
 
 
 def version_update(document, old_document, previous, registry, cache_root, *, execute=False, sender=None,
-                   cache=None, diff: str | None = None) -> dict:
-    # `diff`: the one stored with the review, so a revisit rebuilds the identical request (a cache hit) even if
-    # the previous version's file was re-converted since.
-    request = build_version_update_request(
-        document, registry, previous, page_diff(old_document, document) if diff is None else diff)
+                   cache=None, diff: str | None = None, request: dict | None = None, attempt: int = 0) -> dict:
+    # `diff`: the one stored with the review. `request`: the exact saved request, when a revisit replays it.
+    request = request or build_version_update_request(
+        document, registry, previous, page_diff(old_document, document) if diff is None else diff, attempt)
     return detailed.extract(document, registry, cache_root, execute=execute, sender=sender, request=request,
                             validator=functools.partial(validate_version_update, old_document=old_document),
                             cost_estimator=classify_bill.response_cost, cache=cache)

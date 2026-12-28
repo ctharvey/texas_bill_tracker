@@ -213,7 +213,7 @@ class Pages(unittest.TestCase):
         feeds_law_pages.write_law_pages(self.index, share, SITE, law_dir=self.law, shell=SHELL)
         page = (share / 'CN' / '8.1-b.html').read_text('utf-8')
         self.assertIn('<link rel="canonical" href="https://billatlas.org/law/CN/8/1-b">', page)
-        self.assertIn('<title>Tex. Const. art. 8, \u00a7 1-b: HOMESTEAD EXEMPTIONS', page)
+        self.assertIn('<title>Texas Constitution art. 8, \u00a7 1-b: Homestead exemptions', page)
         self.assertIn('data-static-view="law:CN 8.1-b"', page)
         self.assertIn('Residence homesteads are exempt.', content(page))
         self.assertIn('https://statutes.capitol.texas.gov/Docs/CN/htm/CN.8.htm#8.1-b', page)

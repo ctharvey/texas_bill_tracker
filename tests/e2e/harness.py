@@ -153,6 +153,9 @@ class Site:
                     self.send_error(405)
                 elif path.startswith("/live/"):
                     self.serve_live(path[len("/live/"):])
+                elif path.startswith("/fonts/"):
+                    self.path = "/public" + path  # The deployer publishes public/ at the site root.
+                    super().do_GET()
                 elif path != "/" and any(match.fullmatch(path) for match in APP_PATHS):
                     self.path = "/index.html"  # As the gateway serves the app at every path in the route list.
                     super().do_GET()

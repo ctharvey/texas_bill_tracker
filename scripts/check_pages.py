@@ -38,6 +38,7 @@ FIXED = ["/", "/bill/HB1094", "/law/PE/46.06", "/law", "/law/PE"]
 SITEMAP = "live/sitemap.xml"
 MEMBER_FILE = re.compile(r"A\d{3,5}")  # member/<code>.html, served at /member/<code>/<slug>.
 MEMBER_SLUG = re.compile(r"/[a-z0-9-]{1,60}")
+BILL_RANGE = re.compile(r"(?:hb|sb|hjr|sjr|hcr|scr|hr|sr)/(?:1|[1-9][0-9]{0,2}00)")  # bills/<type>/<start>.html.
 GROUP_FILE = {"topic": re.compile(r"[a-z0-9][a-z0-9-]{0,79}"), "agency": re.compile(r"[a-z0-9][a-z0-9-]{0,40}"),
               "about": re.compile(r"method|saving|data")}
 
@@ -126,12 +127,19 @@ def ld_types(blocks: list[str]) -> list[str]:
 EXPECTED_LD = {"bill": ("Legislation", "BreadcrumbList"), "law": ("Legislation", "BreadcrumbList"),
                "member": ("ProfilePage", "BreadcrumbList"), "topic": ("CollectionPage", "BreadcrumbList"),
                "agency": ("CollectionPage", "BreadcrumbList"), "about": ("BreadcrumbList",),
-               "today": ("BreadcrumbList",), "": ("WebSite",)}
+               "today": ("BreadcrumbList",), "priority-bills": ("BreadcrumbList",),
+               "agencies": ("CollectionPage", "BreadcrumbList"),
+               "bills": ("CollectionPage", "BreadcrumbList"),
+               "counties": ("CollectionPage", "BreadcrumbList"), "county": ("CollectionPage", "BreadcrumbList"),
+               "districts": ("CollectionPage", "BreadcrumbList"), "district": ("CollectionPage", "BreadcrumbList"),
+               "week": ("CollectionPage", "BreadcrumbList"), "articles": ("Article", "BreadcrumbList"),
+               "guide": ("CollectionPage", "BreadcrumbList"),
+               "": ("WebSite",)}
 
 
 def expected_ld(url: str) -> tuple[str, ...]:
     path = urlsplit(url).path.strip("/")
-    if path == "law":  # The code index (/law) lists the codes; /law/<CODE> and below are Legislation.
+    if path in ("law", "articles"):  # Lists: the codes (/law/<CODE> and below are Legislation) and the articles.
         return ("CollectionPage", "BreadcrumbList")
     return EXPECTED_LD.get(path.split("/")[0], ())
 
@@ -267,14 +275,29 @@ def fixture_address(path: Path, root: Path, site: str) -> str | None:
     parts = rel.split("/")
     if rel == "home":
         return site
-    if rel == "today":
-        return f"{site}today"
+    if rel in ("today", "agencies", "explorer", "review", "priority-bills", "counties", "districts", "articles"):
+        return f"{site}{rel}"
+    if rel == "bills":
+        return f"{site}bills"
+    if len(parts) == 3 and parts[0] == "bills" and BILL_RANGE.fullmatch(f"{parts[1]}/{parts[2]}"):  # /bills/hb/1000.
+        return f"{site}{rel}"
     if len(parts) == 1:
         return f"{site}bill/{parts[0]}"
     if len(parts) == 3 and parts[0] == "law" and parts[1] == "CN" and "." in parts[2]:  # A Constitution section.
         return f"{site}law/CN/{parts[2].replace('.', '/', 1)}"
     if len(parts) == 3 and parts[0] == "law":  # A section or a chapter: the gateway serves both.
         return f"{site}law/{parts[1]}/{parts[2]}"
+    if len(parts) == 2 and parts[0] == "county" and re.fullmatch(r"[a-z]+(?:-[a-z]+)*", parts[1]):  # #63.
+        return f"{site}county/{parts[1]}"
+    if (len(parts) == 3 and parts[0] == "district" and parts[1] in ("house", "senate")
+            and re.fullmatch(r"[1-9][0-9]{0,2}", parts[2])):  # #39.
+        return f"{site}district/{parts[1]}/{parts[2]}"
+    if len(parts) == 2 and parts[0] == "week" and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", parts[1]):  # #65.
+        return f"{site}week/{parts[1]}"
+    if len(parts) == 2 and parts[0] == "articles" and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", parts[1]):  # #53.
+        return f"{site}articles/{parts[1]}"
+    if len(parts) == 2 and parts[0] == "guide" and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", parts[1]):
+        return f"{site}guide/{parts[1]}"
     if rel == "law/index":
         return f"{site}law"
     if len(parts) == 2 and parts[0] == "law" and re.fullmatch(r"[A-Z]{2}", parts[1]):  # A code page.

@@ -213,7 +213,7 @@ def test_back_restores_how_many_results_were_showing_and_the_scroll_position(dev
     assert page.evaluate("scrollY") == 0  # a bill page starts at its top
     page.locator("#bill-back").click()
     expect(page.locator("#dynamic-content .bill-card")).to_have_count(60)
-    assert abs(page.evaluate("Math.round(scrollY)") - y) <= 2  # 2 px: a run under load restored 2 px off (2026-11-18)
+    back_at(page, y)
     # The browser's Back does the same. Measured again from here: the first restore may be a pixel off on phones
     # (fractional scrolling), and comparing to the first `y` would count that pixel twice.
     y = page.evaluate("Math.round(scrollY)")
@@ -221,7 +221,16 @@ def test_back_restores_how_many_results_were_showing_and_the_scroll_position(dev
     expect(page.locator(PAGE)).to_be_visible()
     page.go_back()
     expect(page.locator("#dynamic-content .bill-card")).to_have_count(60)
-    assert abs(page.evaluate("Math.round(scrollY)") - y) <= 2
+    back_at(page, y)
+
+
+def back_at(page, y):
+    """The page settles at `y` (2 px: fractional scrolling on phones; a run under load restored 2 px off, 2026-11-18).
+    Under parallel load it can still be moving when Back returns (#18), so wait for it to arrive, then check it stays."""
+    near = f"Math.abs(Math.round(scrollY) - {int(y)}) <= 2"
+    page.wait_for_function(near, timeout=5000)
+    page.wait_for_timeout(300)
+    assert page.evaluate(near), (page.evaluate("Math.round(scrollY)"), y)
 
 
 def test_moving_from_bill_to_bill_keeps_where_back_to_results_goes(device):

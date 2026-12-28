@@ -99,17 +99,16 @@ class TopicSuggestionTests(SuggestionCase):
         self.assertEqual(self.count(SUGGEST), 0)
         self.assertIsNone(self.record())
 
-    def test_a_topic_list_change_reasks_once(self):
+    def test_a_topic_list_change_alone_never_asks_again(self):
         self.seed()
         self.run_once()
         mark = len(self.sdk.requests)
         with patch.object(extraction_classify_bill, 'load_policy_tags', lambda *a, **k: REAL_TAGS() + ['Water']):
             self.run_once()
-            self.assertEqual(self.count(SUGGEST, mark), 1)
-            self.assertEqual(self.record()['suggestions'], [])  # "Water" is now a current topic
-            mark = len(self.sdk.requests)
-            self.run_once()
             self.assertEqual(self.count(SUGGEST, mark), 0)
+            self.seed(['HB1', 'HB2'])  # a new bill is asked with the new list
+            self.run_once()
+            self.assertEqual(self.record('HB2')['suggestions'], [])  # "Water" is now a current topic
 
     def test_capacity_ends_the_pass_without_a_record_or_a_stop(self):
         self.seed(['HB1', 'HB2'])

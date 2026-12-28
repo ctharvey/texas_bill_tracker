@@ -1,8 +1,9 @@
 # Data pipeline
 
 Everything the site shows is built on the VPS by systemd jobs that write under
-`/var/www/html/texas-bill-atlas/live/`, served at `/live/`. The site loads `live/bills.json` first and falls back to
-the bundled `data/bills.json` (accepted only as an official-FTP snapshot of at least 1,000 bills).
+`/var/www/html/texas-bill-atlas/live/`, served at `/live/`. The site loads `live/bills-app.json` first, then
+`live/bills.json`, then the bundled `data/bills.json` (both live files accepted only as official-FTP snapshots of at
+least 1,000 bills; a timeout on `bills-app.json` goes straight to the bundled copy).
 
 | Unit | Schedule | Runs | Writes |
 |---|---|---|---|
@@ -23,7 +24,11 @@ between files without reinstalling units. A push that changes a job's code or in
 
 - **Snapshot**: `live/bills.json`, replaced atomically only when at least a third of the files read parse. When
   nothing changed it keeps `generated_at` until it is six hours old, then writes a heartbeat; an eight-hour-old
-  snapshot therefore means the job has stopped.
+  snapshot therefore means the job has stopped. Right after it, the same snapshot is written compact as
+  `live/bills-app.json` (see [data-model.md](data-model.md#bill-snapshot-livebillsjson-bundled-databillsjson)). The old
+  `bills-app.json` is deleted before `bills.json` is replaced, so a run killed between the two writes never leaves an
+  older copy for the app to prefer; a failed write deletes any old file and is listed in the run's failures, while the
+  app falls back to `bills.json`.
 - **Run status**: every run that publishes a snapshot writes `live/sync-status.json` (`checked_at`, the snapshot's
   `generated_at`, transfer errors, reconnects, the run's failures). `daily_check.py` judges the job by `checked_at`
   (one missed hourly run passes, two fail), so a quiet Legislature no longer reads as stale. It is outside the purged
@@ -56,23 +61,67 @@ between files without reinstalling units. A push that changes a job's code or in
   `/law/<CODE>/<section>` to everyone by the gateway: the bills that change the section, its current text from
   `live/law` (up to 3,000 characters; new sections have none) and the official link. Pages for sections no bill
   changes any more are removed. Written quietly after the statute index. A section or chapter with no page here is
-  rendered on request by the sync service (`scripts/law_on_demand.py`, `noindex, follow`, never in the sitemap), and
-  a key not in `live/law` gets a 404.
+  rendered on request by the sync service (`scripts/law_on_demand.py`), and a key not in `live/law` gets a 404. Those
+  pages are `noindex, follow` and not in the sitemap, except sections of the search codes (`SEARCH_CODES` in
+  `scripts/atlas/feeds/statutes/parse.py`: Penal, Family, Transportation and Property, #60), which are indexable and
+  all listed in the laws sitemap with the code's `copied_at` day. Their chapter pages stay noindex.
+- Bill-number pages (with the shell only, `scripts/atlas/feeds/ranges.py`): `live/share/bills.html` at `/bills` lists
+  each bill type's ranges with their counts, and `live/share/bills/<type>/<start>.html` at `/bills/hb/1000` lists the
+  bills numbered HB 1000 to 1099, lowest first (the first range of each type is `/bills/<type>/1`, numbers 1 to 99). A
+  range that empties is removed. Bill pages in the shell link to their range, and their breadcrumb runs Home > Bills by
+  number > the range > the bill.
+- County pages (#63, `scripts/atlas/feeds/counties.py`, with the shell): `live/share/counties.html` (`/counties`) and
+  `live/share/county/<slug>.html` (`/county/fort-bend`) for all 254 counties in `data/geo/districts.json` (`--districts`).
+  The unit unpacks only `scripts/` and `data/census`, so on the server that file is read from the published release
+  (`current/data/geo/districts.json`, beside the shell); without it the run says so and writes no county pages.
+  Each lists the bills that name the county or a city in it (Luna's review places and the caption, as Near you
+  matches), the bills whose own new or changed population limits list it (`live/brackets/index.json`, 40 counties or
+  fewer), and the House and Senate members whose districts cover it. A county no bill names or reaches is
+  `noindex, follow` and not in the sitemap. The bracket index is now built before these pages; its status line still
+  prints last. `src/features/county/view.js` draws the same page in the app.
+- District pages (#39, `scripts/atlas/feeds/districts.py`, with the shell): `live/share/districts.html` (`/districts`) and
+  `live/share/district/<chamber>/<n>.html` (`/district/house/6`) for all 150 House and 31 Senate districts. Each names
+  the district's member from the roster, the counties it covers (`data/geo/districts.json`) and up to 50 of the member's
+  bills, newest action first. A district with no coded member is `noindex, follow` and not in the sitemap.
+  `src/features/district/view.js` draws the same page in the app.
+- Weekly pages (#65, `scripts/atlas/feeds/weeks.py`): `live/weeks/<Monday>.json` and `live/weeks/index.json`, which the
+  app draws `/week/<Monday>` and the Articles page's list from, and with the shell `live/share/week/<Monday>.html`. A week
+  runs Monday to Sunday, Texas time, and is written only when a bill was filed or moved in it. Filing entries, author and
+  sponsor authorizations and journal notes are not moves. Every week is worked out again each run from the snapshot's
+  dated actions (a bill with 12, the most the snapshot keeps, from its `history.json`), so official corrections reach past weeks.
+  `src/features/week/view.js` draws the page in the app.
+- Article pages (#53, `scripts/atlas/feeds/articles.py`, with the shell): `live/share/articles.html` and
+  `live/share/articles/<slug>.html` from the `articles` list in the agent build's `data/pages.json`, whose bodies the app's
+  own renderer drew. A new article shows here after the next agent build and the data run that follows it.
+- Issue guide pages (`scripts/atlas/feeds/guides.py`, with the shell): `live/share/guide/<slug>.html` (`/guide/data-centers`)
+  from the agent build's `guides` list in `data/pages.json`, whose bodies the app's `guideMarkup()` draws, and listed in the
+  groups sitemap; bill pages and topic pages link to them, and a guide no longer listed loses its page. The list is `GUIDES`
+  in `src/guides/index.js`, edited by hand: a new guide is a new entry, whose shape `tests/guides.test.mjs` checks. To add a
+  bill, put it in a group entry, or under `excluded` with a reason, and update `reviewed` after checking the text. The agent
+  build warns about bills that carry the guide's subject but are neither listed nor excluded (it never adds them), and about
+  guides with problems, which it leaves out.
 - `live/sitemap.xml`, a sitemap index of `live/sitemaps/{bills,laws,members,groups,pages}.xml` (only non-empty children are written;
-  laws list sections and chapters, groups list topics and agencies, pages list home, today and about). Each entry's `lastmod` comes from
-  data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups,
-  home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
+  laws list sections and chapters, groups list topics, agencies, bill-number pages and guides, pages list home, today, priority-bills, agencies and about). Each entry's `lastmod` comes from
+  data: the last action or Luna review (bills), first-seen days or the law copy's `copied_at` (laws), the newest bill (members, groups
+  and bill-number pages by their own bills, home, today); the index's `lastmod` is the newest in its child. The API docs from `scripts/api/` (`api-catalog.json`, `openapi.json`, `auth.md`).
+- Status badges `live/badge/<ID>.svg` (`scripts/atlas/feeds/badges.py`, written quietly after the share pages): a
+  20px two-part SVG, the bill number and the type of its most recent action (the label the bill page shows, from
+  `LAST_ACTION_TYPES` in `src/taxonomy.js`; both copies are checked against `tests/fixtures/last_actions.json`). No
+  script, link or external reference. Badges for bills no longer in the snapshot are removed. They are not in the
+  edge's 30-day prefixes, so they follow the 5-minute `/live/*` cache and need no purge. Bill pages (static and app)
+  show an "Embed or cite this bill" box with HTML, Markdown and citation snippets that use the badge.
 - Share-card inputs `live/og/cards.json`, and bill art `live/og/art/<ID>.jpg` with `art.json`.
 - Statutes: `live/statutes/` lists the law sections each bill amends, adds or repeals, with the quoted wording.
 - Population limits: `live/brackets/` lists each population test and the places that meet it under the 2020 Census
   (`data/census/tx_population_2020.json`, from `scripts/census_places.py`; skipped if absent).
 
-The edge keeps the files only this run writes (`bills.json`, `feeds/`, `share/`, `sitemap.xml`, `sitemaps/`, `statutes/`,
-`brackets/`, `text/`, `history/`, the API docs) for 30 days, so after every run, finished or not, `purge_cache.py`
-purges the ones that changed. It compares each file's modification time and size with `live/purge-state.json`, the
-fingerprint from the last successful purge, and purges added, rewritten and deleted files by exact path (a folder with
-too many changes goes whole; at most 100 paths per request). A typical run purges a few dozen paths; a run that
-changed nothing sends no request. A failed purge keeps the old fingerprint, so the next run purges both runs' changes,
+The edge keeps the files only this run writes (`bills.json`, `bills-app.json`, `feeds/`, `share/`, `sitemap.xml`,
+`sitemaps/`, `statutes/`, `brackets/`, `text/`, `history/`, the API docs) for 30 days, so after every run, finished or
+not, `purge_cache.py` purges the ones that changed. It compares each file's modification time and size with
+`live/purge-state.json`, the fingerprint from the last successful purge, and purges added, rewritten and deleted files
+by exact path (a folder with too many changes goes whole; at most 100 paths per request). A typical run purges a few
+dozen paths; a run that changed nothing sends no request. A failed purge keeps the old fingerprint, so the next run
+purges both runs' changes,
 and sets `pending_since`; `daily_check.py` warns while a purge is pending and fails after 2 hours. Without a usable
 state file it purges every prefix.
 
@@ -97,9 +146,9 @@ state file it purges every prefix.
   only where `cards.json` shows a new version. A bill with art in `scripts/og_art/<ID>.jpg` gets a poster card. npm
   packages are installed on the VPS once per lockfile with `sudo sh scripts/install_og_deps.sh`; the unit refuses to
   run without them.
-- **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home and Today views,
-  which it pre-renders into `data/pages.json`; the data job writes those into the site's static `/` and `/today`
-  pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
+- **Agent edition**: `build_agent.mjs` reuses the site's own code under `src/` (including the home, Today and Priority bills views,
+  which it pre-renders into `data/pages.json`; the data job writes those into the site's static `/`, `/today` and
+  `/priority-bills` pages, so any `src/` change reruns agent after a deploy and `refresh_jobs.sh` then runs data once more)
   to write a Markdown and JSON page per bill, index pages per filter, district pages, `llms.txt`, `robots.txt`,
   `sitemap.xml` and `index.html`. Search (`agent.billatlas.org/search`) is served by the sync service
   (`scripts/atlas/search.py`).

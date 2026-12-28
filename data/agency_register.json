@@ -1127,6 +1127,54 @@
   {
    "id": "tx-courts",
    "name": "Texas Judicial Branch"
+  },
+  {
+   "id": "legislative-redistricting-board",
+   "name": "Legislative Redistricting Board"
+  },
+  {
+   "id": "uil",
+   "name": "University Interscholastic League"
+  },
+  {
+   "id": "mmmrc",
+   "name": "Texas Maternal Mortality and Morbidity Review Committee"
+  },
+  {
+   "id": "tidc",
+   "name": "Texas Indigent Defense Commission"
+  },
+  {
+   "id": "tcdd",
+   "name": "Texas Council for Developmental Disabilities"
+  },
+  {
+   "id": "school-safety-center",
+   "name": "Texas School Safety Center"
+  },
+  {
+   "id": "cmhcc",
+   "name": "Correctional Managed Health Care Committee"
+  },
+  {
+   "id": "forensic-science-commission",
+   "name": "Texas Forensic Science Commission"
+  },
+  {
+   "id": "brazos-river-authority",
+   "name": "Brazos River Authority"
+  },
+  {
+   "id": "lcra",
+   "name": "Lower Colorado River Authority"
+  },
+  {
+   "id": "nueces-river-authority",
+   "name": "Nueces River Authority"
+  },
+  {
+   "id": "trinity-river-authority",
+   "name": "Trinity River Authority of Texas"
   }
  ],
  "atlas_name_note": "atlas_name: the name the atlas shows where the register's accounting label reads poorly."

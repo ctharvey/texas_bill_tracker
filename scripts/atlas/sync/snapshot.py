@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import datetime as dt
 import ftplib
-import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -12,10 +11,10 @@ import sys
 import time
 
 from atlas.common import bill_order
-from atlas.paths import SCRIPTS_DIR
 from atlas.sync.ftp import FOLDERS, HOST, ROOT, enumerate_xml
 from atlas.sync.files import _load_json
 from atlas.sync.parse import parse_bill_xml
+from atlas.sync.parser_version import parser_version as _parser_version, roots as _parser_roots
 from atlas.sync.texts import BILL_DIR_RE
 from atlas.sync.history import HISTORY_FORMAT, pop_history
 from atlas.sync import files as _files
@@ -48,12 +47,10 @@ def choose_generated_at(previous: dict | None, new_payload: dict, now: dt.dateti
 
 
 STATE_FORMAT = "texas-bill-ftp-state-v1"
-# A history read by a different version of the sync code is re-read: parser changes reach every bill without a manual
-# bump. The version covers this script, the shared helpers it imports and the atlas/sync modules it is split into.
-PARSER_VERSION = hashlib.sha256(b"".join(
-    p.relative_to(SCRIPTS_DIR).as_posix().encode() + b"\0" + p.read_bytes()
-    for p in [SCRIPTS_DIR / "sync_ftp.py", SCRIPTS_DIR / "atlas" / "common.py",
-              *sorted((SCRIPTS_DIR / "atlas" / "sync").glob("*.py"))])).hexdigest()[:16]
+# A history read by a different version of the parse is re-read: parser changes reach every bill without a manual
+# bump. The version covers only the code that turns a history XML into a record (atlas/sync/parser_version.py), so an
+# edit elsewhere in the sync, such as the text download, does not re-read every history.
+PARSER_VERSION = _parser_version(_parser_roots())
 # Unchanged files are still re-read about once a day (1/24 per hourly run): the safety net for LIST stamps, which
 # have minute precision, and the check that they can be trusted (stats 'recheck_drift').
 RECHECK_RUNS = 24

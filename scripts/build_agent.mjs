@@ -18,7 +18,12 @@ import {dataMarkup} from '../src/features/pages/data.js';
 import {ABOUT_HEADINGS, PAGE_HEADINGS} from '../src/features/pages/headings.js';
 import {homeMarkup, todayRow} from '../src/features/home/view.js';
 import {todayMarkup} from '../src/features/today/view.js';
+import {priorityMarkup} from '../src/features/priority/view.js';
 import {reviewParts} from '../src/features/review/view.js';
+import {publishedArticles, renderArticle, writtenByAi} from '../src/features/articles/model.js';
+import {GUIDES} from '../src/guides/index.js';
+import {guideBills, guideProblems, unlistedBills} from '../src/features/guides/model.js';
+import {guideMarkup} from '../src/features/guides/view.js';
 
 export const SITE = 'https://billatlas.org/';
 export const AGENT = 'https://agent.billatlas.org/';
@@ -438,7 +443,8 @@ export function atTime(iso, draw) {
   try { return draw(); } finally { globalThis.Date = Real; }
 }
 
-// Home and Today as a first-time visitor's app draws them at the snapshot's time (nothing watched or followed).
+// Home, Today and Priority bills as a first-time visitor's app draws them at the snapshot's time (nothing watched or
+// followed).
 export function viewPages({bills, snapshot, tags = null, roster = null, status = null}) {
   const keys = ['bills', 'meta', 'luna', 'roster', 'reviewStatus', 'todayTopic', 'todayLimit', 'todayAllTopics'];
   const saved = Object.fromEntries(keys.map(k => [k, state[k]]));
@@ -449,18 +455,54 @@ export function viewPages({bills, snapshot, tags = null, roster = null, status =
     todayTopic: '', todayLimit: 100, todayAllTopics: false});
   try {
     const page = (view, html) => ({view, path: view === 'home' ? '/' : routeForView(view).path, heading: PAGE_HEADINGS[view],
+      ...(routeForView(view).title ? {title: routeForView(view).title} : {}),
       description: routeForView(view).description || '', html});
-    return atTime(snapshot.generated_at, () => [page('home', homeMarkup()), page('today', todayMarkup({todayRow}))]);
+    return atTime(snapshot.generated_at, () => [page('home', homeMarkup()), page('today', todayMarkup({todayRow})),
+      page('priority', priorityMarkup())]);
   } finally { Object.assign(state, saved); }
 }
 
-export function sitePages(bills, asOf, about = [], views = []) {
+// The issue guides (src/guides/), each with its body drawn by the app's own renderer, for the data run's static guide
+// pages. A guide with a problem, or one whose body cannot be drawn, is left out so the build never fails for it.
+export function guidePages({bills, snapshot}, list = GUIDES) {
+  const keys = ['bills', 'guideSlug', 'sharedMode', 'sharedList', 'sharedSyncKey'];
+  const saved = Object.fromEntries(keys.map(k => [k, state[k]]));
+  Object.assign(state, {bills, guideSlug: null, sharedMode: null, sharedList: null, sharedSyncKey: null});
+  try {
+    return atTime(snapshot.generated_at, () => list.flatMap(g => {
+      try {
+        const problems = guideProblems(g);
+        if (problems.length) { console.warn(`Guide ${g?.slug || '(no slug)'} skipped: ${problems.join('; ')}`); return []; }
+        const missing = unlistedBills(g, bills);
+        if (missing.length) console.warn(`Guide ${g.slug}: ${missing.length} bill${missing.length === 1 ? ' carries' : 's carry'} the subject "${g.subject}" and ${missing.length === 1 ? 'is' : 'are'} not listed: ${missing.join(', ')}`);
+        const topic = POLICY_AREAS.find(a => topicSlug(a.name) === g.topic)?.name || g.topic;
+        state.guideSlug = g.slug;
+        return [{slug: g.slug, title: g.title, summary: g.summary, topic: {slug: g.topic, name: topic},
+          bills: guideBills(g), html: guideMarkup(g)}];
+      } catch (error) {
+        console.warn(`Guide ${g?.slug || '(no slug)'} skipped: ${error.code || error.message}`);
+        return [];
+      }
+    }));
+  } finally { Object.assign(state, saved); }
+}
+
+// The articles (src/articles/), newest first, with their bodies drawn by the app's own renderer, for the data run's static
+// article pages. An article whose body cannot be read is left out, so the gateway keeps serving the app for it.
+export function articlePages(read = slug => readFileSync(new URL(`../src/articles/${slug}.md`, import.meta.url), 'utf8')) {
+  return publishedArticles().flatMap(a => {
+    try { return [{slug: a.slug, title: a.title, date: a.date, summary: a.summary, bills: a.bills, tags: a.tags || [], ai: writtenByAi(a), html: renderArticle(read(a.slug))}]; }
+    catch (error) { console.warn(`Article ${a.slug} skipped: ${error.code || error.message}`); return []; }
+  });
+}
+
+export function sitePages(bills, asOf, about = [], views = [], articles = [], guides = []) {
   const ids = list => [...list].sort(byRecent).map(b => b.id);
   const topics = POLICY_AREAS.map(a => ({slug: topicSlug(a.name), name: a.name, bills: ids(bills.filter(b => b.topics.includes(a.name)))}));
   const agencies = [...groupBy(bills, b => b.agencies.map(a => a.id).filter(id => id !== SCOPE_AGENCY_ID))]
     .filter(([id]) => AGENCY_PAGE_ID.test(id)).sort((a, b) => a[0].localeCompare(b[0]))
     .map(([id, list]) => ({id, name: list.find(b => b.agencyNames[id])?.agencyNames[id] || AGENCY_NAME[id] || id, bills: ids(list)}));
-  return JSON.stringify({format: 'texas-bill-atlas-site-pages-v1', bill_data_as_of: asOf || null, topics, agencies, about, views}) + '\n';
+  return JSON.stringify({format: 'texas-bill-atlas-site-pages-v1', bill_data_as_of: asOf || null, topics, agencies, about, views, articles, guides}) + '\n';
 }
 
 // One page per Texas House and Senate district: its member, their bills, and bills naming its counties or cities.
@@ -665,7 +707,7 @@ export function buildPages({snapshot, tags = null, extras = null, roster = null,
 
   put('saving.md', SAVING);
   put('data/pages.json', sitePages(bills, snapshot.generated_at, aboutPages({bills, snapshot, tags, roster, status}),
-    viewPages({bills, snapshot, tags, roster, status})));
+    viewPages({bills, snapshot, tags, roster, status}), articlePages(), guidePages({bills, snapshot})));
   put('data/bills.json', JSON.stringify({format: 'texas-bill-atlas-agent-v1', session: '90R', disclaimer: DISCLAIMER,
     bill_data_as_of: snapshot.generated_at, tags_as_of: tags?.generated_at || null, roster_as_of: roster?.generated_at || null,
     coverage_note: snapshot.coverage_note || null, sources: snapshot.sources || null, count: bills.length, coverage,

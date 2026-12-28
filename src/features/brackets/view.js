@@ -13,7 +13,7 @@ document.head.append(sheet);
 // ---- Population brackets: the places that meet each population test in a bill, under the 2020 Census ----
 // The index (live/brackets/index.json) is optional and loads on the first open drawer; without it the section stays hidden.
 let bracketsLoad=null;
-function loadBrackets(){
+export function loadBrackets(){
   return bracketsLoad||(bracketsLoad=(async()=>{
     try{
       const r=await fetch('./live/brackets/index.json',{cache:'no-cache',signal:timeoutSignal(15000)});

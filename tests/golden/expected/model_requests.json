@@ -1,9 +1,9 @@
 {
- "HB1001/classify": "f709434257268478b38b8278f0157ae142791fb6d9007b264e3f6554aaaa52b3",
+ "HB1001/classify": "9df3880bd3ae2a4f72d4953650b4d9508d062516e25e67ba300eca2ea59bf1e7",
  "HB1001/extract": "0aecbdc21a61ba20c5229eb43a0bd7418ac7e3efb424476996756ddb2a275728",
- "HB110/classify": "e4acb35f2881fe1be33f1ac67b2b14b8930843de6139a1303ee39d9594f49eda",
+ "HB110/classify": "c84412a6d2decad8026e4cfa87d48ca05f32c2863a368a3dd05806bc58e56b32",
  "HB110/extract": "adb2b182bce24564f11f0c273da137088891210f722606a4aeac7c8d3367d79b",
- "HB717/classify": "76a920ff499b49579652d17c75696819d04625b254c9ea9314dfa85e7d8070ae",
+ "HB717/classify": "23b40ad4a497f13fe6b02edabb0e1159d31214ed29fd99c98aba7059e5f2611d",
  "HB717/extract": "ac1b20ae771d02da23b4e9289a5718013951f30921a1ea8b90ef538bdb78ce77",
  "policy_tags": [
   "Education",
@@ -29,7 +29,8 @@
   "Civil rights",
   "Criminal justice",
   "Economic development",
-  "Government operations"
+  "Government operations",
+  "Family law"
  ],
  "registry": "0aeee1c723e9ac091c7c5b2862fc83440b1bda3549a44cc9289489eeb2532e75"
 }

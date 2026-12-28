@@ -9,17 +9,21 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 
 import pages
 import page_head
 from atlas.paths import SCRIPTS_DIR
 from atlas.feeds.site import (
-    BILL_ID, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS, bill_number, clip
+    BILL_ID, SESSION_YEAR, SHARE_DESCRIPTION_MAX, SHARE_TITLE_MAX, SITE, SITE_CARD, THEME_COLOR, _CRAWLER_JS,
+    bill_number, bill_subject, clip, describe, first_fit
 )
 from atlas.feeds.write import _write_page, write_if_changed
+from atlas.feeds.badges import embed_html
 from atlas.feeds.statutes.parse import _latest_text, plain_text
 from atlas.feeds.members import bill_member_paths
+from atlas.feeds.ranges import range_key, range_label, range_path
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -44,10 +48,35 @@ def load_headlines(path: Path | None) -> dict[str, str]:
 LEGISLATION_TYPES = (("HJR", "Joint resolution"), ("SJR", "Joint resolution"), ("HCR", "Concurrent resolution"),
                      ("SCR", "Concurrent resolution"), ("HB", "Bill"), ("SB", "Bill"), ("HR", "Resolution"), ("SR", "Resolution"))
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+BILL_LAWS_MAX = 100  # Law links listed on a bill page, and carried in its JSON-LD.
 
 
-def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
-    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it."""
+_EFFECTIVE = re.compile(r"^(?:\d{1,2}/\d{1,2}/\d{4}\s+[A-Z]\s+)?effective\s+(?:(immediately)|on\s+(\d{1,2})/(\d{1,2})/(\d{2}|\d{4}))\s*$", re.I)
+
+
+def legal_force(bill: dict, today: dt.date | None = None) -> str | None:
+    """schema.org's legal force of a bill that became law, by its recorded effective date (#41): InForce, or NotInForce
+    until that day. None for every other bill, and where the record gives no day ("See remarks for effective date")."""
+    if bill.get("status") != "Enacted":
+        return None
+    lines = [bill.get("last_action"), *reversed(bill.get("actions") if isinstance(bill.get("actions"), list) else [])]
+    found = next(filter(None, (_EFFECTIVE.match(str(line or "").strip()) for line in lines)), None)
+    if not found:
+        return None
+    if found[1]:
+        return "InForce"
+    try:
+        day = dt.date(int(found[4]) + (2000 if len(found[4]) == 2 else 0), int(found[2]), int(found[3]))
+    except ValueError:
+        return None
+    return "InForce" if day <= (today or dt.datetime.now(ZoneInfo("America/Chicago")).date()) else "NotInForce"
+
+
+def legislation_jsonld(bill: dict, site: str = SITE, laws: list[tuple[str, str, str]] | None = None,
+                       today: dt.date | None = None) -> dict:
+    """schema.org Legislation for search engines: the official record only (no AI text), with where to check it.
+    laws: the (url path, label, kind) law links the page shows (bill_law_links), carried as legislationChanges, the
+    same ones and no others; each is identified as its own law page identifies itself."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "").split())
     official = f"https://capitol.texas.gov/BillLookup/History.aspx?LegSess=90R&Bill={bill_id}"
@@ -76,6 +105,12 @@ def legislation_jsonld(bill: dict, site: str = SITE) -> dict:
         data["workExample"] = {"@type": "LegislationObject", "name": str(latest.get("name") or latest["code"]),
                                "encodingFormat": "text/markdown", "contentUrl": f"{site}live/text/{bill_id}/{latest['code']}.md",
                                "legislationLegalValue": "https://schema.org/UnofficialLegalValue"}
+    if force := legal_force(bill, today):
+        data["legislationLegalForce"] = f"https://schema.org/{force}"
+    shown = (laws or [])[:BILL_LAWS_MAX]
+    if shown:
+        data["legislationChanges"] = [{"@type": "Legislation", "legislationIdentifier": label, "url": f"{site}{path}"}
+                                      for path, label, _kind in shown]
     return data  # page_head.jsonld_script escapes "<" for the page.
 
 
@@ -85,6 +120,33 @@ AGENT_SITE = "https://agent.billatlas.org/"
 
 def _names(value: object) -> list[str]:
     return [str(v).strip() for v in value if str(v).strip()] if isinstance(value, list) else []
+
+
+def bill_description(bill: dict, caption: str, headline: str | None = None) -> str:
+    """"HB 5 by Rep. Smith · Filed Nov 12, 2026. AI summary: ..." The number, authors and stage are the official record;
+    an AI-written line is labelled as one, and without one the official caption follows. Facts drop out, stage first,
+    when the line would not fit."""
+    number = bill_number(bill["id"])
+    authors = _names(bill.get("authors"))
+    if not authors and isinstance(bill.get("author"), str) and not bill["author"].startswith("Author not"):
+        authors = [n.strip() for n in bill["author"].split("|") if n.strip()]  # As the app's memberNames.
+    authors = list(dict.fromkeys(authors))
+    house = bill["id"].startswith("H")
+    if not authors:
+        by = ""
+    elif len(authors) == 1:
+        by = f" by {'Rep.' if house else 'Sen.'} {authors[0]}"
+    elif len(authors) == 2:
+        by = f" by {'Reps.' if house else 'Sens.'} {authors[0]} and {authors[1]}"
+    else:
+        by = f" by {'Rep.' if house else 'Sen.'} {authors[0]} and {len(authors) - 1} others"
+    status = " ".join(str(bill.get("status") or "").split())
+    filed = _long_date(bill.get("filed_at"))
+    stage = f"{status} {filed}" if status == "Filed" and filed else status
+    core = f"AI summary: {headline}" if headline else caption
+    text = first_fit(f"{number}{by} · {stage}. {core}" if stage else "", f"{number}{by}. {core}", f"{number}. {core}")
+    # A short AI line leaves room for the official caption, which the title may have clipped.
+    return describe(text, fill=f"Official caption: {caption}") if headline else text
 
 
 def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bool]:
@@ -107,18 +169,18 @@ def share_text_html(markdown: str, limit: int = SHARE_TEXT_MAX) -> tuple[str, bo
     return "\n".join(parts), False
 
 
-BILL_LAWS_MAX = 100
-
 
 def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, str] | None, in_app: bool = False,
                groups: list[tuple[str, str, str]] | None = None,
                member_paths: dict[tuple[str, str], str] | None = None,
-               laws: list[tuple[str, str, str]] | None = None) -> str:
+               laws: list[tuple[str, str, str]] | None = None,
+               guides: list[tuple[str, str]] | None = None) -> str:
     """The share page's visible content: the official record, a labelled AI line, the start of the bill text, links.
     in_app: the page is inside the site shell, where the app takes it over, so it has no "Open in" link.
     groups: (kind, key, name) of the topic and agency pages that list this bill (bill_groups), linked when given.
     member_paths: (field, name) -> member page path (bill_member_paths); laws: (url path, label, kind) of the law
-    pages this bill changes (bill_law_links), listed up to BILL_LAWS_MAX."""
+    pages this bill changes (bill_law_links), listed up to BILL_LAWS_MAX. guides: (slug, title) of the guides listing
+    this bill (bill_guides), linked when given."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     official = f"https://capitol.texas.gov/BillLookup/History.aspx?LegSess=90R&Bill={bill_id}"
@@ -149,6 +211,8 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         found = [f'<a href="{a(f"{site}{k}/{key}")}">{escape(name)}</a>' for k, key, name in groups or [] if k == kind]
         if found:
             out.append(f"<p><strong>{label}:</strong> {', '.join(found)}. From AI review or caption rules.</p>")
+    for slug, title in guides or []:
+        out.append(f'<p class="guide-link">Part of the guide <a href="{a(f"{site}guide/{slug}")}">{escape(title)}</a></p>')
     if laws:
         items = "\n".join(f'<li>{escape(kind)} <a href="{a(f"{site}{path}")}">{escape(label)}</a></li>'
                           for path, label, kind in laws[:BILL_LAWS_MAX])
@@ -167,7 +231,12 @@ def share_body(bill: dict, site: str, headline: str | None, text: tuple[dict, st
         links.append(f'<li><a href="{a(full)}">Full bill text ({escape(name)}), Markdown copy of the official file</a></li>')
     links += [f'<li><a href="{a(f"{AGENT_SITE}bills/{bill_id}.md")}">Record, history and review for AI agents</a></li>',
               f'<li><a href="{a(official)}">Official bill history on Texas Legislature Online</a></li>']
+    key = range_key(bill_id) if in_app else None  # The bill-number pages exist only inside the shell.
+    if key:
+        out.append(f'<p>More bills by number: <a href="{a(f"{site}{range_path(key)}")}">{escape(range_label(key))}</a>'
+                   f' · <a href="{a(f"{site}bills")}">all bills by number</a>.</p>')
     out += ["<h2>Links</h2>", "<ul>\n" + "\n".join(links) + "\n</ul>",
+            *embed_html(bill_id, caption if caption != "No caption available" else "", site),
             "<p>Texas Bill Atlas is an independent research tool, not an official state website.</p>"]
     return "\n".join(out)
 
@@ -176,16 +245,16 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
                text: tuple[dict, str] | None = None, shell: str | None = None,
                groups: list[tuple[str, str, str]] | None = None,
                member_paths: dict[tuple[str, str], str] | None = None,
-               laws: list[tuple[str, str, str]] | None = None) -> str:
+               laws: list[tuple[str, str, str]] | None = None,
+               guides: list[tuple[str, str]] | None = None) -> str:
     """The page at /bill/<ID>, served to everyone. With the deployed shell (scripts/pages.py) it is the whole site page
     and the app takes it over in place. Without one (no release has published it yet) it is the standalone page, whose
     script sends people to the app at the site root and lets crawlers stay."""
     bill_id = bill["id"]
     caption = " ".join(str(bill.get("caption") or bill.get("title") or "No caption available").split())
     url, target = f"{site}bill/{bill_id}", f"{site}#bill?id={bill_id}"
-    title = clip(f"{bill_number(bill_id)}: {caption}", SHARE_TITLE_MAX)
-    # The official caption is in the title; an AI-written line is labelled as one.
-    description = clip(f"AI summary: {headline}" if headline else caption, SHARE_DESCRIPTION_MAX)
+    title = clip(f"Texas {bill_number(bill_id)} ({SESSION_YEAR}): {bill_subject(caption)}", SHARE_TITLE_MAX)
+    description = bill_description(bill, caption, headline)
     # The bill's own card once the drawer has made it (the version in the URL is the one on disk), else the site card.
     image = f"{site}live/og/{bill_id}.png?v={image_v}" if image_v else f"{site}{SITE_CARD}"
     image_alt = clip(f"{bill_number(bill_id)}: {caption}", SHARE_DESCRIPTION_MAX) if image_v else "Texas Bill Atlas"
@@ -193,14 +262,19 @@ def share_page(bill: dict, site: str = SITE, headline: str | None = None, image_
     # /bill/<ID>?c=<version> address. The canonical link stays plain for search engines.
     og_url = f"{url}?c={image_v}" if image_v else url
     markdown = f'<link rel="alternate" type="text/markdown" href="{page_head.attr(f"{AGENT_SITE}bills/{bill_id}.md")}">'
-    jsonld = (legislation_jsonld(bill, site),
-              page_head.breadcrumbs(site, [("Bill explorer", f"{site}explorer"), (bill_number(bill_id), url)]))
+    # Inside the shell the bill-number pages exist (ranges.py), so the trail runs through its range of 100.
+    key = range_key(bill_id) if shell is not None else None
+    trail = ([("Bills by number", f"{site}bills"), (range_label(key), f"{site}{range_path(key)}")] if key
+             else [("Bill explorer", f"{site}explorer")])
+    # Only the shell page lists the laws (share_body below), so only it states them.
+    jsonld = (legislation_jsonld(bill, site, laws if shell is not None else None),
+              page_head.breadcrumbs(site, [*trail, (bill_number(bill_id), url)]))
     head_args = dict(title=title, description=description, url=url, image=image, image_alt=image_alt, og_url=og_url,
                      jsonld=jsonld)
     if shell is not None:
         # The shell's head slot also holds the site icons, so the page brings its own.
         head = page_head.head_html(**head_args, links=(markdown,))
-        content = f'\n<article class="bill-page static-page" aria-label="Bill details">\n{share_body(bill, site, headline, text, True, groups, member_paths, laws)}\n</article>\n'
+        content = f'\n<article class="bill-page static-page" aria-label="Bill details">\n{share_body(bill, site, headline, text, True, groups, member_paths, laws, guides)}\n</article>\n'
         # page-version covers only this bill's part, so a new shell alone is not a change to submit to IndexNow.
         version = hashlib.sha256((head + content).encode()).hexdigest()[:12]
         return pages.render_page(shell, head=f'{head}<meta name="page-version" content="{version}">',
@@ -397,12 +471,13 @@ def write_share_pages(snapshot: dict, out_dir: Path, site: str = SITE, headlines
                       changed: list[str] | None = None, shell: str | None = None,
                       groups: dict[str, list[tuple[str, str, str]]] | None = None,
                       roster: dict | None = None,
-                      laws: dict[str, list[tuple[str, str, str]]] | None = None) -> tuple[int, int, int]:
+                      laws: dict[str, list[tuple[str, str, str]]] | None = None,
+                      guides: dict[str, list[tuple[str, str]]] | None = None) -> tuple[int, int, int]:
     """One share page per bill, rewritten only when it changes; pages for bills no longer in the snapshot removed.
     With text_dir the page shows the start of the bill's latest text; with shell it is built inside the site shell.
     Rewritten pages ("bill/<ID>") are added to `changed`, except pages whose own part (page-version) is unchanged: a
     new shell rewrites every page, but no bill changed. roster links the names it resolves to member pages; laws
-    (bill_law_links) lists the law pages each bill changes."""
+    (bill_law_links) lists the law pages each bill changes; guides (bill_guides) links the guides listing each bill."""
     out_dir.mkdir(parents=True, exist_ok=True)
     headlines, rendered, keep = headlines or {}, rendered or {}, set()
     written = unchanged = removed = 0
@@ -414,7 +489,7 @@ def write_share_pages(snapshot: dict, out_dir: Path, site: str = SITE, headlines
         path = out_dir / f"{bill['id']}.html"
         page = share_page(bill, site, headlines.get(bill["id"]), rendered.get(bill["id"]), text, shell,
                           (groups or {}).get(bill["id"]), bill_member_paths(bill, roster) if roster else None,
-                          (laws or {}).get(bill["id"]))
+                          (laws or {}).get(bill["id"]), (guides or {}).get(bill["id"]))
         if _write_page(path, page, f"bill/{bill['id']}", changed):
             written += 1
         else:

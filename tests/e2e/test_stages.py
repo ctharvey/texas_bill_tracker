@@ -17,7 +17,8 @@ STAGE_HEADINGS = ["What changed", "Hearing", "Fiscal note check"]
 
 
 def per_bill_urls(bill_id):
-    return [f"text/{bill_id}/index.json", f"luna/changes/{bill_id}.json", f"history/{bill_id}/witnesses-H.json",
+    """The files every bill page asks for. luna/changes/<BILL>.json is asked for only when Luna's tags flag one (#50)."""
+    return [f"text/{bill_id}/index.json", f"history/{bill_id}/witnesses-H.json",
             f"history/{bill_id}/witnesses-S.json", f"luna/fiscal/{bill_id}.json", f"luna/highlights/{bill_id}.json"]
 
 
@@ -31,7 +32,7 @@ def open_recording(device, bill_id):
     page.on("console", lambda m: warnings.append(m.text) if m.type == "warning" else None)
     device.open(f"#bill?id={bill_id}")
     expect(page.locator("#bill-page-title")).to_be_visible()
-    # The stage fetches run after the drawer opens; wait until all six per-bill requests have answered.
+    # The stage fetches run after the drawer opens; wait until all five per-bill requests have answered.
     expected = per_bill_urls(bill_id)
     for _ in range(100):
         if all(u in responses for u in expected):
@@ -47,8 +48,10 @@ def test_no_stage_sections_are_shown_and_the_expected_requests_are_made(device, 
     expect(drawer.locator(".stage-section")).to_have_count(0)
     for heading in STAGE_HEADINGS:
         expect(drawer.get_by_role("heading", name=heading, exact=True)).to_have_count(0)
-    # Exactly the six per-bill files were asked for: text index and highlights exist; the stage files are 404.
-    per_bill = {u: s for u, s in responses.items() if f"/{bill_id}" in u or u.endswith(f"/{bill_id}.json")}
+    # Exactly the five per-bill files were asked for: text index and highlights exist; the stage files are 404. No bill in
+    # the frozen data has a changes file, so none was asked for.
+    # The status badge (badge/<BILL>.svg) loads lazily, so it may or may not have been asked for yet.
+    per_bill = {u: s for u, s in responses.items() if f"/{bill_id}" in u and not u.startswith("badge/")}
     assert sorted(per_bill) == sorted(u for u in per_bill if u in per_bill_urls(bill_id))
     assert set(per_bill_urls(bill_id)) <= set(per_bill)
     for url in per_bill_urls(bill_id):
@@ -62,8 +65,7 @@ def test_no_stage_sections_are_shown_and_the_expected_requests_are_made(device, 
 def test_each_stage_file_is_requested_once_per_opening(device):
     page, responses, _ = open_recording(device, "HB110")
     counts = [u for u in device.requests if u.startswith(("luna/changes", "luna/fiscal", "history/"))]
-    assert sorted(counts) == sorted(["luna/changes/HB110.json", "luna/fiscal/HB110.json",
-                                     "history/HB110/witnesses-H.json", "history/HB110/witnesses-S.json"])
+    assert sorted(counts) == sorted(["luna/fiscal/HB110.json", "history/HB110/witnesses-H.json", "history/HB110/witnesses-S.json"])
 
 
 def test_opening_another_bill_asks_for_that_bills_files(device):
@@ -76,10 +78,11 @@ def test_opening_another_bill_asks_for_that_bills_files(device):
         if "luna/fiscal/HB972.json" in seen:
             break
         page.wait_for_timeout(100)
-    for url in ["luna/changes/HB972.json", "history/HB972/witnesses-H.json", "history/HB972/witnesses-S.json",
-                "luna/fiscal/HB972.json"]:
+    for url in ["history/HB972/witnesses-H.json", "history/HB972/witnesses-S.json", "luna/fiscal/HB972.json"]:
         assert url in seen
-    assert not [u for u in seen if "HB110" in u]
+    assert "luna/changes/HB972.json" not in seen
+    # HB 110's status badge loads lazily, so its request can land after the drawer moves on; it is no stage file.
+    assert not [u for u in seen if "HB110" in u and not u.startswith("badge/")]
     expect(page.locator(f"{DRAWER} .stage-section")).to_have_count(0)
 
 
@@ -109,6 +112,10 @@ def test_changes_section_appears_only_for_changes_that_match_the_current_text(de
             "changes": [{"kind": "added", "label": "New wage floor", "explanation": "Sets the floor at $15."}]}
     stale = dict(good, text_sha256="f" * 64)
     served = {"body": good}
+    tags = json.loads((LIVE / "luna" / "tags.json").read_text("utf-8"))
+    tags["bills"]["HB110"]["changes"] = True  # as the review worker publishes it, beside the changes file
+    device.context.route("**/live/luna/tags.json", lambda route: route.fulfill(
+        status=200, content_type="application/json", body=json.dumps(tags)))
     device.context.route("**/live/luna/changes/HB110.json", lambda route: route.fulfill(
         status=200, content_type="application/json", body=json.dumps(served["body"])))
     page = device.open("#bill?id=HB110")

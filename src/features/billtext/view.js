@@ -2,7 +2,7 @@
 // billTextSection is the bill page's "Bill text" section, which fetches a version and its highlights on demand.
 import {state} from '../../core/state.js';
 import {timeoutSignal, httpError, discard} from '../../core/net.js';
-import {officialUrl} from '../../taxonomy.js';
+import {officialUrl, isListedAgency} from '../../taxonomy.js';
 import {KINDS, CHIPS, chipOf, paragraphSegments, parseBillMarkdown, validHighlights, sha256Hex} from './model.js';
 
 export function renderBillText(root, parsed, highlights, opts = {}) {
@@ -17,7 +17,7 @@ export function renderBillText(root, parsed, highlights, opts = {}) {
     const claims = new Map(), byParagraph = new Map();
     if (highlights) {
         for (const c of highlights.claims) {
-            if (!c || typeof c.id !== 'string' || !KINDS.includes(c.kind)) continue;
+            if (!c || typeof c.id !== 'string' || !KINDS.includes(c.kind) || (c.kind === 'agency' && !isListedAgency(c.agency_id))) continue;
             claims.set(c.id, c);
             for (const r of Array.isArray(c.ranges) ? c.ranges : []) {
                 if (!r || !Number.isInteger(r.p) || !parsed.paragraphs[r.p]) continue;

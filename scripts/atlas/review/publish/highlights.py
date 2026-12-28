@@ -122,7 +122,7 @@ def highlight_entry(bundle: dict, reviewed_at: str, markdown: str, version_code:
 def publish_highlights(cache_dir: Path, text_dir: Path, out_dir: Path, live: dict[str, str] | None = None) -> int:
     """`live` (from live_reviews): when given, only these bills are published, from the Markdown verified there,
     and any other bill's highlight file is removed."""
-    done, names = 0, {a["id"]: a["name"] for a in detailed.load_registry()}
+    done, names = 0, {a["id"]: a["name"] for a in detailed.load_publish_registry()}
     out_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(out_dir, 0o755)  # Served publicly; the worker's UMask=0077 would otherwise create it 0700.
     if live is not None:

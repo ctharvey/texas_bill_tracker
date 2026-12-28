@@ -342,7 +342,7 @@ class EnvironmentFailureLoopTests(FlexLoopCase):
 
     def test_flex_transport_validates_limits_like_legacy(self):
         with self.assertRaises(ValueError):
-            self.run_main(None, '--daily-budget', '2')
+            self.run_main(None, '--daily-budget', '6')
         self.assertEqual(self.boundary_args, [])  # refused before a boundary exists
         self.run_main(None, '--no-spending-cap', '--max-bills', '1')
         self.assertEqual(self.boundary_args, [(None, None)])

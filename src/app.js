@@ -1,4 +1,5 @@
 import {homeMarkup, refreshHome, todayRow} from './features/home/view.js';
+import {sessionLabel} from './features/home/rows.js';
 import {reviewParts, reviewLookupHtml, reviewMarkup} from './features/review/view.js';
 import {companionsOf} from './features/companions/view.js';
 import {todayMarkup} from './features/today/view.js';
@@ -16,12 +17,22 @@ import {exportCsv} from './features/explorer/csv.js';
 import {importFile} from './features/explorer/import.js';
 import {options} from './features/explorer/controls.js';
 import {agenciesMarkup, filterAgencyCards, showAgencyChoices, hideAgencyChoices, setAgencySort, pickAgency, handleAgencyKeydown} from './features/agencies/view.js';
-import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged} from './features/explorer/view.js';
+import {clearFilter, explorerMarkup, drawResults, PREVIEW_WIDE, preview, showPreview, closePreview, stepPreview, showMoreLaws, toggleLawChanged, setLawCode} from './features/explorer/view.js';
 import {statuteLabel, isChapterKey, chapterWord, LAW_CODE_NAMES} from './features/statutes/model.js';
-import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead} from './core/head.js';
+import {HOME_TITLE, HOME_DESCRIPTION, billHead, memberHead, groupHead, lawHead, chapterHead, headingHead, lawsHead, lawCodeHead, billsHead, rangeHead, countiesHead, countyHead, districtsHead, districtHead, weekHead, articleHead} from './core/head.js';
 import {loadStatutes, statuteMarkup} from './features/statutes/view.js';
 import {lawsMarkup, lawCodeMarkup, lawCodeTitle} from './features/lawcodes/view.js';
+import {articlesMarkup, articleMarkup, articleTitle, currentArticle} from './features/articles/view.js';
+import {guideMarkup, guideTitle, currentGuide} from './features/guides/view.js';
 import {stageFiles} from './features/stages/view.js';
+import {priorityMarkup} from './features/priority/view.js';
+import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.js';
+import {TYPE_NAME} from './core/ranges.js';
+import {routeForView} from './core/routes.js';
+import {countiesMarkup, countyMarkup, countyTitle} from './features/county/view.js';
+import {districtsMarkup, districtMarkup, districtTitle} from './features/district/view.js';
+import {weekMarkup, weekTitle} from './features/week/view.js';
+import {weekLabel} from './core/weeks.js';
 import {exportMarkup} from './features/export/view.js';
 import {methodMarkup} from './features/pages/method.js';
 import {savingMarkup} from './features/pages/saving.js';
@@ -46,7 +57,7 @@ import {FILTER_DEFAULTS, parseHash, buildHash, pickFilters, sameFilters, cleanFi
   cleanSearches, newSearchId, searchName, searchFitsSync, MAX_SEARCHES, parseLocation, buildUrl, shareUrl, isAppPath, syncLinkUrl, nextScope} from './prefs.js';
 import {heldFile, heldCount, previousLinks} from './core/move.js';
 import {NEAR_KEY, cleanNear, countyDistricts, memberByCode} from './geo.js';
-import {applyLunaTags, applyLunaExtras, attachMembers, reviewProgress, assessHearing, snapshotAgeHours, normalizeBill, cardClickOpens, activityOn} from './taxonomy.js';
+import {applyLunaTags, applyLunaExtras, isListedAgency, attachMembers, reviewProgress, assessHearing, snapshotAgeHours, normalizeBill, cardClickOpens, activityOn} from './taxonomy.js';
 
 setRenderContent(renderContent);  // features redraw through core/router.js's renderContent
 setExplorerHooks({renderResults,persistState});
@@ -54,6 +65,29 @@ setSyncHooks({renderOverview,refreshHome,renderMoveBanner,setView});
 loadSaved();
 
 const normalized=normalizeBill;
+
+// The live snapshots first (the smaller bills-app.json, then bills.json), the bundled copy last. A timeout on
+// bills-app.json means the server is slow: skip bills.json and go straight to the bundled copy.
+async function loadSnapshot(fetchImpl=fetch, normalize=normalized, signal=timeoutSignal, httpErr=httpError){
+  const sources=[['./live/bills-app.json',15000],['./live/bills.json',15000],['./data/bills.json',7500]];
+  for(let i=0;i<sources.length;i++){
+    const [path,ms]=sources[i], live=path.startsWith('./live/');
+    try{
+      const response=await fetchImpl(path,{cache:'no-cache',signal:signal(ms)});
+      if(!response.ok)throw httpErr(response);
+      const candidate=await response.json();
+      if(candidate.session!=='90R'||!Array.isArray(candidate.bills)||!candidate.bills.length)throw Error('Invalid bill snapshot');
+      if(live&&(candidate.data_mode!=='official-ftp'||candidate.bills.length<1000))throw Error('Live snapshot failed validation');
+      const bills=candidate.bills.map(raw=>normalize(raw,candidate.author_profiles)).filter(Boolean);
+      if(!bills.length)throw Error('No valid bills in snapshot');
+      return {data:candidate,bills,label:live?'Live server snapshot':'Bundled fallback snapshot'};
+    }catch(error){
+      console.warn(`Bill source unavailable: ${path}`,error.message);
+      if(i===0&&(error?.name==='TimeoutError'||error?.name==='AbortError'))i++;  // straight to the bundled copy
+    }
+  }
+  return null;
+}
 
 async function init(){
   // Which static page a server-rendered shell put on screen, if any; it stays until this app's view is ready.
@@ -68,28 +102,17 @@ async function init(){
   const now=new Date();
   $('.day-box').textContent=new Intl.DateTimeFormat('en-US',{day:'2-digit',timeZone:'America/Chicago'}).format(now);
   $('.heading-date strong').textContent=new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric',timeZone:'America/Chicago'}).format(now).toUpperCase();
+  $('.heading-date small').textContent=sessionLabel(todayDay());
   let lunaReady=null;
   try {
     // Bills, the roster and the review status load together; Luna's files (about 1 MB) follow the bills and are
     // applied after the first render, so a slow phone sees the bills first instead of waiting for everything.
     const rosterReady=loadRoster(),statusReady=loadReviewStatus();
     // The server's hourly live snapshot is preferred; the bundled copy is the fallback.
-    const urls=[['./live/bills.json',15000],['./data/bills.json',7500]];
-    let data,loadedFrom,loadedBills;
-    for(const [url,ms] of urls){
-      try{
-        const response=await fetch(url,{cache:'no-cache',signal:timeoutSignal(ms)});
-        if(!response.ok)throw httpError(response);
-        const candidate=await response.json();
-        if(candidate.session!=='90R'||!Array.isArray(candidate.bills)||!candidate.bills.length)throw Error('Invalid bill snapshot');
-        if(url==='./live/bills.json'&&(candidate.data_mode!=='official-ftp'||candidate.bills.length<1000))throw Error('Live snapshot failed validation');
-        const bills=candidate.bills.map(raw=>normalized(raw,candidate.author_profiles)).filter(Boolean);
-        if(!bills.length)throw Error('No valid bills in snapshot');
-        data=candidate;loadedFrom=url;loadedBills=bills;break;
-      }catch(error){console.warn(`Bill source unavailable: ${url}`,error.message)}
-    }
-    if(!data)throw Error('Unable to load bill snapshot');
-    data.loaded_from=loadedFrom==='./live/bills.json'?'Live server snapshot':'Bundled fallback snapshot';
+    const loaded=await loadSnapshot();
+    if(!loaded)throw Error('Unable to load bill snapshot');
+    const {data,bills:loadedBills,label}=loaded;
+    data.loaded_from=label;
     state.lunaPending=true;
     lunaReady=fetchLuna().then(luna=>({luna,base:loadedBills}));
     state.roster=await rosterReady;
@@ -217,7 +240,7 @@ async function fetchLuna(){
 // A local import that replaced the snapshot meanwhile is kept: imported rows never carried Luna's data.
 function applyLuna({tags,extras,related,audit,updates},base,snapshot){
   state.lunaPending=false;
-  state.luna=tags?{...tags,agencies:isPlainMap(tags.agencies)?tags.agencies:{}}:null;
+  state.luna=tags?{...tags,agencies:Object.fromEntries(Object.entries(isPlainMap(tags.agencies)?tags.agencies:{}).filter(([id])=>isListedAgency(id)))}:null;
   state.related=related;state.audit=audit;state.lunaUpdates=updates;
   if(state.bills===snapshot){
     let bills=base;
@@ -254,13 +277,19 @@ function setNavOpen(open){
   const more=$('#nav-more');more.setAttribute('aria-expanded',String(open));more.querySelector('.nav-more-label').textContent=open?'Close':'More';
 }
 // push=true adds a history entry (opening a bill page), so the browser's Back returns to the page before it.
-const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports'};
+const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',districts:'Districts',district:'District',week:'Week',articles:'Articles',article:'Article',guide:'Guide'};
 // The tab title names the page (and the bill or member), so history, tabs and screen readers can tell views apart.
 function namedHeading(view){
   if(view==='member'){const m=memberByCode(state.roster,state.memberCode);return m?esc(memberTitle(m)):null}
   if(view==='agency'||view==='topic'){const t=groupTitle(view);return t?esc(t):null}
   if(view==='statute'&&state.statuteKey&&state.statutes)return esc(statuteLabel(state.statuteKey,state.statutes.codes));
   if(view==='lawcode'){const t=lawCodeTitle();return t?esc(t):null}
+  if(view==='billrange'){const t=rangeTitle();return t?esc(t):null}
+  if(view==='county'){const t=countyTitle();return t?esc(t):null}
+  if(view==='district'){const t=districtTitle();return t?esc(t):null}
+  if(view==='week'){const t=weekTitle();return t?esc(t):null}
+  if(view==='article'){const t=articleTitle();return t?esc(t):null}
+  if(view==='guide')return esc(guideTitle());
   return null;
 }
 // The subtitle names what a law page shows (a section, a chapter or article, the Constitution); null keeps the view's.
@@ -270,6 +299,7 @@ function namedSubtitle(view){
   if(key&&isChapterKey(key))return (cn?'An article of the Texas Constitution':'A chapter of Texas law')+tail;
   if(key&&cn)return 'A section of the Texas Constitution'+tail;
   if(view==='lawcode'&&cn)return 'Every article of the Texas Constitution, and the ones bills in the 90th Legislature would change.';
+  if(view==='guide')return currentGuide()?.summary||null;
   return null;
 }
 function refreshNamedHeading(){
@@ -281,9 +311,9 @@ function refreshNamedHeading(){
 function pageHead(view){
   if(view==='home')return {title:HOME_TITLE,description:HOME_DESCRIPTION};
   const bill=view==='bill'?state.bills.find(b=>b.id===state.openBill):null;
-  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline);
+  if(bill)return billHead(bill.number,bill.caption||bill.title,bill.headline,bill);
   const member=view==='member'?memberByCode(state.roster,state.memberCode):null;
-  if(member)return memberHead(memberTitle(member));
+  if(member)return memberHead(memberTitle(member),member.chamber,member.district);
   const group=view==='agency'||view==='topic'?groupTitle(view):null;
   if(group)return groupHead(view,group);
   if(view==='statute'&&state.statuteKey&&state.statutes){
@@ -292,8 +322,19 @@ function pageHead(view){
       :lawHead(name,code,number,state.statutes.sections?.[key]?.h||'');
   }
   if(view==='laws')return lawsHead();
+  if(view==='bills')return billsHead();
+  if(view==='billrange'&&rangeTitle())return rangeHead(rangeTitle(),TYPE_NAME[state.billRange.split('-')[0]]);
+  if(view==='counties')return countiesHead();
+  if(view==='county'&&countyTitle())return countyHead(countyTitle());
+  if(view==='districts')return districtsHead();
+  if(view==='district'&&districtTitle())return districtHead(districtTitle());
   if(view==='lawcode'&&LAW_CODE_NAMES[state.lawCode])return lawCodeHead(LAW_CODE_NAMES[state.lawCode]);
-  if(['today','method','saving','data'].includes(view))return headingHead(viewHeading(view)[0]);
+  if(view==='week'&&weekTitle())return weekHead(weekLabel(state.weekKey));
+  const article=view==='article'?currentArticle():null;
+  if(article)return articleHead(article.title,article.summary);
+  const guide=view==='guide'?currentGuide():null;
+  if(guide)return articleHead(guide.title,guide.summary);
+  if(['today','method','saving','data','priority','articles'].includes(view))return headingHead(routeForView(view)?.title||viewHeading(view)[0]);
   return {title:PAGE_NAMES[view]||'Bill explorer',description:null};
 }
 runtime.pageHead=pageHead;
@@ -396,7 +437,18 @@ function registerViews(){
   registerView('laws',{heading:['Texas law.','Every chapter of the Texas codes this site follows, and the ones bills are changing.'],render:lawsMarkup});
   registerView('lawcode',{heading:['One Texas code.','Every chapter of a Texas code, and the ones bills in the 90th Legislature would change.'],render:lawCodeMarkup});
   registerView('bill',{heading:['One bill.','Its summary, text, changes to law, people, agencies and sources.'],render:()=>'<article class="bill-page" id="bill-page" aria-label="Bill details"></article>',after:fillBillPage});
+  registerView('bills',{heading:['Bills by number.','Every bill and resolution in the 90th Legislature, by number, in pages of 100.'],render:billsIndexMarkup});
+  registerView('billrange',{heading:['Bills by number.','The bills numbered in one range of 100, lowest number first.'],render:rangeMarkup});
+  registerView('counties',{heading:['Texas counties.','Every county, the bills that name it, and its legislators.'],render:countiesMarkup});
+  registerView('county',{heading:['One county.','The bills that name it or reach it by population, and its legislators.'],render:countyMarkup});
+  registerView('districts',{heading:['Texas districts.','Every Texas House and Senate district and who represents it.'],render:districtsMarkup});
+  registerView('district',{heading:['One district.','Who represents it, the counties it covers, and their bills.'],render:districtMarkup});
   registerView('agencies',{heading:['Follow the agencies.','Explore where legislation might land across Texas government.'],render:agenciesMarkup});
+  registerView('priority',{heading:PAGE_HEADINGS.priority,render:priorityMarkup});
+  registerView('week',{heading:['One week.','Every bill filed and every bill that moved, grouped by topic.'],render:weekMarkup});
+  registerView('articles',{heading:['Articles.','Short, plain-language write-ups of bills, each linked to the bills it covers.'],render:articlesMarkup});
+  registerView('article',{heading:['One article.','A plain-language write-up of a bill, linked to the bill and its authors.'],render:articleMarkup});
+  registerView('guide',{heading:['One guide.','Every bill on one issue in this snapshot, grouped by what it would do.'],render:()=>guideMarkup()});
   registerView('review',{heading:['Full-text review.','Which bills Luna has read in full, which it is working on, and what is still waiting.'],render:reviewMarkup});
   registerView('method',{heading:ABOUT_HEADINGS.method,render:methodMarkup});
   registerView('saving',{heading:ABOUT_HEADINGS.saving,render:()=>savingMarkup({linked:sync.linked,syncAvailable:runtime.syncAvailable})});
@@ -440,6 +492,8 @@ function registerClicks(){
     if(open.tagName!=='A'||cardClickOpens({button:e.button,metaKey:e.metaKey,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey})){e.preventDefault();openBillPage(open.dataset.open,true)}
   });
   clickOn('copy-ai','[data-copy-ai]',copyAi=>copyForAi(copyAi,{companionsOf}));
+  // Embed box on a bill page: copy the snippet beside the button.
+  clickOn('copy-embed','[data-copy-embed]',btn=>{const box=btn.parentElement?.querySelector('textarea');if(box)copyText(box.value,{html:'HTML snippet',markdown:'Markdown snippet',citation:'Citation'}[btn.dataset.copyEmbed]||'Snippet')});
   // Ask AI menu: close after a pick, on a click elsewhere, or on Escape.
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('details.ask-ai[open]'))if(!menu.contains(e.target)||e.target.closest('[data-ask-ai]'))menu.open=false});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menu=document.querySelector('details.ask-ai[open]');if(menu){menu.open=false;menu.querySelector('summary').focus()}});
@@ -541,6 +595,7 @@ function handleChange(e){
   if(e.target.id==='near-county'){state.nearPick=e.target.value||null;state.nearError='';renderContent();$('#near-county')?.focus();return}
   const m={'filter-area':'area','filter-topic':'topic','filter-chamber':'chamber','filter-party':'party','filter-stage':'stage','filter-outlook':'outlook','filter-action':'action'};
   if(m[e.target.id]){state[m[e.target.id]]=e.target.value;state.visibleCount=30;renderResults();return}
+  if(e.target.id==='law-code'){setLawCode(e.target.value);renderResults();$('#law-code')?.focus();return}
   if(e.target.id==='sort-order'){state.sort=Object.keys(SORTS).find(k=>SORTS[k]===e.target.value)||'newest';state.visibleCount=30;renderResults();return}
   if(e.target.id==='import-file'&&e.target.files?.length)importFile(e.target.files[0]);
   if(e.target.id==='import-watch-file'&&e.target.files?.length){importWatchlist(e.target.files[0]);e.target.value=''}

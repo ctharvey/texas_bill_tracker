@@ -52,7 +52,7 @@ class QuietRotation(StagesCase):
         self.assertIn(bill, visited(out))
         self.assertEqual(self.review(bill)['document']['version'], 'H')
 
-    def test_a_prompt_change_brings_every_bill_back(self):
+    def test_a_prompt_change_brings_no_bill_back(self):
         real = classification.build_request
 
         def changed_prompt(document, registry, attempt=0):
@@ -61,9 +61,9 @@ class QuietRotation(StagesCase):
             return request
         mark = len(self.sdk.requests)
         with patch.object(classification, 'build_request', side_effect=changed_prompt):
-            out = self.run_main()
-        self.assertEqual(visited(out), set(BILLS))
-        self.assertEqual(sorted(b for b, _k in self.sent_since(mark)), sorted(BILLS))
+            for _ in range(review_queue.QUIET_ROTATION):
+                self.assertIn('Full review: %d reviewed bills unchanged' % len(BILLS), self.run_main())
+        self.assertEqual(self.sent_since(mark), [])
 
     def test_a_validator_change_brings_every_bill_back_without_a_call(self):
         mark = len(self.sdk.requests)

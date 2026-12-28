@@ -31,4 +31,6 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/www/html/texas-bill-atlas/live
+# Normal peak RSS is about 150 MB; a kill at this cap fails the unit here and OnFailure alerts.
+MemoryMax=2G
 TimeoutStartSec=2700

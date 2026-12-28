@@ -1,0 +1,37 @@
+{
+ "name": "2026-12-family-law",
+ "reason": "Family law is a new policy area (#17). These are the reviewed bills most likely to need it, a check for bills the rule missed, and seven bills whose last redo looks cut off (#29).",
+ "limit_usd": 3,
+ "paused": false,
+ "groups": [
+  {"rule": "The Legislature filed the bill under a Family subject, or it changes the Family Code outside its juvenile justice chapters (51 to 61). Read from the live site on December 25, 2026.",
+   "bills": [
+    "HB107", "HB120", "HB124", "HB135", "HB185", "HB205", "HB217", "HB218", "HB223", "HB235", "HB242",
+    "HB281", "HB288", "HB306", "HB317", "HB346", "HB385", "HB392", "HB398", "HB420", "HB453", "HB511",
+    "HB549", "HB558", "HB559", "HB584", "HB609", "HB629", "HB634", "HB648", "HB660", "HB661", "HB673",
+    "HB692", "HB697", "HB718", "HB722", "HB737", "HB758", "HB768", "HB852", "HB882", "HB930", "HB938",
+    "HB945", "HB947", "HB952", "HB980", "HB982", "HB986", "HB1007", "HB1045", "HB1067", "HB1095", "HB1160",
+    "HB1186", "HB1214", "HB1220", "HB1221", "HB1235", "HB1264", "HB1268", "HB1287", "HB1309", "HB1314",
+    "HB1319", "HB1325", "HB1383", "HB1389", "HB1390", "HB1400", "HB1404", "HB1434", "HB1438", "HB1439",
+    "HB1441", "HB1444", "HB1475", "HB1483", "HB1513", "HB1533", "HB1544", "HB1551", "HB1601", "HCR7",
+    "SB47", "SB48", "SB52", "SB119", "SB127", "SB143", "SB178", "SB180", "SB186", "SB197", "SB200", "SB205",
+    "SB217", "SB225", "SB234", "SB244", "SB247", "SB248", "SB312", "SB316", "SB331", "SB334", "SB335",
+    "SB345", "SB357", "SB358", "SB368", "SB376", "SB402", "SB417", "SB448", "SB460", "SB462", "SB480",
+    "SB494", "SB501", "SB505", "SB533", "SB544", "SB549", "SB550", "SB554", "SB613", "SJR19"
+   ]},
+  {"rule": "Check for misses, outside that rule: 39 bills that use family words (marriage, spouse, custody, parental leave, foster care, protective orders), 7 with no policy area, and 14 picked at random. If more than three come back as Family law, the rule was too narrow.",
+   "bills": [
+    "HB106", "HB125", "HB143", "HB215", "HB232", "HB233", "HB236", "HB243", "HB275", "HB287", "HB298",
+    "HB309", "HB388", "HB414", "HB446", "HB545", "HB548", "HB561", "HB591", "HB592", "HB602", "HB662",
+    "HB670", "HB736", "HB748", "HB753", "HB759", "HB970", "HB975", "HB1022", "HB1024", "HB1029", "HB1047",
+    "HB1048", "HB1063", "HB1084", "HB1106", "HB1185", "HB1231", "HB1267", "HB1386", "HB1422", "HB1493",
+    "HB1509", "HB1602", "HCR10", "HJR36", "HJR38", "HJR50", "SB45", "SB51", "SB75", "SB118", "SB151",
+    "SB348", "SB362", "SB471", "SB515", "SB591", "SB600"
+   ]},
+  {"rule": "Listed on the status page on December 25, 2026 as owed a review that never lands; probably cut off. HB126 also changes the Family Code.",
+   "more_room": true,
+   "bills": [
+    "HB126", "HB137", "HB179", "HB689", "HB705", "HB1076", "SB37"
+   ]}
+ ]
+}

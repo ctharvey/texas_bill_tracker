@@ -133,6 +133,70 @@ class MainOrdering(unittest.TestCase):
         self.assertFalse((deploy.STATE / 'refresh').exists())
 
 
+class RefreshBase(MainOrdering):
+    """A crash between moving main and leaving the markers is repeated on the next run, not lost (#35)."""
+
+    def base(self):
+        path = deploy.STATE / deploy.REFRESH_BASE
+        return path.read_text().strip() if path.exists() else None
+
+    def set_base(self, value: str):
+        (deploy.STATE / deploy.REFRESH_BASE).write_text(value + '\n')
+
+    def markers(self):
+        folder = deploy.STATE / 'refresh'
+        return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+    def test_a_crash_after_update_ref_before_the_markers_requests_them_next_run(self):
+        self.set_base(OLD)  # the last requested refresh; main already moved to NEW before the crash
+        fake = FakeGit(NEW, ['scripts/sync_ftp.py'])
+        self.run_already_current(fake)
+        self.assertEqual(self.markers(), ['data'])
+        self.assertEqual(self.base(), NEW)
+
+    def test_a_crash_after_the_markers_before_the_base_requests_the_same_jobs_again(self):
+        self.set_base(OLD)
+        (deploy.STATE / 'refresh').mkdir()
+        (deploy.STATE / 'refresh' / 'data').touch()  # left by the crashed run
+        fake = FakeGit(NEW, ['scripts/sync_ftp.py'])
+        self.run_already_current(fake)
+        self.assertEqual(self.markers(), ['data'])
+        self.assertEqual(self.base(), NEW)
+
+    def test_a_normal_second_run_requests_nothing(self):
+        fake = FakeGit(OLD, ['scripts/sync_ftp.py'])
+        self.run_already_current(fake)
+        shutil.rmtree(deploy.STATE / 'refresh')
+        self.assertEqual(self.base(), NEW)
+        self.run_already_current(fake)
+        self.assertEqual(self.markers(), [])
+        self.assertEqual(self.base(), NEW)
+        self.assertEqual(len([c for c in fake.calls if c[0] == 'diff']), 1)
+
+    def test_the_first_run_after_release_diffs_from_main_as_before(self):
+        fake = FakeGit(NEW, ['scripts/sync_ftp.py'])  # no base file yet, main current: nothing to request
+        self.run_already_current(fake)
+        self.assertEqual(self.markers(), [])
+
+    def test_an_unreadable_base_refreshes_every_job(self):
+        self.set_base('not a commit')
+        self.run_already_current(FakeGit(NEW, ['scripts/sync_ftp.py']))
+        self.assertEqual(self.markers(), sorted(deploy.JOB_INPUTS))
+        self.assertEqual(self.base(), NEW)
+
+    def test_a_marker_failure_leaves_the_base(self):
+        self.set_base(OLD)
+        (deploy.STATE / 'refresh').write_text('not a folder')
+        self.run_already_current(FakeGit(NEW, ['scripts/sync_ftp.py']))
+        self.assertEqual(self.base(), OLD)
+
+    def test_the_base_never_moves_to_a_commit_main_does_not_name(self):
+        self.set_base(NEW)
+        with mock.patch.object(deploy, 'git', FakeGit(NEW, ['scripts/sync_ftp.py'])):
+            deploy.request_refresh(NEW, OLD)  # main still names NEW: OLD is not the published commit
+        self.assertEqual(self.base(), NEW)
+
+
 SH = shutil.which('sh')
 
 

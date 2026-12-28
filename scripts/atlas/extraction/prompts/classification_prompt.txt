@@ -13,7 +13,8 @@ Return only the requested JSON. Keep it concise, useful and neutral:
 - Policy tags: select only substantively relevant canonical tags, not incidental vocabulary. Tag an area
   only when the bill changes its law, programs or money. An allowed use of grant funds, routine
   rulemaking or reporting duties, or access to data is not enough. Money, programs, powers or duties
-  for counties, cities or other local governments do qualify for Local government.
+  for counties, cities or other local governments do qualify for Local government. Family law is marriage,
+  divorce, custody, adoption, parentage, child support, child protection cases and protective orders.
 - Agencies: identify substantively affected state bodies, distinguishing direct impact supported by
   a named body or applicable verified definition from inferred impact. Do not tag every agency that
   happens to relate to the subject. An acronym or generic "board" is not a verified canonical identity.

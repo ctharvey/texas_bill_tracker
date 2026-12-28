@@ -106,8 +106,14 @@ def validate(result: dict, document: dict) -> dict:
     return {"errors": [], "status": "checked", "verdict": result["verdict"], "issues": issues}
 
 
-def due(bundle: dict | None, record: dict | None, request_key: str) -> bool:
-    return isinstance(bundle, dict) and (not isinstance(record, dict) or record.get("request_key") != request_key)
+def due(bundle: dict | None, record: dict | None, request_key: str, text_sha256: str | None = None) -> bool:
+    """Due when no record checked this review of this text. A changed prompt alone never asks again (#17)."""
+    if not isinstance(bundle, dict):
+        return False
+    if (isinstance(record, dict) and text_sha256 and record.get("text_sha256") == text_sha256
+            and record.get("review_hash") == review_hash(bundle)):
+        return False
+    return not isinstance(record, dict) or record.get("request_key") != request_key
 
 
 def audit(bundle: dict, document: dict, registry: list[dict], cache_root: Path, *, execute=False, sender=None,

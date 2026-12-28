@@ -1,5 +1,6 @@
 """Versioned asset folders written by the static deployer."""
 from pathlib import Path
+import os
 import posixpath
 import re
 import subprocess
@@ -124,7 +125,10 @@ class VersionedAssetTests(unittest.TestCase):
                 deploy.versioned_assets(bundle({'index.html': page}))
 
 
-class CarryPreviousAssetsTests(unittest.TestCase):
+class CarryRecentAssetsTests(unittest.TestCase):
+    NOW = 2_000_000_000.0
+    DAY = 86400
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.current, self.staging = self.root / 'current', self.root / 'staging'
@@ -133,15 +137,48 @@ class CarryPreviousAssetsTests(unittest.TestCase):
             (self.current / name).parent.mkdir(parents=True, exist_ok=True)
             (self.current / name).write_bytes(content)
         self.old = old
+        os.utime(self.current / 'assets' / old, (self.NOW - 400 * self.DAY,) * 2)  # live since long ago
         self.staging.mkdir()
 
-    def test_keeps_the_previous_release_folder(self):
-        deploy.carry_previous_assets(self.current, self.staging, 'f' * 16)
-        self.assertEqual((self.staging / 'assets' / self.old / 'app.js').read_bytes(), b"import {x} from './prefs.js';")
+    def retired(self, digest: str, days_ago: float) -> Path:
+        folder = self.current / 'assets' / digest
+        folder.mkdir(parents=True)
+        (folder / 'app.js').write_bytes(b'old')
+        os.utime(folder, (self.NOW - days_ago * self.DAY,) * 2)
+        return folder
 
-    def test_skips_the_same_folder_and_a_first_release(self):
-        deploy.carry_previous_assets(self.current, self.staging, self.old)
-        deploy.carry_previous_assets(self.root / 'missing', self.staging, 'f' * 16)
+    def carry(self, digest: str = 'f' * 16, current: Path | None = None) -> None:
+        deploy.carry_recent_assets(current or self.current, self.staging, digest, now=self.NOW)
+
+    def test_keeps_the_previous_release_folder_and_stamps_when_it_was_replaced(self):
+        self.carry()
+        kept = self.staging / 'assets' / self.old
+        self.assertEqual((kept / 'app.js').read_bytes(), b"import {x} from './prefs.js';")
+        self.assertEqual(kept.stat().st_mtime, self.NOW)
+
+    def test_keeps_folders_replaced_within_the_window_and_drops_older_ones(self):
+        self.retired('a' * 16, deploy.ASSET_DAYS - 1)
+        self.retired('b' * 16, deploy.ASSET_DAYS + 1)
+        self.carry()
+        kept = self.staging / 'assets' / ('a' * 16)
+        self.assertEqual((kept / 'app.js').read_bytes(), b'old')
+        self.assertEqual(kept.stat().st_mtime, self.NOW - (deploy.ASSET_DAYS - 1) * self.DAY)  # not restamped
+        self.assertFalse((self.staging / 'assets' / ('b' * 16)).exists())
+
+    def test_files_are_hard_linked_not_copied(self):
+        self.carry()
+        source = self.current / 'assets' / self.old / 'app.js'
+        self.assertTrue(os.path.samefile(source, self.staging / 'assets' / self.old / 'app.js'))
+
+    def test_skips_the_new_release_folder(self):
+        self.retired('a' * 16, 1)
+        self.carry('a' * 16)
+        self.assertFalse((self.staging / 'assets' / ('a' * 16)).exists())
+        self.assertTrue((self.staging / 'assets' / self.old).is_dir())
+
+    def test_skips_the_live_folder_when_the_release_is_unchanged_and_a_first_release(self):
+        self.carry(self.old)
+        self.carry(current=self.root / 'missing')
         self.assertFalse((self.staging / 'assets').exists())
 
 
@@ -164,6 +201,17 @@ class PublicFilesTests(unittest.TestCase):
         for name in ('public/index.html', 'public/live', 'public/sub/x.png', 'public/.hidden.png', 'public/Assets.png'):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 deploy.release_files(['index.html', name, *deploy.DATA_FILES])
+
+    def test_only_woff2_files_are_accepted_under_fonts(self):
+        for name in ('public/fonts/x.png', 'public/fonts/a/b.woff2', 'public/fonts/X.woff2', 'public/x.woff2'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                deploy.release_files(['index.html', name, *deploy.DATA_FILES])
+
+    def test_the_fonts_the_stylesheet_names_are_the_ones_published(self):
+        published = deploy.root_files({name: b'x' for name in deploy.release_files(tracked_files())})
+        urls = set(re.findall(r'url\(([^)]+\.woff2)\)', (ROOT / 'src/styles.css').read_text(encoding='utf-8')))
+        self.assertTrue(urls)
+        self.assertEqual(urls, {'/' + name for name in published if name.startswith('fonts/')})
 
     def test_every_root_file_the_page_links_is_tracked_and_published(self):
         page = (ROOT / 'index.html').read_text(encoding='utf-8')
@@ -193,27 +241,6 @@ class EntryPointTests(unittest.TestCase):
         self.assertEqual(set(second), {'app.css', 'boot.js'})
         self.assertNotEqual(first['boot.js'], second['boot.js'])
         self.assertEqual(first['app.css'], second['app.css'])
-
-    def test_fonts_are_published_beside_app_css(self):
-        files = deploy.entry_points(bundle({'src/fonts/a-latin-wght-normal.woff2': b'wOF2'}), 'a' * 16)
-        self.assertEqual(files['fonts/a-latin-wght-normal.woff2'], b'wOF2')
-        self.assertEqual(files['app.css'], b'body{}')
-
-    def test_every_font_the_stylesheet_names_is_published_for_both_stylesheets(self):
-        # styles.css is served at assets/<digest>/styles.css (the app) and as /app.css (static pages); a relative url()
-        # must find its file beside both.
-        published = deploy.release_files(tracked_files())
-        sources = {name: (ROOT / name).read_bytes() for name in published if name.startswith('src/')}
-        urls = set(re.findall(r'url\(([^)]+)\)', sources['src/styles.css'].decode()))
-        fonts = {url for url in urls if url.endswith('.woff2')}
-        self.assertTrue(fonts)
-        _, versioned = deploy.versioned_assets(sources | {'index.html': INDEX})
-        digest = next(name.split('/')[1] for name in versioned if name.startswith('assets/'))
-        root = deploy.entry_points(sources, digest)
-        for url in fonts:
-            self.assertFalse(url.startswith(('/', 'http', "'", '"')), url)
-            self.assertIn(f'assets/{digest}/{url}', versioned)
-            self.assertIn(url, root)
 
 
 SHELL_INDEX = (b'<div class="page-heading"><div><!--heading--><h1>x</h1><!--/heading--></div></div>\n'

@@ -5,11 +5,17 @@ Prints counts, sizes and paths only, never row contents.
 
   python3 sync_backup.py backup [--db PATH] [--dir PATH]
   python3 sync_backup.py check FILE
+  python3 sync_backup.py prune [--dir PATH] [--keep-days N]
+
+prune deletes backups older than N days (default 7), going by the UTC time in their names. Backups hold lists that
+were deleted after they were taken, so the privacy policy states this limit: change both together.
 """
 
 import argparse
+import calendar
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -19,6 +25,8 @@ DB = Path("/var/lib/texas-bill-atlas/sync/sync.sqlite3")
 BACKUP_DIR = Path("/var/lib/texas-bill-atlas/sync-backups")
 # Columns of the lists table created by sync_service.Store; a backup without exactly these cannot be restored.
 COLUMNS = ["edit_hash", "view_hash", "data", "version", "created_at", "updated_at", "seen_at"]
+KEEP_DAYS = 7
+NAME = re.compile(r"sync-(\d{8}T\d{6}Z)\.sqlite3")
 
 
 class BackupError(Exception):
@@ -96,6 +104,32 @@ def backup(db: Path, out_dir: Path, now: float | None = None) -> tuple[Path, dic
     return final, {**facts, "live_rows": live_rows, "bytes": final.stat().st_size}
 
 
+def taken_at(path: Path) -> float | None:
+    """UTC time a backup was taken, from its name; None for any file not named like a backup."""
+    match = NAME.fullmatch(path.name)
+    if not match:
+        return None
+    return float(calendar.timegm(time.strptime(match.group(1), "%Y%m%dT%H%M%SZ")))
+
+
+def prune(out_dir: Path, keep_days: int = KEEP_DAYS, now: float | None = None) -> tuple[list[Path], list[Path]]:
+    """Deletes backups taken more than keep_days ago; returns (deleted, kept). Leaves other files alone."""
+    if keep_days < 1:
+        raise BackupError("keep-days must be at least 1")
+    now = time.time() if now is None else now
+    deleted, kept = [], []
+    for path in sorted(out_dir.iterdir()) if out_dir.is_dir() else []:
+        stamp = taken_at(path)
+        if stamp is None or not path.is_file():
+            continue
+        if now - stamp > keep_days * 86400:
+            path.unlink()
+            deleted.append(path)
+        else:
+            kept.append(path)
+    return deleted, kept
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -104,12 +138,18 @@ def main(argv: list[str] | None = None) -> int:
     make.add_argument("--dir", type=Path, default=BACKUP_DIR)
     verify = commands.add_parser("check")
     verify.add_argument("file", type=Path)
+    trim = commands.add_parser("prune")
+    trim.add_argument("--dir", type=Path, default=BACKUP_DIR)
+    trim.add_argument("--keep-days", type=int, default=KEEP_DAYS)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
             path, facts = backup(args.db, args.dir)
             print(f"backup: {path} ({facts['bytes']} bytes) integrity={facts['integrity']} "
                   f"rows={facts['rows']} live_rows={facts['live_rows']}")
+        elif args.command == "prune":
+            deleted, kept = prune(args.dir, args.keep_days)
+            print(f"prune: deleted={len(deleted)} kept={len(kept)} keep_days={args.keep_days}")
         else:
             facts = check(args.file)
             print(f"check: {args.file} integrity={facts['integrity']} rows={facts['rows']}")

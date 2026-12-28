@@ -9,14 +9,14 @@
   <meta name="theme-color" content="#e9e1d0">
   <!--head-->
   <meta name="description" content="An independent, source-linked tracker for Texas's 90th Legislature, with policy and agency impacts and transparent advancement signals.">
-  <title>Texas Bill Atlas · 90th Legislature</title>
+  <title>Texas Bill Tracker and Bill Lookup, 2027 Session · Bill Atlas</title>
   <link rel="canonical" href="https://billatlas.org/">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/icon.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Texas Bill Atlas">
-  <meta property="og:title" content="Texas Bill Atlas · 90th Legislature">
+  <meta property="og:title" content="Texas Bill Tracker and Bill Lookup, 2027 Session · Bill Atlas">
   <meta property="og:description" content="Every bill filed in the Texas Legislature, tracked to the official source, with plain-language summaries, topics and the agencies each bill affects.">
   <meta property="og:url" content="https://billatlas.org/">
   <meta property="og:image" content="https://billatlas.org/social-card.png">
@@ -50,6 +50,8 @@
         <a class="nav-item" href="/explorer" data-view="all" data-bar><span class="nav-icon">▦</span> Bill explorer <span class="nav-count" id="nav-all">—</span></a>
         <a class="nav-item" href="/near-you" data-view="local"><span class="nav-icon">⌖</span> Near you</a>
         <a class="nav-item" href="/agencies" data-view="agencies"><span class="nav-icon">▤</span> Agency index</a>
+        <a class="nav-item" href="/priority-bills" data-view="priority"><span class="nav-icon">⚑</span> Priority bills</a>
+        <a class="nav-item" href="/articles" data-view="articles"><span class="nav-icon">✎</span> Articles</a>
       </nav>
       <div class="nav-label nav-label-second">YOURS</div>
       <nav class="main-nav" aria-label="Yours">
@@ -73,13 +75,13 @@
     <div class="main-column">
       <header class="topbar"><div class="topbar-left"><span class="mobile-logo"><svg class="warbler-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="16" fill="#f7f3ea"/><circle cx="16" cy="16" r="14.6" fill="#141414"/><ellipse cx="9.4" cy="17.2" rx="4.8" ry="6.8" transform="rotate(-12 9.4 17.2)" fill="#f5b517"/><ellipse cx="22.6" cy="17.2" rx="4.8" ry="6.8" transform="rotate(12 22.6 17.2)" fill="#f5b517"/><path d="M3 15.2h11.6v1.6H3zm14.4 0H29v1.6H17.4z" fill="#141414"/><circle cx="9.6" cy="16" r="2.4" fill="#141414"/><circle cx="22.4" cy="16" r="2.4" fill="#141414"/><circle cx="10.5" cy="15.1" r="1.1" fill="#fff"/><circle cx="21.5" cy="15.1" r="1.1" fill="#fff"/><path d="M14.7 20.4h2.6L16 22.8z" fill="#8e8e8e" stroke="#8e8e8e" stroke-width=".8" stroke-linejoin="round"/></svg> <b>TEXAS BILL ATLAS</b></span><span class="topbar-crumb">Legislative intelligence <span>/</span> 90R</span></div><div class="topbar-right"><button type="button" class="ai-top-button" id="copy-page-ai" title="Copy this page (or the open bill) as text with links, to paste into an AI assistant">Copy page for AI</button><div class="topbar-prefs"><div class="theme-pick"><button type="button" class="theme-dot" id="warbler-dot" title="Release a warbler (hold for a mockingbird)" aria-label="Release a warbler"></button><select id="theme-select" aria-label="Colour theme" title="Colour theme"></select></div><button type="button" class="mode-toggle" id="mode-toggle"></button></div><span class="topbar-date">SESSION 2027</span><a href="https://github.com/ctharvey/texas_bill_tracker" target="_blank" rel="noopener noreferrer" class="github-link">View project ↗</a></div></header>
       <main id="main-content" tabindex="-1">
-        <div class="page-heading"><div><!--heading--><h1 id="page-title">See what’s moving.</h1><p id="page-subtitle">Track legislation by policy, affected agency, author influence, and its path through the Capitol.</p><!--/heading--></div><div class="heading-date"><span class="day-box">&nbsp;&nbsp;</span><div><strong>&nbsp;</strong><small>PREFILING OPEN</small></div></div></div>
+        <div class="page-heading"><div><!--heading--><h1 id="page-title">See what’s moving.</h1><p id="page-subtitle">Track legislation by policy, affected agency, author influence, and its path through the Capitol.</p><!--/heading--></div><div class="heading-date"><span class="day-box">&nbsp;&nbsp;</span><div><strong>&nbsp;</strong><small>&nbsp;</small></div></div></div>
         <div id="move-banner" hidden></div>
         <div id="source-notice" class="source-notice" role="status"></div>
         <p id="overview" class="overview-line" aria-label="At a glance"></p>
         <section id="dynamic-content" class="dynamic-content"><!--content--><!--/content--></section>
       </main>
-      <footer class="site-footer">Built for public scrutiny. <span>Official filings remain the authoritative record.</span> <button type="button" class="footer-link" id="disclaimer-open">Disclaimer</button> <button type="button" class="footer-link" id="privacy-open">Privacy</button><a class="footer-link" href="https://agent.billatlas.org/">For AI agents</a><noscript><p>This tracker needs JavaScript. The same information is available without it, as Markdown and JSON, at <a href="https://agent.billatlas.org/">agent.billatlas.org</a>.</p></noscript><span class="footer-right" id="footer-timestamp"></span></footer>
+      <footer class="site-footer">Built for public scrutiny. <span>Official filings remain the authoritative record.</span> <button type="button" class="footer-link" id="disclaimer-open">Disclaimer</button> <button type="button" class="footer-link" id="privacy-open">Privacy</button><a class="footer-link" href="https://agent.billatlas.org/llms.txt">For agents and developers</a><a class="footer-link" href="https://billatlas.org/openapi.json" title="OpenAPI description of the keyless bill data and search API">API</a><noscript><p>This tracker needs JavaScript. The same information is available without it, as Markdown and JSON, at <a href="https://agent.billatlas.org/">agent.billatlas.org</a>.</p></noscript><span class="footer-right" id="footer-timestamp"></span></footer>
     </div>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -98,7 +100,7 @@
   <dialog class="disclaimer privacy" id="privacy" aria-labelledby="privacy-title">
     <div class="disclaimer-overline">TEXAS BILL ATLAS</div>
     <h2 id="privacy-title">Privacy Policy</h2>
-    <p><em>Last updated: December 11, 2026</em></p>
+    <p><em>Last updated: December 27, 2026</em></p>
     <p>Texas Bill Atlas is a free, independent, open-source project. We believe you should be able to research legislation without creating an account or providing personal information.</p>
     <h3>Information we collect</h3>
     <p>We do not require registration, names, email addresses, or other personal information to use the service.</p>
@@ -113,6 +115,7 @@
     <p>If you choose to enable watchlist synchronization, we store the selected bill numbers, the member codes of legislators you follow, your saved searches (their names, search words and filters), filters, and hashed access keys on our server. View-only links show the bill numbers only.</p>
     <p>No account or personal information is required. Anyone possessing a valid private access link may access the associated watchlist according to that link's permissions.</p>
     <p>You can delete a synced watchlist using its edit access key. Inactive synced watchlists are automatically removed after approximately one year.</p>
+    <p>We back up the sync database once a day so watchlists can be restored after a server failure. Backups are kept for 7 days on our server and, encrypted before they leave it, with an off-site storage provider. A watchlist you delete, or one removed for inactivity, can therefore remain in a backup for up to 8 days.</p>
     <h3>Technical data</h3>
     <p>Our servers may temporarily process IP addresses and request information for security, rate limiting, and reliable operation.</p>
     <p>We do not use this information to build individual user profiles.</p>

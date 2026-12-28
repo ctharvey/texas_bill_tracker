@@ -78,3 +78,13 @@ test('an about page is taken over by its own view', () => {
   assert.equal(staticMatches(method, parseLocation('/about/method', '')), true);
   assert.equal(staticMatches(method, parseLocation('/about/data', '')), false);
 });
+
+test('the agencies, review and explorer pages (#56) match their own paths', () => {
+  for (const [tag, path] of [['page:agencies', '/agencies'], ['page:review', '/review'], ['page:all', '/explorer']]) {
+    const view = parseStaticView(tag);
+    assert.deepEqual(view, {kind: 'page', key: tag.slice(5)}, tag);
+    assert.equal(staticMatches(view, parseLocation(path, '')), true, tag);
+    assert.equal(staticMatches(view, parseLocation('/today', '')), false, tag);
+  }
+  assert.equal(parseStaticView('page:explorer'), null);
+});
