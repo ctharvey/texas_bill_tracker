@@ -14,6 +14,7 @@ import {searchCounts} from '../sync/lists.js';
 import {buildUrl} from '../../prefs.js';
 import {todayData} from '../today/view.js';
 import {recentChanges, changeText} from '../review/updates.js';
+import {validSchedule, upcomingGroups, newlyScheduled, groupTime} from '../hearings/model.js';
 import {areaCounts, AREA_GROUPS} from '../areas/model.js';
 import {filerHtml, authorMember} from '../members/names.js';
 import {billRow, billRows} from '../bills/row.js';
@@ -46,6 +47,44 @@ function compactRow(b,note=''){
   const kicker=subjectKicker(b.subjects);
   return `<article class="compact-row" data-bill-id="${esc(b.id)}">${kicker?`<p class="compact-kicker" title="${esc(kicker)}">${esc(kicker)}</p>`:''}<span class="compact-text">${openLinkHtml(b.id,billHref(b.id),'bill-title-link',plainTitle(b))}</span><p class="compact-meta">${openLinkHtml(b.id,billHref(b.id),'bill-number',b.number)} · ${filerHtml(b)}${partyMarkHtml(b)}${note?` · <span class="compact-note">${esc(note)}</span>`:''}</p></article>`;
 }
+// One hearing or meeting as plain text, used by both cards: "Hearing Mar 11, 8:00 AM, House Public Education".
+function hearingPhrase(kind,date,time,chamber,committee,set=false){
+  const title=kind==='meeting'?'Meeting':'Hearing';
+  const place=[chamber,committee].filter(Boolean).join(' ');
+  const when=[shortDate(date),time,place].filter(Boolean).join(', ');
+  return `${title}${set?' set for':''} ${when}`;
+}
+// A group's time counts only when it has exactly one meeting, as newlyScheduled does.
+function loneMeetingTime(group){
+  const meetings=Array.isArray(group?.meetings)?group.meetings.filter(m=>m&&typeof m==='object'&&!Array.isArray(m)):[];
+  return meetings.length===1?groupTime(group):'';
+}
+// Upcoming hearings: one row per bill at its earliest group, your bills first, then the rest by date and file order.
+function upcomingRows(schedule,today,mineIds,byId){
+  const rows=new Map();
+  upcomingGroups(schedule,today).forEach((group,groupIndex)=>{
+    group.bills.forEach((billRow,billIndex)=>{
+      if(!byId.has(billRow.id))return;
+      const earlier=rows.get(billRow.id);
+      if(earlier&&earlier.group.date<=group.date)return;
+      rows.set(billRow.id,{bill:byId.get(billRow.id),group,billRow,groupIndex,billIndex});
+    });
+  });
+  const ordered=[...rows.values()].sort((a,b)=>a.group.date.localeCompare(b.group.date)||a.groupIndex-b.groupIndex||a.billIndex-b.billIndex);
+  return [...ordered.filter(r=>mineIds.has(r.bill.id)),...ordered.filter(r=>!mineIds.has(r.bill.id))];
+}
+// Your bills with a schedule: new hearings join changed bills; the hearing note wins and the later day sorts.
+function yourRows(changed,scheduled,mine){
+  const byId=new Map(mine.map(b=>[b.id,b])),rows=new Map();
+  for(const {bill,day} of changed)rows.set(bill.id,{bill,day,note:`${lastActionInfo(bill).label} · ${shortDate(day)}`});
+  for(const s of scheduled){
+    const bill=byId.get(s.id);
+    if(!bill)continue;
+    const earlier=rows.get(s.id),day=earlier&&earlier.day>s.posted?earlier.day:s.posted;
+    rows.set(s.id,{bill,day,note:hearingPhrase(s.kind,s.date,s.time,s.chamber,s.committee,true)});
+  }
+  return [...rows.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.bill.id.localeCompare(b.bill.id,undefined,{numeric:true}));
+}
 export function homeMarkup(){
   return `<div class="home-top"><form class="home-search" id="home-search-form" role="search"><label for="home-search">Search every bill</label><div class="home-search-row"><input id="home-search" name="query" maxlength="200" placeholder="Bill number, author, subject, agency or keyword…" autocomplete="off"><button class="primary-button" type="submit">Search</button></div><p class="tools-note">Or <a class="text-link" href="/explorer" data-view="all">browse all ${state.bills.length.toLocaleString()} bills</a>.</p></form>
     ${milestoneHtml(todayDay())}</div>
@@ -62,12 +101,16 @@ function homeCards(){
   // Your bills: watched, and those of legislators you follow.
   const followed=state.roster&&state.follow.length?followedBills(state.bills,state.roster,state.follow).map(r=>r.bill):[];
   const mine=[...new Map([...state.bills.filter(b=>state.watch.has(b.id)),...followed].map(b=>[b.id,b])).values()];
+  const schedule=validSchedule(state.schedule),mineIds=new Set(mine.map(b=>b.id));
   const changed=changedSince(mine,prev,today);
+  const scheduled=schedule?newlyScheduled(schedule,mineIds,prev,today):[];
+  const yourList=schedule?yourRows(changed,scheduled,mine):changed;
+  const yourRow=schedule?r=>compactRow(r.bill,r.note):datedRow;
   const searches=state.searches.map(s=>({s,...searchCounts(s)})).filter(x=>x.fresh);
   const searchList=searches.length?`<ul class="home-searches">${searches.map(({s,fresh})=>`<li><a class="text-link" href="${esc(buildUrl('all',s.filters))}" data-search-open="${esc(s.id)}">${esc(s.name)}</a> · ${fresh.toLocaleString()} with new actions</li>`).join('')}</ul>`:'';
   const yours=!mine.length&&!state.searches.length
     ?`<p class="tools-note">Star bills, follow legislators or save a search, and what changes for them shows up here.</p>`
-    :`${changed.length?changed.slice(0,HOME_ROWS).map(datedRow).join(''):`<p class="tools-note">No new actions on your ${mine.length.toLocaleString()} ${mine.length===1?'bill':'bills'}${prev?` since ${esc(dateText(prev))}`:''}.</p>`}${changed.length>HOME_ROWS?`<p class="tools-note">And ${(changed.length-HOME_ROWS).toLocaleString()} more on your <a class="text-link" href="/watchlist" data-view="watchlist">watchlist</a> and under <a class="text-link" href="/following" data-view="following">Following</a>.</p>`:''}${searchList}`;
+    :`${yourList.length?yourList.slice(0,HOME_ROWS).map(yourRow).join(''):`<p class="tools-note">No new actions on your ${mine.length.toLocaleString()} ${mine.length===1?'bill':'bills'}${prev?` since ${esc(dateText(prev))}`:''}.</p>`}${yourList.length>HOME_ROWS?`<p class="tools-note">And ${(yourList.length-HOME_ROWS).toLocaleString()} more on your <a class="text-link" href="/watchlist" data-view="watchlist">watchlist</a> and under <a class="text-link" href="/following" data-view="following">Following</a>.</p>`:''}${searchList}`;
   const yoursTitle=prev?`Since your last visit, ${esc(shortDate(prev))}`:'Latest on your bills';
   // The latest day with activity, as on the Today page (unfiltered by its topic chips).
   const {day,rows}=todayData();
@@ -75,9 +118,15 @@ function homeCards(){
   const counts=types.length>1?`<p class="home-counts">${types.map(g=>`<span><strong>${g.rows.length.toLocaleString()}</strong> ${esc(g.label.toLowerCase())}</span>`).join('')}</p>`:'';
   const dayShown=rows.slice(0,HOME_ROWS+1),dayIds=new Set(dayShown.map(r=>r.bill.id));
   const dayBody=rows.length?`${counts}${dayShown.map(r=>compactRow(r.bill,lastActionInfo(r.bill).label)).join('')}${more('/today','today','The whole day, by topic')}`:'<p class="tools-note">No recorded activity yet.</p>';
-  const hearings=state.bills.filter(b=>assessHearing(b).level===3);
-  const hearingBody=hearings.length?hearings.slice(0,HOME_ROWS).map(b=>compactRow(b,lastActionInfo(b).label)).join('')+(hearings.length>HOME_ROWS?more(buildUrl('all',{outlook:'Scheduled'}),'','All scheduled hearings'):'')
-    :'<p class="tools-note">No hearings are scheduled yet. Committees post them once the session is under way.</p>';
+  const noHearings='<p class="tools-note">No hearings are scheduled yet. Committees post them once the session is under way.</p>';
+  const hearings=schedule
+    ?upcomingRows(schedule,today,mineIds,new Map(state.bills.map(b=>[b.id,b])))
+    :state.bills.filter(b=>assessHearing(b).level===3);
+  const hearingBody=schedule
+    ?(hearings.length?hearings.slice(0,HOME_ROWS).map(r=>compactRow(r.bill,hearingPhrase(r.billRow.kind,r.group.date,loneMeetingTime(r.group),r.group.chamber,r.group.committee))).join('')+more('/today','today','Hearings by day'):noHearings)
+    :(hearings.length?hearings.slice(0,HOME_ROWS).map(b=>compactRow(b,lastActionInfo(b).label)).join('')+(hearings.length>HOME_ROWS?more(buildUrl('all',{outlook:'Scheduled'}),'','All scheduled hearings'):''):noHearings);
+  const hearingHref=schedule?(hearings.length?'/today':''):(hearings.length?buildUrl('all',{outlook:'Scheduled'}):'');
+  const hearingView=schedule&&hearings.length?'today':'';
   // Luna's reviews: what changed in the last 24 hours, then the newest reviews; a bill shows once, and not at all
   // when the Today card already lists it.
   const lunaChanged=recentChanges(state.lunaUpdates,Date.now());
@@ -90,10 +139,10 @@ function homeCards(){
   const tile=(n,label,href,view)=>href
     ?`<a class="stat-tile" href="${esc(href)}"${view?` data-view="${view}"`:''}><strong>${n.toLocaleString()}</strong><span>${label}</span></a>`
     :`<div class="stat-tile"><strong>${n.toLocaleString()}</strong><span>${label}</span></div>`;
-  const stats=`<div class="home-stats">${tile(rows.length,day===today?'bills with action today':`bills with action ${esc(shortDate(day))}`,'/today','today')}${tile(state.lunaUpdates?lunaChanged.bills.length:'—','bills Luna reviewed or updated, last 24 hours','/review','review')}${tile(hearings.length,hearings.length===1?'hearing scheduled':'hearings scheduled',hearings.length?buildUrl('all',{outlook:'Scheduled'}):'','')}</div>`;
+  const stats=`<div class="home-stats">${tile(rows.length,day===today?'bills with action today':`bills with action ${esc(shortDate(day))}`,'/today','today')}${tile(state.lunaUpdates?lunaChanged.bills.length:'—','bills Luna reviewed or updated, last 24 hours','/review','review')}${tile(hearings.length,hearings.length===1?'hearing scheduled':'hearings scheduled',hearingHref,hearingView)}</div>`;
   // Two columns that do not share row heights, split so their lengths come out close on a typical day.
   // On a phone the columns dissolve and .home-oN puts the cards back in this order.
-  return stats+`<div class="home-col">${card(yoursTitle,changed.length,yours,1)}${card(day===today?'Today at the Lege':`Most recent activity, ${esc(shortDate(day))}`,rows.length,dayBody,2)}</div>`
+  return stats+`<div class="home-col">${card(yoursTitle,yourList.length,yours,1)}${card(day===today?'Today at the Lege':`Most recent activity, ${esc(shortDate(day))}`,rows.length,dayBody,2)}</div>`
     +`<div class="home-col">${card("Luna's reviews",0,lunaBody,3)}${card('Upcoming hearings',hearings.length,hearingBody,4)}</div>${areasCard()}`;
 }
 // Browse by area: every reader area with its bills and how many moved this week, grouped by audience.

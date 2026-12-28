@@ -3,6 +3,7 @@ import {sessionLabel} from './features/home/rows.js';
 import {reviewParts, reviewLookupHtml, reviewMarkup} from './features/review/view.js';
 import {companionsOf} from './features/companions/view.js';
 import {todayMarkup} from './features/today/view.js';
+import {validSchedule} from './features/hearings/model.js';
 import {memberTitle} from './features/members/names.js';
 import {saveNear, nearLocate, nearAddress, nearMarkup} from './features/near/view.js';
 import {memberMarkup} from './features/members/view.js';
@@ -108,6 +109,7 @@ async function init(){
     // Bills, the roster and the review status load together; Luna's files (about 1 MB) follow the bills and are
     // applied after the first render, so a slow phone sees the bills first instead of waiting for everything.
     const rosterReady=loadRoster(),statusReady=loadReviewStatus();
+    loadSchedule().then(applySchedule);
     // The server's hourly live snapshot is preferred; the bundled copy is the fallback.
     const loaded=await loadSnapshot();
     if(!loaded)throw Error('Unable to load bill snapshot');
@@ -212,6 +214,25 @@ async function loadRoster(){
     }catch(error){console.warn(`Member roster unavailable: ${url}`,error.message)}
   }
   return null;
+}
+// Today's hearings and floor calendars. Nothing waits on this file, so it arrives after the first render.
+async function loadSchedule(){
+  try{
+    const response=await fetch('./live/today.json',{cache:'no-cache',signal:timeoutSignal(15000)});
+    if(!response.ok)throw httpError(response);
+    const schedule=validSchedule(await response.json());
+    if(!schedule)throw Error('Unrecognized schedule format');
+    return schedule;
+  }catch(error){console.warn('Hearing schedule unavailable: ./live/today.json',error.message);return null}
+}
+// The schedule arrives after the first render: redraw Today or Home, at the same scroll position, when one is up.
+function applySchedule(schedule){
+  if(!schedule)return;
+  state.schedule=schedule;
+  if(!viewReady||(state.view!=='home'&&state.view!=='today'))return;
+  const y=window.scrollY;
+  if(state.view==='home')refreshHome();else renderContent();
+  if(y)window.scrollTo({top:y,behavior:'instant'});
 }
 // Luna's tags, extras, related bills, audit and updates, fetched together. Nothing waits on them, so the limit is
 // longer than the bills' 7.5 seconds were: a slow phone gets Luna's data late rather than not at all.

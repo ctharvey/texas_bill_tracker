@@ -47,6 +47,23 @@ between files without reinstalling units. A push that changes a job's code or in
   SHA-256 of the official file (`source_sha256`) and of our copy (`sha256`). Texts TLC has not posted yet are
   remembered in `live/ftp-text-pending.json`.
 
+- **Schedule**: after the documents stage, the hourly data run reads the Legislature's four public RSS feeds (upcoming
+  committee meetings and floor calendars, House and Senate) once each, one second apart: four small requests an hour.
+  Meeting notices and calendars under `/tlodocs/` are linked, never fetched, because the site's robots.txt disallows
+  that path. It joins them with the scheduled hearings, formal meetings and floor calendar placements in the bills'
+  own FTP histories, by chamber, day and committee (a subcommittee first, else its committee), and writes
+  `live/today.json` (Chicago days, yesterday on). A feed that fails keeps its last good rows and is marked stale
+  (`stale_since`); the pages then say the official feed is not answering. An hour's failure is only logged; a feed
+  down for a day is reported as a failed stage, which fails the unit and alerts. The bill part is always rebuilt. If
+  the stored histories could not be loaded the stage is skipped and reported, and the last file stays. The stage runs
+  only when `--out` is in a folder named live, or with `--today PATH`. `live/hearings/90R.json` is a permanent log of
+  every committee meeting ever listed, by its official notice id (like `89R-C4102025030608001`), with `first_seen`
+  and `withdrawn` (true when a later meeting leaves its feed), so recordings and transcripts can be attached later;
+  an unreadable log is never overwritten. `today.json` is not in the Cloudflare purge list, so the normal short cache
+  applies. On the site, Today shows "Hearings and committee meetings" by day and "Floor calendars", and Home's
+  Upcoming hearings card lists dated hearings with starred and followed bills first; a starred or followed bill newly
+  scheduled for a hearing now counts as changed in the Your bills card. Without the file both pages work as before.
+
 `build_feeds.py` then builds from the snapshot, Luna's tags and the roster:
 
 - RSS feeds: `live/feeds/<ID>.xml` per bill, `live/feeds/members/<CODE>.xml` per legislator and
