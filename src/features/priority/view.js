@@ -5,6 +5,7 @@ import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
 import {dateText} from '../../core/format.js';
 import {billHref} from '../../core/links.js';
+import {todayDay} from '../../core/labels.js';
 import {LIST_KINDS, LIST_INFO, PRIORITY_SESSIONS} from './lists.js';
 
 const number = id => String(id).replace(/^([A-Z]+)(\d+)$/, '$1 $2');
@@ -52,7 +53,7 @@ export function priorityMarkup() {
   const [current, ...past] = PRIORITY_SESSIONS;
   const waiting = LIST_KINDS.every(k => !current.lists[k]?.announced);
   const intro = waiting
-    ? `<div class="info-callout callout-warn" data-priority-state="not-announced"><strong>The ${esc(String(current.year))} lists have not been announced yet.</strong> The ${esc(current.name)} opens on ${esc(dateText(current.opens))}. Each list is added here when it is announced, with a link to the official announcement, and each bill links to its page once it is filed.</div>`
+    ? `<div class="info-callout callout-warn" data-priority-state="not-announced"><strong>The ${esc(String(current.year))} lists have not been announced yet.</strong> The ${esc(current.name)} ${todayDay() < current.opens ? 'opens' : 'opened'} on ${esc(dateText(current.opens))}. Each list is added here when it is announced, with a link to the official announcement, and each bill links to its page once it is filed.</div>`
     : '';
   const lists = session => `<div class="priority-lists">${LIST_KINDS.filter(k => session.lists[k] !== null)
     .map(k => listMarkup(k, session.lists[k], session, session === current, waiting)).join('')}</div>`;

@@ -51,6 +51,9 @@ export const MILESTONES = [
   {date: SINE_DIE, label: 'Session ends sine die (140th day)'},
 ];
 
+// The page heading's line under the date on `day` (YYYY-MM-DD).
+export const sessionLabel = day => (day < SESSION_START ? 'PREFILING OPEN' : day <= SINE_DIE ? 'IN SESSION' : 'SESSION ENDED');
+
 // The milestone the home card shows on `day` (YYYY-MM-DD): the first not yet past, or the last once all have passed.
 export function nextMilestone(day, milestones = MILESTONES) {
   return milestones.find(m => m.date >= day) ?? milestones[milestones.length - 1];

@@ -8,7 +8,7 @@ import {billRows} from '../bills/row.js';
 import {dateText} from '../../core/format.js';
 
 // Shown until the session convenes (SESSION_START, Austin time); remove once the view has floor and hearing content.
-const TODAY_INTERIM_NOTE='The 90th Legislature convenes in January 2027; floor calendars and hearings will appear here then.';
+const TODAY_INTERIM_NOTE='The 90th Legislature convenes in January 2027. Until then, this page shows newly filed bills and their latest actions.';
 
 // The Today view's day and rows, shared by its markup and "Copy page for AI".
 export function todayData(){

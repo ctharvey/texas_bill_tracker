@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import {LIST_KINDS, LIST_INFO, PRIORITY_SESSIONS} from '../src/features/priority/lists.js';
 import {priorityMarkup} from '../src/features/priority/view.js';
 import {parseStaticView, staticMatches} from '../src/core/static_page.js';
+import {atTime} from '../scripts/build_agent.mjs';
+import {sessionLabel} from '../src/features/home/rows.js';
 import {parseLocation, buildUrl} from '../src/prefs.js';
 import {state} from '../src/core/state.js';
 
@@ -46,7 +48,7 @@ test('every list has its kind, and every announced list cites an official page',
 });
 
 test('before the lists are announced, the page says so for each of them', () => {
-  const html = withBills([], priorityMarkup);
+  const html = withBills([], () => atTime('2027-01-11T18:00:00Z', priorityMarkup));
   const current = PRIORITY_SESSIONS[0];
   if (LIST_KINDS.some(k => current.lists[k]?.announced)) return;  // Once one is announced this state is gone.
   assert.match(html, /data-priority-state="not-announced"/);
@@ -54,6 +56,12 @@ test('before the lists are announced, the page says so for each of them', () => 
   assert.match(html, /opens on Jan 12, 2027/);
   for (const kind of LIST_KINDS) assert.match(html, new RegExp(`data-list="${kind}" data-announced="false"`));
   assert.match(html, /SB 1 is not filed yet/);
+  assert.match(withBills([], () => atTime('2027-01-12T18:00:00Z', priorityMarkup)), /opened on Jan 12, 2027/);
+});
+
+test('the heading line follows the session dates', () => {
+  assert.deepEqual(['2027-01-11', '2027-01-12', '2027-05-31', '2027-06-01'].map(sessionLabel),
+    ['PREFILING OPEN', 'IN SESSION', 'IN SESSION', 'SESSION ENDED']);
 });
 
 test('the last session is cited, and its bills link to their official history', () => {
