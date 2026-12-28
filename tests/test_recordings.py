@@ -16,13 +16,18 @@ from atlas.sync.recordings import (  # noqa: E402
     parse_archive,
     sync_recordings,
 )
-from atlas.sync.schedule import LOG_FORMAT, parse_meetings  # noqa: E402
+from atlas.sync.schedule import LOG_FORMAT, parse_meetings, recent_hearings  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ARCHIVE = FIXTURES / "senate-archive" / "archive-2023-05.html"
 MEETINGS = FIXTURES / "tlo-rss" / "meetings-senate-2023-05-18.xml"
 NOW = datetime(2023, 5, 22, 15, 0, tzinfo=timezone.utc)
 STAMP = "2023-05-22T15:00:00Z"
+
+
+# Heading as on the live page, 2026-12-28; the Senate's own empty page has not been seen.
+EMPTY_ARCHIVE = (b'<html><body><h1 class="pgtitle" id="pgtitle-main">Senate Audio/Video Archive &mdash; '
+                 b'90th Session</h1><table class="av-arch"></table></body></html>')
 
 
 def archive_page(*rows):
@@ -150,6 +155,13 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_archive(b"<html><body><p>No archive entries.</p></body></html>")
 
+    def test_archive_page_without_player_links_is_empty(self):
+        self.assertEqual(parse_archive(EMPTY_ARCHIVE), [])
+
+    def test_archive_page_with_unreadable_player_links_raises(self):
+        with self.assertRaises(ValueError):
+            parse_archive(EMPTY_ARCHIVE + b'<li><a href="videoplayer.php?vid=5">Finance</a></li>')
+
     def test_entities_are_decoded_and_title_excludes_note(self):
         raw = archive_page(archive_row(
             "05/18/2023",
@@ -217,7 +229,7 @@ class MatchTests(unittest.TestCase):
         })
         self.assertEqual(report["matched"], 2)
 
-    def test_two_meetings_same_key_are_ambiguous(self):
+    def test_two_meetings_same_key_share_the_recordings(self):
         rows = [
             {"date": "2023-05-18", "title": "Senate Committee on Finance", "vid": "1", "part": 1,
              "audio_only": False},
@@ -226,9 +238,11 @@ class MatchTests(unittest.TestCase):
         ]
         meetings = [meeting("a", "Finance", "2023-05-18"), meeting("b", "Finance", "2023-05-18")]
         videos, report = match_recordings(rows, meetings)
-        self.assertEqual(videos, {})
+        shared = [{"vid": "1", "part": 1, "audio_only": False, "shared": True},
+                  {"vid": "2", "part": 2, "audio_only": False, "shared": True}]
+        self.assertEqual(videos, {"a": shared, "b": shared})
         self.assertEqual(report, {
-            "matched": 0,
+            "matched": 2,
             "unmatched": [],
             "ambiguous": ["2023-05-18 Senate Committee on Finance"],
         })
@@ -362,6 +376,41 @@ class SyncTests(RecordingTestCase):
         self.assertNotIn("recordings_failing_since", log)
         self.assertEqual(log["meetings"]["a"]["videos"],
                          [{"vid": "321", "part": 0, "audio_only": False}])
+
+    def test_empty_archive_is_not_a_failure_before_any_match(self):
+        self.write_log(make_log(meeting("a", "Finance", "2023-05-22"), recordings_failing_since=STAMP))
+        result, _ = self.run_sync(lambda url: EMPTY_ARCHIVE, now=NOW + timedelta(hours=25))
+        self.assertTrue(result["checked"])
+        self.assertEqual(result["failed"], 0)
+        self.assertFalse(result["stale"])
+        self.assertNotIn("recordings_failing_since", read_json(self.log))
+
+    def test_empty_archive_after_a_match_is_a_failure_and_keeps_links(self):
+        videos = [{"vid": "9", "part": 0, "audio_only": False}]
+        self.write_log(make_log(meeting("old", "Finance", "2023-03-01", videos=videos),
+                                meeting("a", "Finance", "2023-05-22")))
+        result, _ = self.run_sync(lambda url: EMPTY_ARCHIVE)
+        self.assertEqual(result["failed"], 1)
+        log = read_json(self.log)
+        self.assertEqual(log["recordings_failing_since"], STAMP)
+        self.assertEqual(log["meetings"]["old"]["videos"], videos)
+
+    def test_second_notice_added_or_withdrawn_updates_shared(self):
+        page = archive_page(archive_row("05/22/2023", "Senate Committee on Finance", "321"))
+        own = [{"vid": "321", "part": 0, "audio_only": False}]
+        self.write_log(make_log(meeting("a", "Finance", "2023-05-22", videos=own),
+                                meeting("b", "Finance", "2023-05-22")))
+        self.run_sync(lambda url: page)
+        log = read_json(self.log)
+        for meeting_id in ("a", "b"):
+            self.assertEqual(log["meetings"][meeting_id]["videos"], [{**own[0], "shared": True}])
+        recent = recent_hearings(log["meetings"], [], {}, "2023-05-22")
+        self.assertEqual([[video["vid"] for video in group["videos"]] for group in recent], [["321"]])
+
+        log["meetings"]["b"]["withdrawn"] = True
+        self.write_log(log)
+        self.run_sync(lambda url: page)
+        self.assertEqual(read_json(self.log)["meetings"]["a"]["videos"], own)
 
     def test_success_with_no_match_keeps_old_videos(self):
         old_videos = [{"vid": "111", "part": 0, "audio_only": False}]

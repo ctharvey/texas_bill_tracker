@@ -1,10 +1,11 @@
 """The Senate's public video archive page, matched to meetings in the permanent hearing log.
 
 The archive lists one row per recording of the current session. A recording is linked only when its
-date and committee match exactly one Senate meeting in the log; titles that are not committee
-recordings (floor sessions, press conferences, joint hearings, commissions) are ignored, and a
-recording whose committee has two meetings that day is left unlinked. A failed read keeps every
-stored link and records a failing-since stamp so a long outage can be reported as stale.
+date and committee match a Senate meeting in the log; titles that are not committee recordings
+(floor sessions, press conferences, joint hearings, commissions) are ignored. When the committee has
+two notices that day the recording goes on both, marked shared: true, because the archive does not say
+which notice it belongs to. A failed read keeps every stored link and records a failing-since stamp so
+a long outage can be reported as stale.
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ _DIV = re.compile(r"<div\b[^>]*>(.*?)</div>", re.I | re.S)
 _AV_PROG = re.compile(r"""class\s*=\s*["'][^"']*\bav-prog\b[^"']*["']""", re.I)
 _HREF = re.compile(r"""href\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 _VID = re.compile(r"videoplayer\.php\?[^\"'<>\s]*?\bvid=(\d+)", re.I)
+_ARCHIVE_HEADING = re.compile(r"<h1\b[^>]*>\s*Senate Audio/Video Archive\b", re.I)
 _DATE_CELL = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
 _PART = re.compile(r"\s*\(Part\s+(I|II|III|IV|V|VI|VII|VIII|IX|X)\)\s*$", re.I)
 _ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5,
@@ -66,7 +68,8 @@ def parse_archive(raw: bytes) -> list[dict]:
     """Parse the Senate archive page into recording rows.
 
     Each row is {date, title, vid, part, audio_only}. Rows without a date, an av-prog cell and a
-    video link are skipped; a page with no usable row raises ValueError.
+    video link are skipped. The archive page with no player link at all is an empty list; any other
+    page with no usable row raises ValueError.
     """
     text = raw.decode("utf-8", errors="replace")
     rows = []
@@ -74,7 +77,7 @@ def parse_archive(raw: bytes) -> list[dict]:
         row = _archive_row(match.group(1))
         if row is not None:
             rows.append(row)
-    if not rows:
+    if not rows and ("videoplayer.php" in text.casefold() or not _ARCHIVE_HEADING.search(text)):
         raise ValueError("archive page has no usable recordings")
     return rows
 
@@ -194,7 +197,10 @@ def _dedupe_sort(videos: list[dict]) -> list[dict]:
 
 
 def match_recordings(rows: list[dict], meetings: list[dict]) -> tuple[dict[str, list[dict]], dict]:
-    """Match archive recording rows to log meetings; return (videos by meeting id, report)."""
+    """Match archive recording rows to log meetings; return (videos by meeting id, report).
+
+    A recording that fits several notices goes on each, marked shared, and is listed as ambiguous.
+    """
     targets: dict[tuple[str, bool, str], list[str]] = {}
     for meeting in meetings if isinstance(meetings, list) else []:
         entry = _considered(meeting)
@@ -209,6 +215,7 @@ def match_recordings(rows: list[dict], meetings: list[dict]) -> tuple[dict[str, 
     ambiguous: list[str] = []
     seen_unmatched: set[str] = set()
     seen_ambiguous: set[str] = set()
+    matched: set[str] = set()
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
@@ -222,15 +229,18 @@ def match_recordings(rows: list[dict], meetings: list[dict]) -> tuple[dict[str, 
         if not ids:
             _add_once(unmatched, seen_unmatched, label)
             continue
-        if len(ids) > 1:
-            _add_once(ambiguous, seen_ambiguous, label)
-            continue
         if not _field_text(row.get("vid")):
             continue
-        linked.setdefault(ids[0], []).append(_video(row))
+        if len(ids) > 1:
+            _add_once(ambiguous, seen_ambiguous, label)
+        for meeting_id in ids:
+            video = _video(row)
+            if len(ids) > 1:
+                video["shared"] = True
+            linked.setdefault(meeting_id, []).append(video)
+            matched.add(video["vid"])
     videos = {meeting_id: _dedupe_sort(items) for meeting_id, items in linked.items()}
-    matched = sum(len(items) for items in videos.values())
-    return videos, {"matched": matched, "unmatched": unmatched, "ambiguous": ambiguous}
+    return videos, {"matched": len(matched), "unmatched": unmatched, "ambiguous": ambiguous}
 
 
 def _result(checked: bool, matched: int = 0, unmatched: list[str] | None = None,
@@ -278,6 +288,9 @@ def sync_recordings(log_path: Path | str, now: datetime | None = None,
         return _result(False)
     try:
         rows = parse_archive(fetch(ARCHIVE_URL))
+        # Early in a session the list can be empty; once a recording has matched, an empty list is a fault.
+        if not rows and any(isinstance(entry, dict) and entry.get("videos") for entry in meetings.values()):
+            raise ValueError("archive page lists no recordings, but some were matched before")
     except Exception as exc:
         print(f"recordings: {exc}", file=sys.stderr)
         if FAILING_KEY not in log:

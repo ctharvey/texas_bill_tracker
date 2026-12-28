@@ -68,7 +68,8 @@ between files without reinstalling units. A push that changes a job's code or in
   (`https://senate.texas.gov/av-archive.php`, the current session's list) once, and only when the hearing log has a
   Senate meeting from the last 14 days. It matches recordings to logged meetings by date and committee and stores the
   video ids in the log (`videos`). Floor sessions, press conferences and joint hearings are ignored. A recording with no
-  listed meeting, or with two that day for the same committee, is not linked; the run prints it. No video, audio or
+  listed meeting is not linked. One whose committee has two notices that day goes on both, marked `shared`. The run
+  prints both kinds. An archive page with no recordings is fine until one has been matched, then it is a failed read. No video, audio or
   player page is fetched. A failed read keeps the stored links; a day of failures is reported as a failed stage. The
   schedule then writes the last seven days' hearings with recordings to `today.json` as `recent`, which Today shows
   as "Recent Senate hearings". House hearings have no links yet.
