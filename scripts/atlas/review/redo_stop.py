@@ -1,8 +1,8 @@
-"""The safety stop behind "answered stays answered" (#17): the worker runs without a spending cap, so a coding mistake in
-what counts as due could pay to review every bill again. This check stands at the point of sending and shares nothing
-with the rules that decide what is due: just before a paid call it looks at what is stored for the bill and at the text
-now served, and holds a call that would only repeat finished work. Held calls cost nothing, the stored work stays, and
-the run's log, status.json (`held_redos`) and the daily check report them."""
+"""The safety stop behind "answered stays answered" (#17): the worker's daily spending cap bounds a normal run, but a
+coding mistake in what counts as due could still pay to review finished bills again. This check stands at the point of
+sending and shares nothing with the rules that decide what is due: just before a paid call it looks at what is stored
+for the bill and at the text now served, and holds a call that would only repeat finished work. Held calls cost
+nothing, the stored work stays, and the run's log, status.json (`held_redos`) and the daily check report them."""
 from __future__ import annotations
 
 import json

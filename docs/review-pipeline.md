@@ -110,7 +110,8 @@ amended chapter defines it).
 ## Production
 
 The unit runs `--execute --input markdown --stages --suggest-topics --audit-sample --related-bills --workers 6
---order reverse --restart-on-update --law-context --no-spending-cap` (see `scripts/texas-bill-review.service` for the full line).
+--order reverse --restart-on-update --law-context --daily-budget 5 --run-budget 5` (see `scripts/texas-bill-review.service`
+for the full line).
 
 - Each run lasts up to `--max-minutes` (55). The timer starts the next run two minutes after one ends. A run that
   spent nothing and changed nothing makes the next start wait up to 30 minutes for new data or code; delete
@@ -127,8 +128,9 @@ Every provider call goes through the vendored cth.flex library (`scripts/vendor/
 `scripts/flex_boundary.py`). Before each call a durable ledger (`<cache>/budget.json`) reserves an upper bound;
 cached responses (`<cache>/responses/`) make no call.
 
-- Ceilings: `--daily-budget` (default and maximum $1 per Chicago day) and `--run-budget` ($0.10). Production runs
-  `--no-spending-cap`, which skips only the ceilings; reservations, the ledger and double-billing checks still apply.
+- Ceilings: `--daily-budget` (default $1, maximum $5 per Chicago day) and `--run-budget` ($0.10). Production runs
+  both at $5; reaching the daily limit pauses the run normally (exit 0) and queued work resumes the next day.
+  `--no-spending-cap` still exists to skip only the ceilings; reservations, the ledger and double-billing checks apply.
 - **Held calls**: a call whose outcome is unknown (timeout, 5xx after sending) is booked at its upper bound, never
   resent, and only its bill waits. Three held calls in 30 minutes, or ten in 24 hours, stop all new calls.
 - **Releasing**: after checking the provider's usage log, with no run active, as the service user:

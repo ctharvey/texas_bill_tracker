@@ -142,6 +142,7 @@ class FlexBoundary:
         self._lock = threading.Lock()
         self._inflight: set[str] = set()
         self._local = threading.local()
+        self.limit_hit_on: str | None = None  # ledger day (America/Chicago) whose budget refused a call this run
         self.batches = None  # atlas.review.batches.Batches: books, and can refuse, the calls made for a batch
         self.redo_stop = None  # atlas.review.redo_stop.RedoStop: holds a call that would repeat a finished review
 
@@ -185,6 +186,9 @@ class FlexBoundary:
 
     def send(self, request: dict) -> dict:
         """Reserve, send and settle. Raises cth.flex errors; call it only inside `execute`."""
+        if self.limit_hit_on is not None:
+            # Latched refusal: even a smaller request that would fit waits for the next ledger day.
+            raise flex_ledger.BudgetExceeded("Spending ceiling reached; remaining work stays queued")
         self._flex_client()  # a missing SDK or key fails here, as NotSent, before anything is reserved
         self._check_held_limit()  # durable outage cap: N held calls stop every new one (overshoot < workers)
         key = self.key(request)
@@ -197,6 +201,11 @@ class FlexBoundary:
             self._inflight.add(key)
         try:
             response = self.spend.send(request, self._checked_send, LUNA_RATES)
+        except flex_ledger.BudgetExceeded:
+            self.limit_hit_on = self.spend.day()  # the ledger's own day/zone (America/Chicago)
+            if self.batches is not None:
+                self.batches.uncharge(key)  # a refused call spent nothing and must not hold batch room
+            raise
         except IncompleteResponse:
             self._local.calls = self.thread_calls + 1  # billed and settled (kept as refused)
             raise

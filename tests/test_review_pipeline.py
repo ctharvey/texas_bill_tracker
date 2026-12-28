@@ -29,7 +29,7 @@ class BudgetTests(unittest.TestCase):
     # test_flex_boundary / test_flex_worker_loop. "An unknown outcome blocks every new call" was legacy-only:
     # the continuous worker holds just that bill (test_timeout_is_uncertain_..._held_without_blocking_other_requests).
     def test_cap_cannot_be_raised_above_authorized_dollar(self):
-        for daily, run in ((1.01, .1), (1, 2), (0, 0), (1, -1)):
+        for daily, run in ((5.01, .1), (1, 2), (0, 0), (1, -1)):
             with self.assertRaises(ValueError): review_outcomes.check_limits(daily, run)
 
     def test_uncapped_budget_must_disable_both_limits(self):

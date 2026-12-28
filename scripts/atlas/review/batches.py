@@ -196,6 +196,13 @@ class Batches:
             self._save(name)
             return True
 
+    def uncharge(self, key: str) -> None:
+        """Drop a call booked by `charge` that the ledger refused before sending (nothing was billed)."""
+        with self.lock:
+            for name, state in self.states.items():
+                if state["calls"].pop(key, None) is not None:
+                    self._save(name)
+
     def end(self, bill_id: str) -> None:
         with self.lock:
             self.visiting.pop(bill_id, None)

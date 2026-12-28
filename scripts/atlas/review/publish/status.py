@@ -10,13 +10,15 @@ from atlas.review.files import utc_stamp
 def publish_status(out: Path, queue: dict, *, current: str | None, upcoming: list[str], running: bool,
                    waiting_until: str | None = None, in_progress: list[str] | None = None,
                    run_started_at: str | None = None, pass_name: str | None = None,
-                   passes: dict | None = None, pass_jobs: list | None = None, held_redos: int = 0) -> None:
+                   passes: dict | None = None, pass_jobs: list | None = None, held_redos: int = 0,
+                   limit_reached_on: str | None = None) -> None:
     # Public progress view: bill ids, states and counts only, never costs, reasons or review content.
     # `in_progress`: every bill a worker holds now (several with --workers); `current` stays for older readers.
     # `pass`: review, entities, topics or audit while one runs; `passes`: {name: {due, checked}} bill counts.
     # `pass_jobs`: the later pass's bills in flight, [{"bill", "job"}], one per slot; job is a fixed step name.
     # `held_redos`: bills whose finished review the safety stop kept from being redone (redo_stop.py): a code mistake.
-    # Both are written only while non-empty; readers treat a missing field as none.
+    # `limit_reached_on`: the ledger day (YYYY-MM-DD) whose spending limit paused the run; never an amount.
+    # These are written only while set; readers treat a missing field as none.
     active = list(dict.fromkeys(in_progress if in_progress is not None else ([current] if current else [])))
     status = {"format": "texas-bill-luna-status-v1", "updated_at": utc_stamp(),
                       "running": running, "current": current,
@@ -28,6 +30,8 @@ def publish_status(out: Path, queue: dict, *, current: str | None, upcoming: lis
         status["pass_jobs"] = list(pass_jobs)
     if held_redos:
         status["held_redos"] = held_redos
+    if limit_reached_on:
+        status["limit_reached_on"] = limit_reached_on
     atomic_json(out, status, mode=0o644)
 
 

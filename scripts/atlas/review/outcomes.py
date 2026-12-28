@@ -27,6 +27,7 @@ NOT_SUBMITTED_STEPS = {
 }
 # Review errors the worker loop records against one bill and continues past; any other error stops the run.
 PER_BILL_ERRORS = (CacheCoolingDown, CacheBusy, CapacityUnavailable, OSError, ValueError)
+MAX_DAILY_USD = 5  # authorized daily ceiling; --daily-budget cannot exceed it
 
 
 def held_outcome(error: BaseException) -> bool:
@@ -166,5 +167,5 @@ def check_limits(daily_limit: float | None, run_limit: float | None) -> None:
     # None/None disables the spending ceilings only; reservation and double-billing checks still apply.
     if (daily_limit is None) != (run_limit is None):
         raise ValueError("Disable both limits or neither")
-    if daily_limit is not None and (not 0 < daily_limit <= 1 or not 0 < run_limit <= daily_limit):
-        raise ValueError("Limits must satisfy 0 < run limit <= daily limit <= $1")
+    if daily_limit is not None and (not 0 < daily_limit <= MAX_DAILY_USD or not 0 < run_limit <= daily_limit):
+        raise ValueError("Limits must satisfy 0 < run limit <= daily limit <= $%d" % MAX_DAILY_USD)

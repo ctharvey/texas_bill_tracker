@@ -24,8 +24,9 @@ from atlas.llm.extraction_cache import (
 from atlas.review.files import RUN_TROUBLE, _read_json, utc_stamp
 from atlas.review.documents import download_document, load_markdown_document, version_listed
 from atlas.review.outcomes import (
-    ACCOUNT_BACKOFF_S, ACCOUNT_STOP, NOT_SUBMITTED_STEPS, PER_BILL_ERRORS, STOP_REQUESTED, account_code,
-    account_error, account_summary, check_limits, held_outcome, next_step, request_stop, stop_worker, stops_run
+    ACCOUNT_BACKOFF_S, ACCOUNT_STOP, NOT_SUBMITTED_STEPS, PER_BILL_ERRORS, STOP_REQUESTED,
+    account_code, account_error, account_summary, check_limits, held_outcome, next_step, request_stop, stop_worker,
+    stops_run
 )
 from atlas.review.questions import run_document
 from atlas.review.rebinding import reuse_companion_review
@@ -504,7 +505,8 @@ def main():
 
         def publish(**kwargs) -> None:
             held = len(budget.redo_stop.held) if getattr(budget, "redo_stop", None) else 0
-            try_publish_status(status_path, queue, **progress, held_redos=held, **kwargs)
+            try_publish_status(status_path, queue, **progress, held_redos=held,
+                               limit_reached_on=getattr(budget, "limit_hit_on", None), **kwargs)
 
         stopped = False  # the main loop ended on a stop outcome or the time limit, not on an empty queue
         update = CodeUpdate(ROOT) if args.restart_on_update and args.execute and not args.bill_id else None
@@ -703,6 +705,10 @@ def main():
                         return
                     RUN_TROUBLE.set(); print(bill_id, "fiscal check failed:", type(error).__name__, "-", next_step(error), flush=True)
                     return  # an error specific to this check; retried on a later visit
+                if report.get("action") == "not_submitted":
+                    if report.get("reason_type") == "BudgetExceeded":
+                        bundle["stop_run"] = "BudgetExceeded (fiscal check)"
+                    return
                 if "result" in report:
                     bundle["fiscal_record"] = {
                         "bill_id": bill_id, "binding": report["binding"],
@@ -823,7 +829,10 @@ def main():
                 fiscal = bundle.pop("fiscal_record", None)
                 fresh = bundle.pop("fresh_first_pass", False)
                 visit, batch = bundle.pop("visit", None), bundle.pop("batch", None)
+                stop_run = bundle.get("stop_run")
+                budget_stop = isinstance(stop_run, str) and stop_run.startswith("BudgetExceeded")
                 previous = read_json(review_path)
+                keeps_stored = budget_stop and review_path.exists()
                 same_text = isinstance(previous, dict) and review_text_hash(previous) == review_text_hash(bundle)
                 if visit == "chosen":
                     # Asked for with today's request: it replaces the old review even with fewer quotes (the reason it
@@ -848,7 +857,8 @@ def main():
                     print(bill_id, "its summary no longer passes the current checks; only a batch asks Luna again",
                           flush=True)
                 batch_retry, settled = False, None
-                if batch and not questions_waiting and (bundle.get("first_pass") or {}).get("action") != "not_submitted":
+                if (batch and not questions_waiting and not keeps_stored
+                        and (bundle.get("first_pass") or {}).get("action") != "not_submitted"):
                     if usable_rank(bundle) == (True, True):
                         settled = "reviewed"
                     elif batches.next_attempt(batch, bill_id):
@@ -862,7 +872,7 @@ def main():
                             "reason": "summary_unverified"}
                 elif batches is not None and visit == "new" and "result" in bundle and not same_text:
                     batches.note_new_text(bill_id)
-                retry_first_pass = (fresh and not batch and not questions_waiting
+                retry_first_pass = (fresh and not batch and not questions_waiting and not keeps_stored
                                     and note_first_pass(queue, bill_id, bundle, previous if kept else bundle))
                 if kept:
                     print(bill_id, "kept its earlier review; %s was not better" % (
@@ -870,18 +880,21 @@ def main():
                         else "first-pass attempt %d" % bundle.get("first_pass_attempt", 0)), flush=True)
                     fiscal = None
                 elif "result" in bundle or not review_path.exists():
-                    if (isinstance(previous, dict) and previous.get("text_rebindings")
-                            and (previous.get("document") or {}).get("text_hash")
-                            == (bundle.get("document") or {}).get("text_hash")):
-                        # Same content re-reviewed (e.g. a revisit cache hit): keep the re-attachment evidence.
-                        bundle["text_rebindings"] = previous["text_rebindings"]
-                    atomic_json(review_path, bundle)
+                    if keeps_stored:
+                        print(bill_id, "spending limit reached; its stored review is kept", flush=True)
+                    else:
+                        if (isinstance(previous, dict) and previous.get("text_rebindings")
+                                and (previous.get("document") or {}).get("text_hash")
+                                == (bundle.get("document") or {}).get("text_hash")):
+                            # Same content re-reviewed (e.g. a revisit cache hit): keep the re-attachment evidence.
+                            bundle["text_rebindings"] = previous["text_rebindings"]
+                        atomic_json(review_path, bundle)
                 if settled:
                     batches.settle(batch, bill_id, settled)  # after the review is on disk: a stop between repeats it free
-                if fiscal is not None and "result" in bundle:
+                if fiscal is not None and "result" in bundle and not budget_stop:
                     atomic_json(args.cache_dir / "fiscal" / (bill_id + ".json"), fiscal)
                     print(bill_id, "fiscal check", fiscal["report"].get("status"), flush=True)
-                retryable = retry_first_pass or questions_waiting or batch_retry
+                retryable = retry_first_pass or questions_waiting or batch_retry or budget_stop
                 if retry_first_pass:
                     entry = queue["first_pass_retry"][bill_id]
                     print(bill_id, "first pass %s; retry %d of %d is queued" % (
@@ -1023,7 +1036,8 @@ def main():
                 RUN_TROUBLE.set()
                 print("SAFETY STOP: held paid calls for %d finished reviews this run. Check what changed in the review "
                       "code; to redo bills on purpose use a batch" % len(budget.redo_stop.held), flush=True)
-            publish_luna(args, network_ok=not halt.is_set() and not STOP_REQUESTED.is_set())
+            publish_luna(args, network_ok=not halt.is_set() and not STOP_REQUESTED.is_set()
+                         and getattr(budget, "limit_hit_on", None) is None)
             if idle_inputs is not None:
                 settle_idle_marker(args, idle_inputs, luna_before, idle=(
                     budget.run_spent == 0 and not stopped and not halt.is_set() and not STOP_REQUESTED.is_set()
