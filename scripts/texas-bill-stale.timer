@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Texas Bill Atlas data and timers for staleness every 30 minutes
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target

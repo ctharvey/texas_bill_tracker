@@ -47,7 +47,7 @@ As root, from a reviewed archive of this repository:
 useradd --system --home-dir /var/lib/texas-bill-atlas --shell /usr/sbin/nologin texas-bill-atlas
 install -d -m 755 -o texas-bill-atlas -g texas-bill-atlas /var/www/html/texas-bill-atlas /var/lib/texas-bill-atlas/refresh
 install -d -m 755 /usr/local/lib/texas-bill-atlas
-install -m 644 scripts/deploy_static.py scripts/refresh_jobs.sh /usr/local/lib/texas-bill-atlas/
+install -m 644 scripts/deploy_static.py scripts/refresh_jobs.sh scripts/stale_check.py /usr/local/lib/texas-bill-atlas/
 install -m 644 scripts/texas-bill-*.service scripts/texas-bill-*.timer scripts/texas-bill-refresh.path /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now texas-bill-atlas.timer texas-bill-refresh.path
@@ -61,6 +61,9 @@ Before enabling the jobs:
   token with Cache Purge on the billatlas.org zone only); the unit does not start without it.
 - `texas-bill-og` needs its npm packages: `sudo sh scripts/install_og_deps.sh`.
 - `texas-bill-alert@.service` (started on any unit failure) reads optional `/etc/texas-bill-alert.env`.
+- `texas-bill-stale.service` (run every 30 minutes by `texas-bill-stale.timer`) checks the live files and timers and
+  reads `ALERT_WEBHOOK_URL` from the same optional `/etc/texas-bill-alert.env`. Install `scripts/stale_check.py` to
+  `/usr/local/lib/texas-bill-atlas/` and run `systemctl enable --now texas-bill-stale.timer`.
 - The review worker has its own setup; see [review-pipeline.md](review-pipeline.md#server-setup).
 - The sync service runs in a container; see [deploy/sync/README.md](../deploy/sync/README.md).
 
