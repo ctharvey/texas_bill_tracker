@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Import 90R bill-history XML from Texas's expressly provided bulk FTP service.
 
-No scraping of capitol.texas.gov. No dependencies beyond Python's standard library.
-If the published format differs from the fields we can parse, this script exits
-without overwriting the last good snapshot. Run from the repository root.
+No scraping of capitol.texas.gov pages; the only requests there are its four public RSS feeds of
+upcoming meetings and floor calendars, once each per run. No dependencies beyond Python's standard
+library. If the published format differs from the fields we can parse, this script exits without
+overwriting the last good snapshot. Run from the repository root.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from atlas.sync.witnesses import sync_witnesses
 from atlas.sync.snapshot import (
     STATUS_NAME, commit_state, connect, load_state, load_stored_histories, synchronize, write_status
 )
+from atlas.sync.schedule import sync_schedule
 from atlas.sync.app_snapshot import APP_NAME, write_app_snapshot
 from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
 
@@ -34,6 +36,9 @@ OUT = Path(__file__).resolve().parents[1] / "data" / "bills.json"
 def main() -> int:
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',type=Path,default=OUT)
+    parser.add_argument('--today',type=Path,default=None,
+                        help='where to write the hearing schedule (default: today.json next to --out when that '
+                             'folder is named live; otherwise the stage is skipped)')
     parser.add_argument('--max-files',type=int,default=25000)
     parser.add_argument('--text-dir',type=Path,default=None)
     parser.add_argument('--max-texts',type=int,default=400)
@@ -83,8 +88,10 @@ def main() -> int:
     if stats.get('incomplete'):
         failures.append(f"incomplete read: {stats['transfer_errors']} of {stats.get('fetched', stats['listed'])} transfers failed")
     history_ok=False
+    histories_loaded=False
     try:
         load_stored_histories(snapshot['bills'],histories,history_dir)
+        histories_loaded=True
         history_counts=sync_history(histories,history_dir)
         print(json.dumps({'history':history_counts},indent=2))
         history_ok=not history_counts.get('failed')
@@ -120,6 +127,25 @@ def main() -> int:
     except Exception as exc:  # Documents and witness lists are secondary; never fail a written snapshot.
         print(f"DOCUMENT SYNC FAILED, snapshot unaffected: {exc}",file=sys.stderr)
         failures.append(f"documents: {exc}")
+    # Order: the schedule reads the published bills and the stored histories, so it runs after both.
+    today_path=args.today or (args.out.parent/'today.json' if args.out.absolute().parent.name=='live' else None)
+    if today_path is not None:
+        if not histories_loaded:
+            failures.append("schedule: skipped, stored histories not loaded")
+            print("schedule: skipped, stored histories not loaded",file=sys.stderr)
+        else:
+            try:  # The hearing schedule is secondary; never fail a written snapshot.
+                schedule_counts=sync_schedule(snapshot['bills'],histories,today_path,
+                                              today_path.parent/'hearings'/'90R.json')
+                print(json.dumps({'schedule':{
+                    'hearings':len(schedule_counts['hearings']),'meetings':len(schedule_counts['meetings']),
+                    'calendars':len(schedule_counts['calendars']),'placements':len(schedule_counts['placements']),
+                    'failed':schedule_counts['failed'],'stale_feeds':schedule_counts['stale_feeds']}},indent=2))
+                for name in schedule_counts['stale_feeds']:
+                    failures.append(f"schedule: {name} has not answered for a day")
+            except Exception as exc:  # The hearing schedule is secondary; never fail a written snapshot.
+                print(f"SCHEDULE SYNC FAILED, snapshot unaffected: {exc}",file=sys.stderr)
+                failures.append(f"schedule: {exc}")
     try:
         write_status(args.out.with_name(STATUS_NAME),snapshot,stats,failures)
     except OSError as exc:  # daily_check.py then reports the last run as old; the data itself is published.
