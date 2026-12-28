@@ -1,4 +1,5 @@
 import {homeMarkup, refreshHome, todayRow} from './features/home/view.js';
+import {sessionLabel} from './features/home/rows.js';
 import {reviewParts, reviewLookupHtml, reviewMarkup} from './features/review/view.js';
 import {companionsOf} from './features/companions/view.js';
 import {todayMarkup} from './features/today/view.js';
@@ -65,6 +66,29 @@ loadSaved();
 
 const normalized=normalizeBill;
 
+// The live snapshots first (the smaller bills-app.json, then bills.json), the bundled copy last. A timeout on
+// bills-app.json means the server is slow: skip bills.json and go straight to the bundled copy.
+async function loadSnapshot(fetchImpl=fetch, normalize=normalized, signal=timeoutSignal, httpErr=httpError){
+  const sources=[['./live/bills-app.json',15000],['./live/bills.json',15000],['./data/bills.json',7500]];
+  for(let i=0;i<sources.length;i++){
+    const [path,ms]=sources[i], live=path.startsWith('./live/');
+    try{
+      const response=await fetchImpl(path,{cache:'no-cache',signal:signal(ms)});
+      if(!response.ok)throw httpErr(response);
+      const candidate=await response.json();
+      if(candidate.session!=='90R'||!Array.isArray(candidate.bills)||!candidate.bills.length)throw Error('Invalid bill snapshot');
+      if(live&&(candidate.data_mode!=='official-ftp'||candidate.bills.length<1000))throw Error('Live snapshot failed validation');
+      const bills=candidate.bills.map(raw=>normalize(raw,candidate.author_profiles)).filter(Boolean);
+      if(!bills.length)throw Error('No valid bills in snapshot');
+      return {data:candidate,bills,label:live?'Live server snapshot':'Bundled fallback snapshot'};
+    }catch(error){
+      console.warn(`Bill source unavailable: ${path}`,error.message);
+      if(i===0&&(error?.name==='TimeoutError'||error?.name==='AbortError'))i++;  // straight to the bundled copy
+    }
+  }
+  return null;
+}
+
 async function init(){
   // Which static page a server-rendered shell put on screen, if any; it stays until this app's view is ready.
   runtime.staticView=parseStaticView($('#dynamic-content')?.dataset.staticView);
@@ -78,28 +102,17 @@ async function init(){
   const now=new Date();
   $('.day-box').textContent=new Intl.DateTimeFormat('en-US',{day:'2-digit',timeZone:'America/Chicago'}).format(now);
   $('.heading-date strong').textContent=new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric',timeZone:'America/Chicago'}).format(now).toUpperCase();
+  $('.heading-date small').textContent=sessionLabel(todayDay());
   let lunaReady=null;
   try {
     // Bills, the roster and the review status load together; Luna's files (about 1 MB) follow the bills and are
     // applied after the first render, so a slow phone sees the bills first instead of waiting for everything.
     const rosterReady=loadRoster(),statusReady=loadReviewStatus();
     // The server's hourly live snapshot is preferred; the bundled copy is the fallback.
-    const urls=[['./live/bills.json',15000],['./data/bills.json',7500]];
-    let data,loadedFrom,loadedBills;
-    for(const [url,ms] of urls){
-      try{
-        const response=await fetch(url,{cache:'no-cache',signal:timeoutSignal(ms)});
-        if(!response.ok)throw httpError(response);
-        const candidate=await response.json();
-        if(candidate.session!=='90R'||!Array.isArray(candidate.bills)||!candidate.bills.length)throw Error('Invalid bill snapshot');
-        if(url==='./live/bills.json'&&(candidate.data_mode!=='official-ftp'||candidate.bills.length<1000))throw Error('Live snapshot failed validation');
-        const bills=candidate.bills.map(raw=>normalized(raw,candidate.author_profiles)).filter(Boolean);
-        if(!bills.length)throw Error('No valid bills in snapshot');
-        data=candidate;loadedFrom=url;loadedBills=bills;break;
-      }catch(error){console.warn(`Bill source unavailable: ${url}`,error.message)}
-    }
-    if(!data)throw Error('Unable to load bill snapshot');
-    data.loaded_from=loadedFrom==='./live/bills.json'?'Live server snapshot':'Bundled fallback snapshot';
+    const loaded=await loadSnapshot();
+    if(!loaded)throw Error('Unable to load bill snapshot');
+    const {data,bills:loadedBills,label}=loaded;
+    data.loaded_from=label;
     state.lunaPending=true;
     lunaReady=fetchLuna().then(luna=>({luna,base:loadedBills}));
     state.roster=await rosterReady;

@@ -24,6 +24,7 @@ from atlas.sync.witnesses import sync_witnesses
 from atlas.sync.snapshot import (
     STATUS_NAME, commit_state, connect, load_state, load_stored_histories, synchronize, write_status
 )
+from atlas.sync.app_snapshot import APP_NAME, write_app_snapshot
 from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
 
 
@@ -63,7 +64,21 @@ def main() -> int:
                                    connect)
     temp=args.out.with_suffix('.json.tmp')
     temp.write_text(json.dumps(snapshot,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    app_path=args.out.with_name(APP_NAME)
+    try:  # Never leave an older app snapshot beside a newer bills.json if this run is killed here.
+        app_path.unlink(missing_ok=True)
+    except OSError:  # The write below replaces it, or the failure path deletes it again.
+        pass
     os.replace(temp,args.out)
+    try:
+        write_app_snapshot(app_path,snapshot,args.out)
+    except Exception as exc:  # The full snapshot is published; the app falls back to bills.json.
+        print(f"BILLS-APP WRITE FAILED, app falls back to bills.json: {exc}",file=sys.stderr)
+        try:
+            app_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        failures.append(f"bills-app: {exc}")
     print(json.dumps(stats,indent=2))
     if stats.get('incomplete'):
         failures.append(f"incomplete read: {stats['transfer_errors']} of {stats.get('fetched', stats['listed'])} transfers failed")

@@ -1,8 +1,9 @@
 # Data pipeline
 
 Everything the site shows is built on the VPS by systemd jobs that write under
-`/var/www/html/texas-bill-atlas/live/`, served at `/live/`. The site loads `live/bills.json` first and falls back to
-the bundled `data/bills.json` (accepted only as an official-FTP snapshot of at least 1,000 bills).
+`/var/www/html/texas-bill-atlas/live/`, served at `/live/`. The site loads `live/bills-app.json` first, then
+`live/bills.json`, then the bundled `data/bills.json` (both live files accepted only as official-FTP snapshots of at
+least 1,000 bills; a timeout on `bills-app.json` goes straight to the bundled copy).
 
 | Unit | Schedule | Runs | Writes |
 |---|---|---|---|
@@ -23,7 +24,11 @@ between files without reinstalling units. A push that changes a job's code or in
 
 - **Snapshot**: `live/bills.json`, replaced atomically only when at least a third of the files read parse. When
   nothing changed it keeps `generated_at` until it is six hours old, then writes a heartbeat; an eight-hour-old
-  snapshot therefore means the job has stopped.
+  snapshot therefore means the job has stopped. Right after it, the same snapshot is written compact as
+  `live/bills-app.json` (see [data-model.md](data-model.md#bill-snapshot-livebillsjson-bundled-databillsjson)). The old
+  `bills-app.json` is deleted before `bills.json` is replaced, so a run killed between the two writes never leaves an
+  older copy for the app to prefer; a failed write deletes any old file and is listed in the run's failures, while the
+  app falls back to `bills.json`.
 - **Run status**: every run that publishes a snapshot writes `live/sync-status.json` (`checked_at`, the snapshot's
   `generated_at`, transfer errors, reconnects, the run's failures). `daily_check.py` judges the job by `checked_at`
   (one missed hourly run passes, two fail), so a quiet Legislature no longer reads as stale. It is outside the purged
@@ -110,12 +115,13 @@ between files without reinstalling units. A push that changes a job's code or in
 - Population limits: `live/brackets/` lists each population test and the places that meet it under the 2020 Census
   (`data/census/tx_population_2020.json`, from `scripts/census_places.py`; skipped if absent).
 
-The edge keeps the files only this run writes (`bills.json`, `feeds/`, `share/`, `sitemap.xml`, `sitemaps/`, `statutes/`,
-`brackets/`, `text/`, `history/`, the API docs) for 30 days, so after every run, finished or not, `purge_cache.py`
-purges the ones that changed. It compares each file's modification time and size with `live/purge-state.json`, the
-fingerprint from the last successful purge, and purges added, rewritten and deleted files by exact path (a folder with
-too many changes goes whole; at most 100 paths per request). A typical run purges a few dozen paths; a run that
-changed nothing sends no request. A failed purge keeps the old fingerprint, so the next run purges both runs' changes,
+The edge keeps the files only this run writes (`bills.json`, `bills-app.json`, `feeds/`, `share/`, `sitemap.xml`,
+`sitemaps/`, `statutes/`, `brackets/`, `text/`, `history/`, the API docs) for 30 days, so after every run, finished or
+not, `purge_cache.py` purges the ones that changed. It compares each file's modification time and size with
+`live/purge-state.json`, the fingerprint from the last successful purge, and purges added, rewritten and deleted files
+by exact path (a folder with too many changes goes whole; at most 100 paths per request). A typical run purges a few
+dozen paths; a run that changed nothing sends no request. A failed purge keeps the old fingerprint, so the next run
+purges both runs' changes,
 and sets `pending_since`; `daily_check.py` warns while a purge is pending and fails after 2 hours. Without a usable
 state file it purges every prefix.
 

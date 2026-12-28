@@ -5,6 +5,12 @@
 Top level: `session` ("90R"), `generated_at`, `data_mode` (`official-ftp`; the site and the deployer refuse anything
 else), `coverage_note`, `sources`, `author_profiles` (curated leadership and committee facts).
 
+`live/bills-app.json` is the app's smaller copy of the same snapshot: written beside `live/bills.json` right after it
+is replaced, compact JSON, same top-level fields and bills in the same order. Per bill it leaves out `source_path`,
+`source_record` and `source_updated`, `caption` when it repeats `title`, and `html` in `text_versions` entries whose
+link is not https. Empty `coauthors`, `sponsors`, `cosponsors` and `subjects` stay (a missing key means "not reported"
+there). `live/bills.json` is unchanged and remains the documented public file.
+
 Each bill (`bills[]`):
 
 | Field | Meaning |
@@ -31,6 +37,7 @@ CSV import accepts columns such as `id`, `title`, `caption`, `author`, `status`,
 
 | Path | Format | Written by |
 |---|---|---|
+| `bills-app.json` | Compact app copy of `bills.json` (above); the app loads it before `bills.json` | data run |
 | `members.json` | `texas-bill-members-v1`: `members` keyed `<chamber>\|<TLO display name>`, plus additive `aliases` (`<chamber>\|<surname>, <suffix>` -> member key, e.g. `house\|Ochoa, Jr.` -> `house\|Ochoa`) for members whose full name ends in Jr./Sr./II/III/IV, because bills list those as "Ochoa, Jr." while TLO's display name is "Ochoa". Lookups try the exact key, then `aliases`; a file without `aliases` behaves as before | members job |
 | `history/<BILL>/history.json`, `documents.json`, `witnesses-<H\|S>.json` | `texas-bill-history-v1`, `-documents-v1`, `-witnesses-v1` | data run |
 | `text/<BILL>/<code>.md`, `index.json` | Markdown, one paragraph per line, `### SECTION n.` headings, `<ins>`/`<del>` | data run |
