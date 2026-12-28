@@ -310,8 +310,8 @@ a.nav-item{text-decoration:none;box-sizing:border-box}
 .today-group{margin-top:20px}
 .today-group h3{margin:0 0 8px;font-size:var(--fs-md)}
 .today-group h3 span{color:color-mix(in srgb,var(--ink) 70%,var(--surface));font-weight:600;margin-left:4px}
-.today-hearings,.today-calendars{margin-top:20px}
-.today-hearings>h2,.today-calendars>h2{margin:0 0 8px;font:var(--head-weight) 17px var(--font-head);letter-spacing:-.02em}
+.today-hearings,.today-calendars,.today-recent{margin-top:20px}
+.today-hearings>h2,.today-calendars>h2,.today-recent>h2{margin:0 0 8px;font:var(--head-weight) 17px var(--font-head);letter-spacing:-.02em}
 .hearings-day h3,.calendars-day h3{margin:12px 0 8px;font-size:var(--fs-md);color:color-mix(in srgb,var(--ink) 70%,var(--surface))}
 .hearing-entry,.calendar-entry{margin:0 0 12px;overflow-wrap:anywhere}
 .hearing-entry h4,.calendar-entry h4{margin:0 0 4px;font-size:var(--fs-md)}
@@ -321,7 +321,7 @@ a.nav-item{text-decoration:none;box-sizing:border-box}
 .hearing-empty,.today-stale{margin:4px 0 8px;font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
 .day-more>summary{cursor:pointer;padding:6px 0;font-size:var(--fs-sm);color:var(--muted)}
 .day-more>summary h3{display:inline;margin:0 6px 0 2px}
-.today-hearings+.section-head,.today-calendars+.section-head{margin-top:28px}
+.today-hearings+.section-head,.today-calendars+.section-head,.today-recent+.section-head{margin-top:28px}
 .hearings-more>summary{cursor:pointer;color:var(--teal);font-size:var(--fs-sm);padding:8px 0}
 .near-hint{font-size:var(--fs-xs);color:var(--muted);line-height:1.55;margin:6px 0 10px}
 .follow-button.following{border-color:var(--line)}

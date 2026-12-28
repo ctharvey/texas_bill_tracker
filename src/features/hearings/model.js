@@ -1,6 +1,7 @@
 // The hearings view: upcoming committee hearings, new hearing notices, calendar days and stale feeds. No DOM.
 const FORMAT = 'texas-bill-today-v1';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const VID = /^\d{1,9}$/;
 const CHAMBERS = ['House', 'Senate'];
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -121,4 +122,39 @@ export function safeNotice(url) {
   } catch {
     return '';
   }
+}
+
+const isVideo = v => isObject(v) && typeof v.vid === 'string' && VID.test(v.vid);
+const videosOf = group => list(group?.videos).filter(isVideo);
+const recentBills = group => list(group?.bills).filter(row => isObject(row) && typeof row.id === 'string' && row.id);
+
+// Recent Senate hearings dated today or earlier that have a recording, newest day first, file order inside a day.
+// Returned groups, videos and bill rows are fresh copies, so the schedule is never mutated.
+export function recentHearings(schedule, today) {
+  const floor = floorFor(today);
+  const groups = [];
+  for (const group of list(schedule?.recent)) {
+    if (!isObject(group) || !isDay(group.date) || group.date > floor) continue;
+    const videos = videosOf(group);
+    if (!videos.length) continue;
+    groups.push({...group, videos: videos.map(video => ({...video})), bills: recentBills(group).map(row => ({...row}))});
+  }
+  return groups.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// Player links for a group's recordings: "Watch" or, when audio_only, "Listen", plus " part N" for a positive
+// integer part; repeated labels get " (2)", " (3)" and so on.
+export function watchLinks(videos) {
+  const links = [], seen = new Map();
+  for (const video of list(videos)) {
+    if (!isVideo(video)) continue;
+    const label = `${video.audio_only === true ? 'Listen' : 'Watch'}${Number.isInteger(video.part) && video.part > 0 ? ` part ${video.part}` : ''}`;
+    const count = (seen.get(label) || 0) + 1;
+    seen.set(label, count);
+    links.push({
+      href: `https://senate.texas.gov/videoplayer.php?vid=${video.vid}&lang=en`,
+      label: count > 1 ? `${label} (${count})` : label,
+    });
+  }
+  return links;
 }

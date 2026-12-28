@@ -40,6 +40,7 @@ _EMPTY_ITEMS = ("No committee meetings scheduled.", "No calendars are available.
 TODAY_FORMAT = "texas-bill-today-v1"
 LOG_FORMAT = "texas-bill-hearing-log-v1"
 CHICAGO = ZoneInfo("America/Chicago")
+RECENT_DAYS = 7
 
 # <title> of an item: "<Committee> - M/D/YYYY"; committees may themselves hold " - ".
 _TITLE_DATE = re.compile(r"(?P<name>.+?) - (?P<date>\d{1,2}/\d{1,2}/\d{4})")
@@ -49,6 +50,7 @@ _NOTICE_PATH = re.compile(r"^/tlodocs/(?P<session>\d+[A-Z])/schedules/html/"
 _CLOCK = re.compile(r"(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*(?P<meridiem>[AP]M)\b", re.I)
 _DTD = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.I)
 _HTML = re.compile(rb"<\s*(?:!doctype\s+html|html)[\s>]", re.I)
+_RECORDING_VID = re.compile(r"[0-9]{1,9}")
 
 
 def fetch_feed(url: str) -> bytes:
@@ -452,6 +454,61 @@ def build_today(meetings: list[dict], bill_rows: list[dict], previous_posted: di
     return result
 
 
+def _recent_videos(meeting_ids: list[str], log_meetings: dict) -> list[dict]:
+    """Videos of the given meetings in order, unique by vid, dropping malformed entries."""
+    videos = []
+    seen = set()
+    for meeting_id in meeting_ids:
+        entry = log_meetings.get(meeting_id)
+        if not isinstance(entry, dict):
+            continue
+        items = entry.get("videos")
+        for video in items if isinstance(items, list) else []:
+            if not isinstance(video, dict):
+                continue
+            vid = video.get("vid")
+            if not isinstance(vid, str) or not _RECORDING_VID.fullmatch(vid) or vid in seen:
+                continue
+            seen.add(vid)
+            videos.append(video)
+    return videos
+
+
+def recent_hearings(log_meetings: dict, bills: list[dict], histories: dict, today: str) -> list[dict]:
+    """Senate hearing groups of the last week that have at least one recording."""
+    today_day = _iso_day(today)
+    if not today_day:
+        return []
+    since = (date.fromisoformat(today_day) - timedelta(days=RECENT_DAYS)).isoformat()
+    meetings = log_meetings if isinstance(log_meetings, dict) else {}
+    entries = []
+    for entry in meetings.values():
+        if not isinstance(entry, dict) or entry.get("withdrawn") is True:
+            continue
+        if _field_text(entry.get("chamber")) != "Senate":
+            continue
+        day = _iso_day(entry.get("date"))
+        if day and since <= day <= today_day:
+            entries.append(entry)
+    bill_rows = [row for row in scheduled_bills(bills, histories, since)
+                 if row["chamber"] == "Senate" and row["date"] <= today_day]
+    recent = []
+    for group in build_today(entries, bill_rows, {}, today_day):
+        videos = _recent_videos([meeting["id"] for meeting in group["meetings"]], meetings)
+        if not videos:
+            continue
+        recent.append({
+            "chamber": group["chamber"],
+            "date": group["date"],
+            "committee": group["committee"],
+            "videos": videos,
+            "bills": [{"id": bill["id"], "kind": bill["kind"]} for bill in group["bills"]],
+        })
+    recent.sort(key=lambda row: row["committee"])
+    recent.sort(key=lambda row: row["date"], reverse=True)
+    return recent
+
+
 def _utc_moment(now: datetime | None) -> datetime:
     if now is None:
         return datetime.now(timezone.utc)
@@ -568,6 +625,8 @@ def _update_log(log_path: Path, meetings: list[dict], feed_success: dict[str, bo
         entry = dict(meeting)
         entry["first_seen"] = first_seen or today
         entry["withdrawn"] = False
+        if isinstance(old, dict) and "videos" in old:
+            entry["videos"] = old["videos"]
         updated[meeting_id] = entry
     listed: dict[str, set[str]] = {}
     for meeting in meetings:
@@ -593,7 +652,7 @@ def _update_log(log_path: Path, meetings: list[dict], feed_success: dict[str, bo
             withdrawn = dict(entry)
             withdrawn["withdrawn"] = True
             updated[meeting_id] = withdrawn
-    _write_if_changed(log_path, {"format": LOG_FORMAT, "meetings": updated})
+    _write_if_changed(log_path, {**log, "meetings": updated})
 
 
 def sync_schedule(bills: list[dict], histories: dict, path: Path | str, log_path: Path | str,
@@ -643,12 +702,19 @@ def sync_schedule(bills: list[dict], histories: dict, path: Path | str, log_path
     bill_rows = scheduled_bills(bills, histories, since)
     placements = floor_placements(histories, since)
     hearings = build_today(meetings, bill_rows, _previous_posted(previous), today_text)
+    try:
+        log = _load_log(log_path)
+        recent = recent_hearings(log["meetings"], bills, histories, today_text)
+    except Exception as exc:
+        print(f"schedule recent: {exc}", file=sys.stderr)
+        recent = []
     payload = {
         "format": TODAY_FORMAT,
         "generated_at": generated,
         "sources": sources,
         "feeds": {"meetings": meetings, "calendars": calendars},
         "hearings": hearings,
+        "recent": recent,
         "placements": placements,
     }
     _write_today(path, payload)
@@ -658,5 +724,5 @@ def sync_schedule(bills: list[dict], histories: dict, path: Path | str, log_path
         stamp = _parse_utc(sources[name].get("stale_since"))
         if stamp is not None and moment - stamp >= timedelta(hours=24):
             stale_feeds.append(name)
-    return {"hearings": hearings, "meetings": meetings, "calendars": calendars,
+    return {"hearings": hearings, "recent": recent, "meetings": meetings, "calendars": calendars,
             "placements": placements, "failed": failed, "stale_feeds": sorted(stale_feeds)}
