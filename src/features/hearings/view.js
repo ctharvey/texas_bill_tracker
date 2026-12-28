@@ -4,7 +4,7 @@ import {state} from '../../core/state.js';
 import {esc} from '../../core/dom.js';
 import {dateText} from '../../core/format.js';
 import {chicagoDate} from '../../taxonomy.js';
-import {upcomingGroups, groupTime, calendarDays, staleSince, safeNotice} from './model.js';
+import {upcomingGroups, groupTime, calendarDays, staleSince, safeNotice, recentHearings, watchLinks} from './model.js';
 import {billRow, billRows} from '../bills/row.js';
 
 const SHOWN = 5;  // Bills under one hearing group or calendar; the rest sit behind "N more bills".
@@ -121,4 +121,31 @@ export function calendarsMarkup(today) {
     return dayBlock('calendars-day', date, today, !i, onDay.map(bucket => text(bucket.chamber)).filter(Boolean).join(' and '), onDay.map(bucket => calendarEntry(bucket, byId)).join(''));
   }).join('');
   return `<section class="today-calendars" aria-labelledby="today-calendars-heading"><h2 id="today-calendars-heading">Floor calendars</h2>${staleLine(stale, 'Floor calendars')}${days}</section>`;
+}
+
+// One recorded Senate hearing: its committee, the player links and the bills listed on the hearing's notice.
+function recentEntry(group, byId) {
+  const committee = text(group.committee).trim();
+  const name = ['Senate', committee].filter(Boolean).join(' ');
+  const label = `${name}, ${dateText(group.date)} (opens the Senate's website)`;
+  const links = watchLinks(group.videos).map(link =>
+    `<a class="text-link" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`${link.label}: ${label}`)}">${esc(link.label)}</a>`);
+  const rows = rowsFor(group.bills, byId, entry => (entry.kind === 'meeting' ? 'Listed for this meeting' : 'Listed for this hearing'));
+  return `<article class="hearing-entry"><h4>${esc(name)}</h4>`
+    + `${links.length ? `<p class="calendar-links">${links.join(SEP)}</p>` : ''}${rows.length ? billList(rows) : ''}</article>`;
+}
+
+// Recent Senate hearings, newest day first, from the recordings the schedule lists; '' when there are none.
+export function recentMarkup(today) {
+  const schedule = state.schedule;
+  if (!schedule) return '';
+  const groups = recentHearings(schedule, today);
+  if (!groups.length) return '';
+  const byId = billsById();
+  const dates = [...new Set(groups.map(group => group.date))];
+  const days = dates.map((date, i) => {
+    const onDay = groups.filter(group => group.date === date);
+    return dayBlock('hearings-day', date, today, !i, plural(onDay.length, 'committee', 'committees'), onDay.map(group => recentEntry(group, byId)).join(''));
+  }).join('');
+  return `<section class="today-recent" aria-labelledby="today-recent-heading"><h2 id="today-recent-heading">Recent Senate hearings</h2><p class="hearing-empty">Official recordings on the Senate's website, usually posted after the hearing.</p>${days}</section>`;
 }

@@ -64,6 +64,15 @@ between files without reinstalling units. A push that changes a job's code or in
   Upcoming hearings card lists dated hearings with starred and followed bills first; a starred or followed bill newly
   scheduled for a hearing now counts as changed in the Your bills card. Without the file both pages work as before.
 
+- **Recordings**: just before the schedule, `sync_recordings` reads the Senate's public archive page
+  (`https://senate.texas.gov/av-archive.php`, the current session's list) once, and only when the hearing log has a
+  Senate meeting from the last 14 days. It matches recordings to logged meetings by date and committee and stores the
+  video ids in the log (`videos`). Floor sessions, press conferences and joint hearings are ignored. A recording with no
+  listed meeting, or with two that day for the same committee, is not linked; the run prints it. No video, audio or
+  player page is fetched. A failed read keeps the stored links; a day of failures is reported as a failed stage. The
+  schedule then writes the last seven days' hearings with recordings to `today.json` as `recent`, which Today shows
+  as "Recent Senate hearings". House hearings have no links yet.
+
 `build_feeds.py` then builds from the snapshot, Luna's tags and the roster:
 
 - RSS feeds: `live/feeds/<ID>.xml` per bill, `live/feeds/members/<CODE>.xml` per legislator and

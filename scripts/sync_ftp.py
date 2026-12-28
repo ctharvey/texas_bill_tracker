@@ -26,6 +26,7 @@ from atlas.sync.snapshot import (
     STATUS_NAME, commit_state, connect, load_state, load_stored_histories, synchronize, write_status
 )
 from atlas.sync.schedule import sync_schedule
+from atlas.sync.recordings import sync_recordings
 from atlas.sync.app_snapshot import APP_NAME, write_app_snapshot
 from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
 
@@ -134,6 +135,14 @@ def main() -> int:
             failures.append("schedule: skipped, stored histories not loaded")
             print("schedule: skipped, stored histories not loaded",file=sys.stderr)
         else:
+            try:  # Recording links are secondary; never fail a written snapshot.
+                recordings_counts=sync_recordings(today_path.parent/'hearings'/'90R.json')
+                print(json.dumps({'recordings':recordings_counts},indent=2))
+                if recordings_counts['stale']:
+                    failures.append("recordings: the Senate archive has not answered for a day")
+            except Exception as exc:  # Recording links are secondary; never fail a written snapshot.
+                print(f"recordings: {exc}",file=sys.stderr)
+                failures.append(f"recordings: {exc}")
             try:  # The hearing schedule is secondary; never fail a written snapshot.
                 schedule_counts=sync_schedule(snapshot['bills'],histories,today_path,
                                               today_path.parent/'hearings'/'90R.json')
