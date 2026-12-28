@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-28
+- Senate hearing captions are collected (#30), the first half of hearing transcripts; nothing on the site changes yet. A new hourly job, `texas-bill-captions`, reads the caption files the Senate publishes with each matched recording, joins them into one transcript timed to the video, and keeps it with the original files in a private folder on the server. A transcript is written only when every file is in. It asks for one file a second, picks up where it stopped, checks a finished recording once a day for 14 days in case the captions are replaced, and stops for 24 hours if the Senate or its video host refuses it. Installed by hand: enable its timer before reinstalling `stale_check.py`, which now watches it.
 - Watch links for Senate hearings (#30): Today has a "Recent Senate hearings" section, after the floor calendars, with the last seven days' finished hearings, a link to each official recording on senate.texas.gov (every part; audio-only ones say "Listen") and the bills listed for them. The hourly data run reads the Senate's archive page once, and only while a Senate meeting from the last two weeks is on record. A recording is linked only when its date and committee match a listed meeting; one that matches none stays unlinked and is printed in the run's log. When a committee has two notices that day, the recording is kept on both, marked `shared`, and Today shows it once. An archive page that lists nothing yet is not reported as a failure. We link to the recordings and never copy them.
 
 ## 2026-12-27

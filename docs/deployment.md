@@ -52,7 +52,7 @@ install -m 644 scripts/texas-bill-*.service scripts/texas-bill-*.timer scripts/t
 systemctl daemon-reload
 systemctl enable --now texas-bill-atlas.timer texas-bill-refresh.path
 systemctl enable --now texas-bill-data.timer texas-bill-members.timer texas-bill-og.timer texas-bill-agent.timer
-systemctl enable --now texas-bill-law.timer
+systemctl enable --now texas-bill-law.timer texas-bill-captions.timer
 ```
 
 Before enabling the jobs:
@@ -64,6 +64,8 @@ Before enabling the jobs:
 - `texas-bill-stale.service` (run every 30 minutes by `texas-bill-stale.timer`) checks the live files and timers and
   reads `ALERT_WEBHOOK_URL` from the same optional `/etc/texas-bill-alert.env`. Install `scripts/stale_check.py` to
   `/usr/local/lib/texas-bill-atlas/` and run `systemctl enable --now texas-bill-stale.timer`.
+- `texas-bill-captions` needs no setup; systemd makes its private folder. On a server that already runs the stale check,
+  enable `texas-bill-captions.timer` before installing the new `stale_check.py`, which alerts while that timer is off.
 - The review worker has its own setup; see [review-pipeline.md](review-pipeline.md#server-setup).
 - The sync service runs in a container; see [deploy/sync/README.md](../deploy/sync/README.md).
 
