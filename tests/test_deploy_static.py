@@ -202,6 +202,17 @@ class PublicFilesTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 deploy.release_files(['index.html', name, *deploy.DATA_FILES])
 
+    def test_only_woff2_files_are_accepted_under_fonts(self):
+        for name in ('public/fonts/x.png', 'public/fonts/a/b.woff2', 'public/fonts/X.woff2', 'public/x.woff2'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                deploy.release_files(['index.html', name, *deploy.DATA_FILES])
+
+    def test_the_fonts_the_stylesheet_names_are_the_ones_published(self):
+        published = deploy.root_files({name: b'x' for name in deploy.release_files(tracked_files())})
+        urls = set(re.findall(r'url\(([^)]+\.woff2)\)', (ROOT / 'src/styles.css').read_text(encoding='utf-8')))
+        self.assertTrue(urls)
+        self.assertEqual(urls, {'/' + name for name in published if name.startswith('fonts/')})
+
     def test_every_root_file_the_page_links_is_tracked_and_published(self):
         page = (ROOT / 'index.html').read_text(encoding='utf-8')
         published = {name[len('public/'):] for name in deploy.release_files(tracked_files()) if name.startswith('public/')}

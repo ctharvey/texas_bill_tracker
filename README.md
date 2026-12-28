@@ -28,7 +28,8 @@ hours old.
 
 ## Running locally
 
-The site is static: serve the checkout and open it.
+The site is static: serve the checkout and open it. The fonts load from `/fonts/` on the live site, so a plain
+local server shows system fonts instead.
 
 ```bash
 python3 -m http.server 8787        # then open http://localhost:8787
