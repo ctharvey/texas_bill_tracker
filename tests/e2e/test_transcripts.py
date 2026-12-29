@@ -137,7 +137,7 @@ def test_a_recording_with_no_transcript_says_so(device):
     expect(link).to_have_text("Watch the official recording")
     expect(link).to_have_attribute("href", f"{VIDEOPLAYER}?vid={MISSING}&lang=en")
     expect(page.locator("#transcript-search")).to_have_count(0)
-    page = device.open("/transcript/not-a-vid")
+    page = device.open("#transcript?transcript=not-a-vid")
     expect(page.locator("#dynamic-content [data-not-found]")).to_contain_text(
         "This address names no Senate hearing recording")
 
