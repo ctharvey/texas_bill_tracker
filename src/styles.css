@@ -1098,3 +1098,16 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 .transcript-text{color:var(--ink)}
 .transcript-paragraph mark{background:color-mix(in srgb,var(--accent) 16%,var(--surface));color:var(--ink);border-radius:calc(2px*var(--rs));padding:0 1px}
 .transcript-context{margin-left:6px;padding:4px 8px}
+.transcript-bills{margin:0 0 14px}
+.transcript-bills h2{margin:0 0 8px;font:var(--head-weight) var(--fs-md) var(--font-head)}
+.transcript-bill-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.transcript-bill-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:var(--fs-sm)}
+.transcript-bills .transcript-bill-row{display:block}
+.transcript-bills .bill-number{margin-right:6px}
+.transcript-bill-row .bill-title-link{font-weight:700}
+.transcript-bill-time{font-size:var(--fs-xs);white-space:nowrap}
+.transcript-bills-more{margin-top:8px}
+.transcript-bills-more>summary{cursor:pointer;color:var(--teal);font-size:var(--fs-sm);font-weight:700}
+.transcript-bills-more .transcript-bill-list{margin-top:6px}
+.transcript-bills-note{margin:8px 0 0;color:var(--muted)}
+.transcript-bill-link{text-decoration:underline}

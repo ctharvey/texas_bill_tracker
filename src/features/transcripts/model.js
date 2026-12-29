@@ -8,9 +8,11 @@ export const PAGE_FORMAT = 'texas-bill-transcript-v1';
 export const INDEX_FORMAT = 'texas-bill-transcripts-v1';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const BILL_ID = /^(HB|SB|HJR|SJR|HCR|SCR|HR|SR)[1-9][0-9]*$/;
 const isMap = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const isInt = value => typeof value === 'number' && Number.isInteger(value);
 const isText = value => typeof value === 'string';
+const isBillId = value => isText(value) && BILL_ID.test(value);
 
 // YYYY-MM-DD naming a real day: Date rolls 2027-02-30 over to March, so the parsed day has to come back the same.
 function realDay(value) {
@@ -49,6 +51,42 @@ export function validIndex(data) {
       return null;
   }
   return data;
+}
+
+// Posted bills on a transcript page, in bill order; malformed entries and a missing or malformed list count as none.
+export function transcriptBills(data) {
+  if (!isMap(data) || !Array.isArray(data.bills)) return [];
+  const bills = [];
+  for (const entry of data.bills) {
+    if (!isMap(entry) || !isBillId(entry.id)) continue;
+    if (entry.kind !== 'hearing' && entry.kind !== 'meeting') continue;
+    if (!realDay(entry.date) || !isText(entry.committee)) continue;
+    const first = entry.first;
+    if (first !== null && !(isInt(first) && first >= 0)) continue;
+    bills.push({id: entry.id, kind: entry.kind, date: entry.date, committee: entry.committee, first});
+  }
+  return bills;
+}
+
+// The well-formed mentions of one paragraph as {start, end, id}, ascending and not overlapping; offending entries are
+// dropped. A missing or malformed key, paragraph index or mention entry is ignored.
+export function mentionsOf(data, index) {
+  if (!isMap(data) || !Array.isArray(data.mentions) || !Array.isArray(data.paragraphs)) return [];
+  if (!isInt(index) || index < 0 || index >= data.paragraphs.length) return [];
+  const paragraph = data.paragraphs[index];
+  if (!isMap(paragraph) || !isText(paragraph.text)) return [];
+  const text = paragraph.text, found = [];
+  let lastEnd = 0;
+  for (const mention of data.mentions) {
+    if (!Array.isArray(mention) || mention.length !== 4) continue;
+    const [at, start, end, id] = mention;
+    if (!isInt(at) || at !== index || !isInt(start) || !isInt(end)) continue;
+    if (start < 0 || end > text.length || start >= end || start < lastEnd) continue;
+    if (!isBillId(id)) continue;
+    found.push({start, end, id});
+    lastEnd = end;
+  }
+  return found;
 }
 
 // A playback time: "4:05" under an hour, "1:02:03" with hours. Rounded down to the second.

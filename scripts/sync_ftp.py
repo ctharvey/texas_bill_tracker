@@ -27,6 +27,7 @@ from atlas.sync.snapshot import (
 )
 from atlas.sync.schedule import sync_schedule
 from atlas.sync.recordings import sync_recordings
+from atlas.sync import transcripts
 from atlas.sync.transcripts import CAPTIONS_DIR, publish_transcripts, published_vids
 from atlas.sync.app_snapshot import APP_NAME, write_app_snapshot
 from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
@@ -146,10 +147,16 @@ def main() -> int:
             except Exception as exc:  # Recording links are secondary; never fail a written snapshot.
                 print(f"recordings: {exc}",file=sys.stderr)
                 failures.append(f"recordings: {exc}")
+        if histories_loaded or transcripts.PUBLIC:
             transcript_vids=set()
             try:  # Transcript pages are secondary; never fail a written snapshot.
-                transcript_counts=publish_transcripts(today_path.parent/'hearings'/'90R.json',
-                                                      args.captions_dir,today_path.parent/'transcripts')
+                links={}
+                if transcripts.PUBLIC:
+                    links['public']=True
+                    if histories_loaded:
+                        links.update(bills=snapshot['bills'],histories=histories)
+                transcript_counts=publish_transcripts(today_path.parent/'hearings'/'90R.json',args.captions_dir,
+                                                      today_path.parent/'transcripts',**links)
                 print(json.dumps({'transcripts':{name:value for name,value in transcript_counts.items()
                                                  if name!='vids'}},indent=2))
                 if transcript_counts['invalid']:
@@ -159,6 +166,7 @@ def main() -> int:
                 print(f"transcripts: {exc}",file=sys.stderr)
                 failures.append(f"transcripts: {exc}")
                 transcript_vids=published_vids(today_path.parent/'transcripts')
+        if histories_loaded:
             # Passed only when something is published: otherwise the call is exactly what it was before.
             transcript_arg={'transcripts':transcript_vids} if transcript_vids else {}
             try:  # The hearing schedule is secondary; never fail a written snapshot.
