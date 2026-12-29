@@ -618,7 +618,13 @@ def _write_durable(path: Path, data: bytes) -> None:
 
 
 def _write_tar(path: Path, data: bytes) -> None:
-    """Write the originals archive atomically."""
+    """Write the originals archive atomically; different originals already there are kept under another name."""
+    old = path.read_bytes() if path.is_file() else b""
+    if old == data:
+        return
+    if old:
+        digest = hashlib.sha256(old).hexdigest()[:12]
+        _write_durable(path.with_name(path.name.replace(".tar.gz", f"-{digest}.tar.gz")), old)
     _write_durable(path, data)
 
 

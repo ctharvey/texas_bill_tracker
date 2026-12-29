@@ -66,7 +66,8 @@ Before enabling the jobs:
   reads `ALERT_WEBHOOK_URL` from the same optional `/etc/texas-bill-alert.env`. Install `scripts/stale_check.py` to
   `/usr/local/lib/texas-bill-atlas/` and run `systemctl enable --now texas-bill-stale.timer`.
 - `texas-bill-captions` needs no setup; systemd makes its private folder. On a server that already runs the stale check,
-  enable `texas-bill-captions.timer` before installing the new `stale_check.py`, which alerts while that timer is off.
+  enable `texas-bill-captions.timer` and let it run once (at :25) before installing the new `stale_check.py`, which
+  alerts while that timer is off or has never run.
 - The review worker has its own setup; see [review-pipeline.md](review-pipeline.md#server-setup).
 - The sync service runs in a container; see [deploy/sync/README.md](../deploy/sync/README.md).
 

@@ -558,6 +558,26 @@ class CollectTests(unittest.TestCase):
                     self.assertEqual(report["complete"], [VID])
                     self.assertGreater(archive.stat().st_size, 0)
 
+    def test_same_list_with_emptied_files_keeps_the_original_archive(self):
+        good, _, _, _ = responses_for(VID, version="1")
+        other, _, _, _ = responses_for(VID, version="2", captions_map=make_captions("other", NAMES))
+        emptied, _, _, _ = responses_for(
+            VID, version="1", captions_map={name: b"WEBVTT\n" for name in NAMES})
+        for case in ("list came back", "transcript damaged"):
+            with self.subTest(case):
+                out = self.out / case.split()[0]
+                rec_dir = out / VID
+                run_collect(FakeOrigin(good), out, self.log, now=T0, vids=[VID])
+                original = (rec_dir / read_json(rec_dir / "transcript.json")["originals"]).read_bytes()
+                if case == "list came back":
+                    run_collect(FakeOrigin(other), out, self.log, now=T0 + timedelta(hours=1), vids=[VID])
+                else:
+                    (rec_dir / "transcript.json").write_bytes(b"")
+                run_collect(FakeOrigin(emptied), out, self.log, now=T0 + timedelta(hours=2), vids=[VID])
+                archives = [path.read_bytes() for path in rec_dir.glob("captions-*.tar.gz")]
+                self.assertEqual(archives.count(original), 1)
+                self.assertEqual(len(archives), 3 if case == "list came back" else 2)
+
     def test_empty_and_shorter_lists_keep_older_transcript(self):
         good_responses, _, _, _ = responses_for(
             VID, version="45132", captions_map=make_captions("line", NAMES))
