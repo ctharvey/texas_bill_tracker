@@ -161,21 +161,35 @@ collects the Senate's own English captions for each. It reads the player page on
 list and caption files on the Senate's video host. It never fetches video or audio, and publishes nothing.
 
 - **Pace**: one request a second, at most 50 minutes a run. A two to seven hour hearing is about 1,200 to 4,000 small
-  files, so a long one takes more than one run; files already fetched are kept.
+  files, so a long one takes more than one run; files already fetched are kept. A list of more than 12,000 files (about
+  20 hours) is not accepted.
+- **Order**: recordings that are not failing come first, newest first; then failing ones, longest unchecked first. So
+  one recording's trouble does not keep the others from being tried.
 - **Complete or nothing**: `transcript.json` is written only after the finished caption list and every file on it have
-  been read and joined. Phrases the Senate splits across two files are joined again. A list that has not ended is
-  checked again in 3 hours.
+  been read and joined. Phrases the Senate splits across two files are joined again. A list that has not ended, or
+  that changes while it is read, is checked again in 3 hours.
 - **Rechecks**: a finished recording is checked daily for 14 days. If the caption list changed, it is collected again
-  and replaces the old transcript only when complete. A file replaced under the same name with the list unchanged is not
-  noticed.
+  and replaces the old transcript only when complete. New captions that are empty, or have less than 80% of the old
+  text, are archived but do not replace it ("kept"). Archives are never deleted. A file replaced under the same name
+  with the list unchanged is not noticed.
+- **No captions**: a recording without captions is checked daily until it has had none for 7 days.
 - **Refusals**: a 429, or a 403 that is not the video host's "no such file" reply, stops all requests for 24 hours
-  (`run.json`) and fails the run, which alerts. The video host answers 403 with `<Code>AccessDenied</Code>` for a file
-  that does not exist; that fails only the one recording, tried again in 6 hours.
-- **Failures**: three failed recordings in a row stop the run. A stopped run, or a recording that keeps failing, exits 1
-  and alerts.
+  (`run.json`) and alerts. The recording that was refused waits 48 hours, so the next run starts with another one. The
+  video host answers 403 with `<Code>AccessDenied</Code>` for a file that does not exist; that is an ordinary failure
+  of the one recording.
+- **Failures**: a failed recording is tried again after 6, 12, 24, then every 48 hours; one with a missing caption file
+  after 24 hours. It is given up only after at least 5 failures in a row over at least 14 days; fetching any new file
+  starts the count again. Three failed recordings in a row stop the run, not counting ones whose captions are not
+  there yet.
+- **Alerts**: the job exits 1, which alerts, at most once in 24 hours for a run stopped by failures, a recording that
+  failed 4 times in a row, was given up or kept its older transcript, or an unexpected error. News in between waits in
+  `alerts.json` for the next alert, except a stopped run, which is only in the log. A new refusal always alerts. A
+  problem on the server itself (an unwritable folder, an unreadable hearing log) exits 1 every run.
 
-To collect one recording by hand: `python scripts/fetch_captions.py --out <folder> --vid <id>`. This ignores the
-recheck wait but not a 24-hour block.
+To collect one recording by hand, on the server and as the service account so the job can still write the files:
+`sudo -u texas-bill-atlas python3 scripts/fetch_captions.py --out /var/lib/texas-bill-captions --vid <id>`, from the
+code of the deployed commit. This ignores the waiting times, including for a recording that was given up, but not a
+24-hour block. A push that changes this job's code does not start it; the next hourly run uses the new code.
 
 ## Other jobs
 

@@ -13,9 +13,10 @@ OUT = "/tmp/captions-out"
 
 
 def report(**overrides):
-    data = {"complete": [], "partial": [], "missing": [], "failed": [], "no_captions": [],
-            "unfinished": [], "blocked": None, "stopped": None, "skipped_until": None,
-            "stuck": [], "requests": 0}
+    data = {"complete": [], "partial": [], "missing": [], "failed": [], "refused": [],
+            "no_captions": [], "unfinished": [], "kept": [], "errors": [], "gave_up": [],
+            "blocked": None, "stopped": None, "skipped_until": None, "stuck": [],
+            "no_log": None, "notices": [], "alert": False, "requests": 0}
     data.update(overrides)
     return data
 
@@ -78,19 +79,74 @@ class CaptionsCliTest(unittest.TestCase):
         self.assertIn(f"captions: skipped while blocked until {stamp}", out.splitlines())
 
     def test_newly_blocked(self):
-        code, out, _, _ = self.run_main(result=report(blocked="HTTP 429 from url"))
+        code, out, _, _ = self.run_main(
+            result=report(blocked="HTTP 429 from url", alert=True))
         self.assertEqual(code, 1)
         self.assertIn("captions: blocked: HTTP 429 from url", out.splitlines())
 
+    def test_blocked_without_an_alert(self):
+        code, out, _, _ = self.run_main(
+            result=report(blocked="HTTP 429 from url", alert=False))
+        self.assertEqual(code, 0)
+        self.assertIn("captions: blocked: HTTP 429 from url", out.splitlines())
+
     def test_stopped_by_failures(self):
-        code, out, _, _ = self.run_main(result=report(stopped="failures"))
+        code, out, _, _ = self.run_main(result=report(stopped="failures", alert=True))
         self.assertEqual(code, 1)
         self.assertIn("captions: stopped by failures", out.splitlines())
 
+    def test_stopped_without_an_alert(self):
+        code, out, _, _ = self.run_main(result=report(stopped="failures"))
+        self.assertEqual(code, 0)
+        self.assertIn("captions: stopped by failures", out.splitlines())
+
     def test_stuck(self):
-        code, out, _, _ = self.run_main(result=report(failed=["5"], stuck=["5"]))
+        code, out, _, _ = self.run_main(
+            result=report(failed=["5"], stuck=["5"], alert=True))
         self.assertEqual(code, 1)
         self.assertIn("captions: stuck: 5", out.splitlines())
+
+    def test_stuck_without_an_alert(self):
+        code, out, _, _ = self.run_main(result=report(failed=["5"], stuck=["5"]))
+        self.assertEqual(code, 0)
+        self.assertIn("captions: stuck: 5", out.splitlines())
+
+    def test_alert_exits_one(self):
+        code, out, _, _ = self.run_main(result=report(failed=["4"], alert=True))
+        self.assertEqual(code, 1)
+        self.assertIn("captions: failed: 4", out.splitlines())
+
+    def test_notices_are_printed(self):
+        notices = ["2026-10-10T12:00:00Z 5: stuck", "stopped by failures"]
+        code, out, _, _ = self.run_main(result=report(notices=notices, alert=True))
+        self.assertEqual(code, 1)
+        for notice in notices:
+            self.assertIn(f"captions: notice: {notice}", out.splitlines())
+
+    def test_refused_errors_gave_up_and_kept_lines(self):
+        report_data = report(refused=["6"], gave_up=["7"], kept=["8"],
+                             errors=["9: unexpected error: OSError: disk full"])
+        code, out, _, _ = self.run_main(result=report_data)
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertIn("captions: refused: 6", lines)
+        self.assertIn("captions: gave_up: 7", lines)
+        self.assertIn("captions: kept: 8", lines)
+        self.assertIn("captions: errors: 9: unexpected error: OSError: disk full", lines)
+        self.assertNotIn("captions: nothing to do", lines)
+
+    def test_no_log_alone_exits_zero(self):
+        code, out, _, _ = self.run_main(result=report(no_log="/tmp/90R.json"))
+        self.assertEqual(code, 0)
+        self.assertIn("captions: no_log: /tmp/90R.json", out.splitlines())
+        self.assertNotIn("captions: nothing to do", out.splitlines())
+
+    def test_notices_without_outcomes_still_print(self):
+        code, out, _, _ = self.run_main(
+            result=report(notices=["2026-10-10T12:00:00Z 5: stuck"]))
+        self.assertEqual(code, 0)
+        self.assertIn("captions: notice: 2026-10-10T12:00:00Z 5: stuck", out.splitlines())
+        self.assertNotIn("captions: nothing to do", out.splitlines())
 
     def test_runtime_error(self):
         code, _, err, _ = self.run_main(error=RuntimeError("unreadable hearing log"))

@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import http.client
 import io
@@ -13,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import fetch_captions  # noqa: E402
 from atlas.sync import captions  # noqa: E402
 from atlas.sync.schedule import LOG_FORMAT  # noqa: E402
 
@@ -189,6 +191,7 @@ class FakeOrigin:
         self.responses = dict(responses)
         self.calls = []
         self.start_times = []
+        self.unknown = []
         self.time = time
         self._counts = {}
 
@@ -206,6 +209,7 @@ class FakeOrigin:
         if callable(choice) and not isinstance(choice, (bytes, bytearray)):
             choice = choice(url, index, limit)
         if choice is None:
+            self.unknown.append(url)
             raise KeyError(f"no fake response for {url}")
         if isinstance(choice, BaseException):
             raise choice
@@ -235,6 +239,8 @@ def run_collect(origin, out, log_path, now=None, fake_time=None,
         budget_seconds=budget,
         vids=vids,
     )
+    if origin.unknown:
+        raise AssertionError(f"no fake response for {origin.unknown[0]}")
     return report, time
 
 
@@ -249,6 +255,12 @@ ABSENT_BODY = (b'<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>AccessDeni
 def absent_error(url):
     """The caption host's real reply for a file that does not exist."""
     return urllib.error.HTTPError(url, 403, "Forbidden", {}, io.BytesIO(ABSENT_BODY))
+
+
+def firewall_error(url):
+    """A 403 from a firewall in front of the site, not the absent-file reply."""
+    return urllib.error.HTTPError(url, 403, "Forbidden", {},
+                                  io.BytesIO(b"<H1>403 ERROR</H1>Request blocked."))
 
 
 class CollectTests(unittest.TestCase):
@@ -371,7 +383,7 @@ class CollectTests(unittest.TestCase):
     def test_missing_caption_file_stays_incomplete_then_completes(self):
         responses = fixture_responses()
         missing_url = BASE + f"/{VID}/45132/" + NAMES[2]
-        responses[missing_url] = http_error(missing_url, 403)
+        responses[missing_url] = absent_error(missing_url)
         write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
         origin = FakeOrigin(responses)
         report, _ = run_collect(origin, self.out, self.log, now=T0)
@@ -467,7 +479,7 @@ class CollectTests(unittest.TestCase):
         new_responses, new_master, new_playlist_url, new_prefix = responses_for(
             VID, version="45133", captions_map=make_captions("new", NAMES))
         first_new = new_prefix + NAMES[0]
-        new_responses[first_new] = http_error(first_new, 403)
+        new_responses[first_new] = absent_error(first_new)
         new_missing_origin = FakeOrigin(new_responses)
         report_missing, _ = run_collect(new_missing_origin, self.out, self.log,
                                         now=T0, vids=[VID])
@@ -502,10 +514,201 @@ class CollectTests(unittest.TestCase):
         new_transcript = read_json(rec_dir / "transcript.json")
         self.assertNotEqual(new_transcript["source"], old_source)
         self.assertIn("new", new_transcript["cues"][0]["text"])
-        self.assertFalse((rec_dir / old_originals).exists())
+        self.assertTrue((rec_dir / old_originals).is_file())
         self.assertTrue((rec_dir / new_transcript["originals"]).is_file())
         self.assertFalse(old_parts.exists())
         self.assertFalse(list(rec_dir.glob("parts-*")))
+
+    def test_shorter_list_keeps_older_transcript_whose_archive_is_lost(self):
+        short_map = {name: vtt((index * 6006 + 500, index * 6006 + 1500, "abc"))
+                     for index, name in enumerate(NAMES)}
+        empty_map = {name: b"WEBVTT\n" for name in NAMES}
+        for new_map in (short_map, empty_map):
+            for lost in ("deleted", "zero bytes"):
+                with self.subTest(new="empty" if new_map is empty_map else "short", archive=lost):
+                    out = self.out / f"{lost[0]}{len(new_map[NAMES[0]])}"
+                    good, _, _, _ = responses_for(
+                        VID, version="45132", captions_map=make_captions("line", NAMES))
+                    run_collect(FakeOrigin(good), out, self.log, now=T0, vids=[VID])
+                    path = out / VID / "transcript.json"
+                    good_bytes = path.read_bytes()
+                    archive = out / VID / read_json(path)["originals"]
+                    if lost == "deleted":
+                        archive.unlink()
+                    else:
+                        archive.write_bytes(b"")
+
+                    worse, _, _, _ = responses_for(VID, version="45133", captions_map=new_map)
+                    report, _ = run_collect(FakeOrigin(worse), out, self.log,
+                                            now=T0 + timedelta(hours=1), vids=[VID])
+                    self.assertEqual(report["kept"], [VID])
+                    self.assertEqual(path.read_bytes(), good_bytes)
+                    state = read_json(out / VID / "state.json")
+                    self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=25)))
+
+                    origin = FakeOrigin(worse)
+                    report, _ = run_collect(origin, out, self.log,
+                                            now=T0 + timedelta(hours=2), vids=[VID])
+                    self.assertEqual(origin.caption_calls(), [])
+                    self.assertEqual(report["kept"], [])
+                    self.assertEqual(path.read_bytes(), good_bytes)
+
+                    report, _ = run_collect(FakeOrigin(good), out, self.log,
+                                            now=T0 + timedelta(hours=3), vids=[VID])
+                    self.assertEqual(report["complete"], [VID])
+                    self.assertGreater(archive.stat().st_size, 0)
+
+    def test_empty_and_shorter_lists_keep_older_transcript(self):
+        good_responses, _, _, _ = responses_for(
+            VID, version="45132", captions_map=make_captions("line", NAMES))
+        report, _ = run_collect(FakeOrigin(good_responses), self.out, self.log,
+                                now=T0, vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        rec_dir = self.out / VID
+        good_transcript = read_json(rec_dir / "transcript.json")
+        good_bytes = (rec_dir / "transcript.json").read_bytes()
+        good_archive = rec_dir / good_transcript["originals"]
+        self.assertTrue(good_archive.is_file())
+        kept_note = "kept older transcript: new captions are empty or much shorter"
+
+        empty_map = {name: b"WEBVTT\n" for name in NAMES}
+        empty_responses, _, _, _ = responses_for(
+            VID, version="45133", captions_map=empty_map)
+        report, _ = run_collect(FakeOrigin(empty_responses), self.out, self.log,
+                                now=T0 + timedelta(hours=1), vids=[VID])
+        self.assertEqual(report["kept"], [VID])
+        self.assertEqual(report["complete"], [])
+        self.assertEqual(report["no_captions"], [])
+        self.assertEqual((rec_dir / "transcript.json").read_bytes(), good_bytes)
+        state = read_json(rec_dir / "state.json")
+        empty_source = state["rejected"]
+        self.assertIsNotNone(empty_source)
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["note"], kept_note)
+        self.assertFalse(state["replacing"])
+        self.assertTrue((rec_dir / f"captions-{empty_source}.tar.gz").is_file())
+        self.assertTrue(good_archive.is_file())
+        self.assertFalse(list(rec_dir.glob("parts-*")))
+
+        origin = FakeOrigin(empty_responses)
+        report, _ = run_collect(origin, self.out, self.log,
+                                now=T0 + timedelta(hours=2), vids=[VID])
+        self.assertEqual(origin.caption_calls(), [])
+        self.assertEqual(report["kept"], [])
+        self.assertEqual(report["complete"], [])
+        self.assertEqual(report["no_captions"], [])
+        self.assertEqual((rec_dir / "transcript.json").read_bytes(), good_bytes)
+        state = read_json(rec_dir / "state.json")
+        self.assertEqual(state["rejected"], empty_source)
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["note"], kept_note)
+        self.assertTrue((rec_dir / f"captions-{empty_source}.tar.gz").is_file())
+
+        half_map = {name: vtt((index * 6006 + 500, index * 6006 + 1500, "abc"))
+                    for index, name in enumerate(NAMES)}
+        half_responses, _, _, _ = responses_for(
+            VID, version="45134", captions_map=half_map)
+        report, _ = run_collect(FakeOrigin(half_responses), self.out, self.log,
+                                now=T0 + timedelta(hours=3), vids=[VID])
+        self.assertEqual(report["kept"], [VID])
+        self.assertEqual(report["complete"], [])
+        self.assertEqual(report["no_captions"], [])
+        self.assertEqual((rec_dir / "transcript.json").read_bytes(), good_bytes)
+        state = read_json(rec_dir / "state.json")
+        half_source = state["rejected"]
+        self.assertNotEqual(half_source, empty_source)
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["note"], kept_note)
+        self.assertFalse(state["replacing"])
+        self.assertTrue((rec_dir / f"captions-{half_source}.tar.gz").is_file())
+        self.assertTrue(good_archive.is_file())
+        self.assertTrue((rec_dir / f"captions-{empty_source}.tar.gz").is_file())
+
+        fixed_responses, _, _, _ = responses_for(
+            VID, version="45135", captions_map=make_captions("fixed", NAMES))
+        report, _ = run_collect(FakeOrigin(fixed_responses), self.out, self.log,
+                                now=T0 + timedelta(hours=4), vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        self.assertEqual(report["kept"], [])
+        transcript = read_json(rec_dir / "transcript.json")
+        self.assertNotEqual(transcript["source"], good_transcript["source"])
+        self.assertIn("fixed", transcript["cues"][0]["text"])
+        state = read_json(rec_dir / "state.json")
+        self.assertIsNone(state["rejected"])
+        self.assertFalse(state["replacing"])
+        archives = sorted(path.name for path in rec_dir.glob("captions-*.tar.gz"))
+        self.assertEqual(archives, sorted([
+            good_transcript["originals"],
+            f"captions-{empty_source}.tar.gz",
+            f"captions-{half_source}.tar.gz",
+            transcript["originals"],
+        ]))
+        self.assertFalse(list(rec_dir.glob("parts-*")))
+
+    def test_first_empty_captions_and_zero_byte_archive(self):
+        empty_map = {name: b"WEBVTT\n" for name in NAMES}
+        responses, _, _, _ = responses_for(
+            VID, version="45132", captions_map=empty_map)
+        report, _ = run_collect(FakeOrigin(responses), self.out, self.log,
+                                now=T0, vids=[VID])
+        self.assertEqual(report["no_captions"], [VID])
+        self.assertEqual(report["kept"], [])
+        self.assertEqual(report["complete"], [])
+        rec_dir = self.out / VID
+        self.assertFalse((rec_dir / "transcript.json").exists())
+        state = read_json(rec_dir / "state.json")
+        rejected = state["rejected"]
+        self.assertIsNotNone(rejected)
+        self.assertEqual(state["status"], "no_captions")
+        self.assertEqual(state["note"], "caption files are empty")
+        self.assertFalse(state["replacing"])
+        self.assertTrue((rec_dir / f"captions-{rejected}.tar.gz").is_file())
+        self.assertFalse(list(rec_dir.glob("parts-*")))
+
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log,
+                                now=T0 + timedelta(hours=24), vids=[VID])
+        self.assertEqual(origin.caption_calls(), [])
+        self.assertEqual(report["no_captions"], [])
+        self.assertEqual(report["kept"], [])
+        self.assertEqual(report["complete"], [])
+        self.assertFalse((rec_dir / "transcript.json").exists())
+        state = read_json(rec_dir / "state.json")
+        self.assertEqual(state["rejected"], rejected)
+        self.assertEqual(state["status"], "no_captions")
+        self.assertEqual(state["note"], "caption files are empty")
+        self.assertTrue((rec_dir / f"captions-{rejected}.tar.gz").is_file())
+
+        playlist_raw = (CAPTIONS / "index_4_0.m3u8").read_bytes()
+        source = source_for(MASTER, PLAYLIST_URL, playlist_raw)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            log = Path(tmp) / "log.json"
+            archive = write_transcript(out, VID, source, T0)
+            (out / VID / archive).write_bytes(b"")
+            origin = FakeOrigin(fixture_responses())
+            report, _ = run_collect(origin, out, log, now=T0, vids=[VID])
+            self.assertEqual(report["complete"], [VID])
+            self.assertGreater(len(origin.caption_calls()), 0)
+            self.assertTrue((out / VID / "transcript.json").is_file())
+            state = read_json(out / VID / "state.json")
+            self.assertEqual(state["status"], "complete")
+            self.assertGreater((out / VID / archive).stat().st_size, 0)
+
+    def test_missing_archive_beside_transcript_collects_again(self):
+        playlist_raw = (CAPTIONS / "index_4_0.m3u8").read_bytes()
+        source = source_for(MASTER, PLAYLIST_URL, playlist_raw)
+        archive = write_transcript(self.out, VID, source, T0)
+        (self.out / VID / archive).unlink()
+        origin = FakeOrigin(fixture_responses())
+        report, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        self.assertEqual(len(origin.caption_calls()), 9)
+        self.assertTrue((self.out / VID / archive).is_file())
+        self.assertGreater((self.out / VID / archive).stat().st_size, 0)
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["have"], 9)
 
     def test_recheck_failure_keeps_old_transcript(self):
         origin = FakeOrigin(fixture_responses())
@@ -553,10 +756,13 @@ class CollectTests(unittest.TestCase):
 
         captions._write_transcript = boom
         try:
-            with self.assertRaises(RuntimeError):
-                run_collect(origin, self.out, self.log, vids=[VID])
+            with contextlib.redirect_stderr(io.StringIO()):
+                report, _ = run_collect(origin, self.out, self.log, vids=[VID])
         finally:
             captions._write_transcript = original
+        self.assertEqual(report["failed"], [VID])
+        self.assertEqual(report["errors"],
+                         [f"{VID}: unexpected error: RuntimeError: crash"])
         rec_dir = self.out / VID
         self.assertTrue(list(rec_dir.glob("captions-*.tar.gz")))
         self.assertFalse((rec_dir / "transcript.json").exists())
@@ -577,10 +783,13 @@ class CollectTests(unittest.TestCase):
 
         captions._write_state = boom
         try:
-            with self.assertRaises(RuntimeError):
-                run_collect(origin, self.out, self.log, vids=[VID])
+            with contextlib.redirect_stderr(io.StringIO()):
+                report, _ = run_collect(origin, self.out, self.log, vids=[VID])
         finally:
             captions._write_state = original
+        self.assertEqual(report["failed"], [VID])
+        self.assertEqual(report["errors"],
+                         [f"{VID}: unexpected error: RuntimeError: crash"])
         rec_dir = self.out / VID
         self.assertTrue((rec_dir / "transcript.json").exists())
         self.assertFalse((rec_dir / "state.json").exists())
@@ -604,10 +813,13 @@ class CollectTests(unittest.TestCase):
 
         captions._cleanup_finished = boom
         try:
-            with self.assertRaises(RuntimeError):
-                run_collect(origin, self.out, self.log, vids=[VID])
+            with contextlib.redirect_stderr(io.StringIO()):
+                report, _ = run_collect(origin, self.out, self.log, vids=[VID])
         finally:
             captions._cleanup_finished = original
+        self.assertEqual(report["failed"], [VID])
+        self.assertEqual(report["errors"],
+                         [f"{VID}: unexpected error: RuntimeError: crash"])
         rec_dir = self.out / VID
         self.assertTrue((rec_dir / "transcript.json").exists())
         self.assertTrue(list(rec_dir.glob("parts-*/*.vtt")))
@@ -663,6 +875,28 @@ class CollectTests(unittest.TestCase):
         state = read_json(rec_dir / "state.json")
         self.assertEqual(state["status"], "unfinished")
         self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=3)))
+
+    def test_other_source_parts_dropped_only_after_the_list_ends(self):
+        rec_dir = self.out / VID
+        foreign = rec_dir / "parts-0123456789abcdef"
+        foreign.mkdir(parents=True)
+        (foreign / NAMES[0]).write_bytes(vtt((500, 1500, "old")))
+        open_list = fixture_responses()
+        open_list[PLAYLIST_URL] = playlist_bytes(NAMES, ended=False)
+        origin = FakeOrigin(open_list)
+        report, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
+        self.assertEqual(report["unfinished"], [VID])
+        self.assertEqual(origin.caption_calls(), [])
+        self.assertEqual(list(rec_dir.glob("parts-*")), [foreign])
+
+        missing_url = BASE + f"/{VID}/45132/" + NAMES[0]
+        ended = fixture_responses()
+        ended[missing_url] = absent_error(missing_url)
+        report2, _ = run_collect(FakeOrigin(ended), self.out, self.log,
+                                 now=T0 + timedelta(hours=4), vids=[VID])
+        self.assertEqual(report2["missing"], [VID])
+        self.assertFalse(foreign.exists())
+        self.assertEqual(list(rec_dir.glob("parts-*")), [])
 
     def test_429_blocks_on_each_request_kind(self):
         caption_url = BASE + f"/{VID}/45132/" + NAMES[0]
@@ -756,7 +990,7 @@ class CollectTests(unittest.TestCase):
                                         Path(tmp) / "log.json", vids=[VID])
                 self.assertTrue(report["blocked"])
 
-    def test_three_absent_masters_in_a_row_stop_the_run(self):
+    def test_three_absent_masters_in_a_row_do_not_stop_the_run(self):
         vids = ["30001", "30002", "30003", "30004"]
         responses = {}
         for vid in vids:
@@ -764,16 +998,18 @@ class CollectTests(unittest.TestCase):
             responses.update(more)
             responses[master_url] = absent_error(master_url)
         report, _ = run_collect(FakeOrigin(responses), self.out, self.log, vids=vids)
-        self.assertEqual(report["stopped"], "failures")
+        self.assertIsNone(report["stopped"])
         self.assertIsNone(report["blocked"])
-        self.assertFalse((self.out / "30004").exists())
+        self.assertEqual(report["failed"], vids)
+        for vid in vids:
+            self.assertEqual(read_json(self.out / vid / "state.json")["failures"], 1)
 
     def test_403_on_caption_file_with_healthy_vs_blocked_playlist(self):
         caption_url = BASE + f"/{VID}/45132/" + NAMES[0]
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
             responses = fixture_responses()
-            responses[caption_url] = http_error(caption_url, 403)
+            responses[caption_url] = absent_error(caption_url)
             origin = FakeOrigin(responses)
             report, _ = run_collect(origin, out, Path(tmp) / "log.json", vids=[VID])
             self.assertEqual(report["missing"], [VID])
@@ -789,7 +1025,7 @@ class CollectTests(unittest.TestCase):
             responses = fixture_responses()
             playlist_raw = responses[PLAYLIST_URL]
             responses[PLAYLIST_URL] = [playlist_raw, http_error(PLAYLIST_URL, 403)]
-            responses[caption_url] = http_error(caption_url, 403)
+            responses[caption_url] = absent_error(caption_url)
             origin = FakeOrigin(responses)
             report, _ = run_collect(origin, out, Path(tmp) / "log.json", vids=[VID])
             self.assertTrue(report["blocked"])
@@ -797,7 +1033,8 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(report["requests"], 5)
             self.assertEqual(origin.hits(PLAYLIST_URL), 2)
             self.assertTrue((out / "run.json").is_file())
-            self.assertFalse((out / VID / "state.json").exists())
+            state = read_json(out / VID / "state.json")
+            self.assertEqual(state["status"], "refused")
 
     def test_block_survives_new_process_and_ends_after_24h(self):
         responses = fixture_responses()
@@ -888,31 +1125,45 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(report["requests"], 5)
             self.assertEqual(read_json(out / "3" / "state.json")["failures"], 1)
 
+    def test_three_failures_after_a_success_stop_at_the_sixth(self):
+        vids = ["1", "2", "3", "4", "5", "6", "7"]
+        responses = live_responses("3")
+        for vid in ("1", "2", "4", "5", "6", "7"):
+            responses[player_url(vid)] = http_error(player_url(vid), 500)
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log, vids=vids)
+        self.assertEqual(report["failed"], ["1", "2", "4", "5", "6"])
+        self.assertEqual(report["unfinished"], ["3"])
+        self.assertEqual(report["stopped"], "failures")
+        self.assertEqual(report["requests"], 6)
+        self.assertEqual(read_json(self.out / "6" / "state.json")["failures"], 1)
+        self.assertEqual(origin.hits(player_url("7")), 0)
+
     def test_stuck_reported_once(self):
         fail = http_error(player_url("1"), 500)
         origin = FakeOrigin({player_url("1"): fail})
-        failures = []
-        for _ in range(3):
+        reports = []
+        for _ in range(4):
             report, _ = run_collect(origin, self.out, self.log, vids=["1"])
-            failures.append(report)
-        self.assertEqual(failures[0]["stuck"], [])
-        self.assertEqual(failures[1]["stuck"], [])
-        self.assertEqual(failures[2]["stuck"], ["1"])
-        self.assertEqual(failures[2]["failed"], ["1"])
-        self.assertEqual(read_json(self.out / "1" / "state.json")["failures"], 3)
+            reports.append(report)
+        self.assertEqual([report["stuck"] for report in reports], [[], [], [], ["1"]])
+        self.assertEqual(reports[3]["failed"], ["1"])
+        self.assertEqual(read_json(self.out / "1" / "state.json")["failures"], 4)
 
         origin.responses[player_url("1")] = live_responses("1")[player_url("1")]
         report_success, _ = run_collect(origin, self.out, self.log, vids=["1"])
         self.assertEqual(report_success["unfinished"], ["1"])
-        self.assertEqual(read_json(self.out / "1" / "state.json")["failures"], 0)
+        state = read_json(self.out / "1" / "state.json")
+        self.assertEqual(state["failures"], 0)
+        self.assertIsNone(state["failing_since"])
 
         origin.responses[player_url("1")] = fail
-        for _ in range(3):
+        for _ in range(4):
             report, _ = run_collect(origin, self.out, self.log, vids=["1"])
         self.assertEqual(report["stuck"], ["1"])
-        report4, _ = run_collect(origin, self.out, self.log, vids=["1"])
-        self.assertEqual(report4["stuck"], [])
-        self.assertEqual(read_json(self.out / "1" / "state.json")["failures"], 4)
+        report5, _ = run_collect(origin, self.out, self.log, vids=["1"])
+        self.assertEqual(report5["stuck"], [])
+        self.assertEqual(read_json(self.out / "1" / "state.json")["failures"], 5)
 
     def test_lock_held_returns_busy_with_no_requests(self):
         origin = FakeOrigin(fixture_responses())
@@ -929,7 +1180,7 @@ class CollectTests(unittest.TestCase):
     def test_request_starts_are_at_least_one_second_apart(self):
         responses = fixture_responses()
         caption_url = BASE + f"/{VID}/45132/" + NAMES[0]
-        responses[caption_url] = http_error(caption_url, 403)
+        responses[caption_url] = absent_error(caption_url)
         second = "22860"
         responses.update(live_responses(second))
         time = FakeTime()
@@ -1089,7 +1340,7 @@ class CollectTests(unittest.TestCase):
                         responses[MASTER] = master_with(None)
                     elif label == "missing_file":
                         url = BASE + f"/{VID}/45132/" + NAMES[0]
-                        responses[url] = http_error(url, 403)
+                        responses[url] = absent_error(url)
                     elif label == "failed":
                         responses[player_url(VID)] = http_error(player_url(VID), 500)
                     origin = FakeOrigin(responses)
@@ -1099,16 +1350,18 @@ class CollectTests(unittest.TestCase):
                     self.assertEqual(state["status"], status)
                     self.assertEqual(state["next_check"], iso(expected))
 
-    def test_never_waiting_rows(self):
+    def test_old_states_are_not_dropped_for_their_age(self):
         old_no_caps = T0 - timedelta(days=8)
         old_fail = T0 - timedelta(days=15)
         cases = [
-            ("no_captions", old_no_caps, {}),
+            ("no_captions", old_no_caps, {}, T0 + timedelta(hours=24)),
             ("missing_file", old_fail, {BASE + f"/{VID}/45132/" + NAMES[0]:
-                                        http_error(BASE + f"/{VID}/45132/" + NAMES[0], 403)}),
-            ("failed", old_fail, {player_url(VID): http_error(player_url(VID), 500)}),
+                                        absent_error(BASE + f"/{VID}/45132/" + NAMES[0])},
+             T0 + timedelta(hours=24)),
+            ("failed", old_fail, {player_url(VID): http_error(player_url(VID), 500)},
+             T0 + timedelta(hours=6)),
         ]
-        for label, first, overrides in cases:
+        for label, first, overrides, expected in cases:
             with self.subTest(result=label):
                 with tempfile.TemporaryDirectory() as tmp:
                     out = Path(tmp) / "out"
@@ -1131,7 +1384,7 @@ class CollectTests(unittest.TestCase):
                                             now=T0, vids=[VID])
                     state = read_json(out / VID / "state.json")
                     self.assertEqual(state["first_checked"], iso(first))
-                    self.assertIsNone(state["next_check"])
+                    self.assertEqual(state["next_check"], iso(expected))
                     self.assertIsNotNone(report)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -1146,14 +1399,17 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(state["status"], "complete")
             self.assertIsNone(state["next_check"])
 
+        # the fake source differs from the fixture's, so a replacement is pending and
+        # only missing_file gets a wait instead of the closed 14-day window
         recheck_cases = [
-            ("failed", {player_url(VID): http_error(player_url(VID), 500)}),
-            ("no_captions", {MASTER: master_with(None)}),
+            ("failed", {player_url(VID): http_error(player_url(VID), 500)}, None),
+            ("no_captions", {MASTER: master_with(None)}, None),
             ("missing_file", {BASE + f"/{VID}/45132/" + NAMES[0]:
-                              http_error(BASE + f"/{VID}/45132/" + NAMES[0], 403)}),
-            ("unfinished", {player_url(VID): player_page(MASTER, live="1")}),
+                              absent_error(BASE + f"/{VID}/45132/" + NAMES[0])},
+             iso(T0 + timedelta(hours=24))),
+            ("unfinished", {player_url(VID): player_page(MASTER, live="1")}, None),
         ]
-        for label, overrides in recheck_cases:
+        for label, overrides, expected in recheck_cases:
             with self.subTest(recheck=label):
                 with tempfile.TemporaryDirectory() as tmp:
                     out = Path(tmp) / "out"
@@ -1167,7 +1423,7 @@ class CollectTests(unittest.TestCase):
                                      + len(report["missing"]) + len(report["unfinished"]), 1)
                     state = read_json(out / VID / "state.json")
                     self.assertEqual(state["status"], "complete")
-                    self.assertIsNone(state["next_check"])
+                    self.assertEqual(state["next_check"], expected)
 
     def test_recheck_waiting_delays_use_collected_at(self):
         recent = T0 - timedelta(days=1)
@@ -1177,7 +1433,7 @@ class CollectTests(unittest.TestCase):
             ("no_captions", {MASTER: master_with(None)},
              T0 + timedelta(hours=24)),
             ("missing_file", {BASE + f"/{VID}/45132/" + NAMES[0]:
-                              http_error(BASE + f"/{VID}/45132/" + NAMES[0], 403)},
+                              absent_error(BASE + f"/{VID}/45132/" + NAMES[0])},
              T0 + timedelta(hours=24)),
             ("unfinished", {player_url(VID): player_page(MASTER, live="1")},
              T0 + timedelta(hours=3)),
@@ -1284,7 +1540,7 @@ class CollectTests(unittest.TestCase):
         responses = fixture_responses()
         playlist_raw = responses[PLAYLIST_URL]
         responses[PLAYLIST_URL] = [playlist_raw, http_error(PLAYLIST_URL, 429)]
-        responses[caption_url] = http_error(caption_url, 403)
+        responses[caption_url] = absent_error(caption_url)
         origin = FakeOrigin(responses)
         report, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
         self.assertTrue(report["blocked"])
@@ -1314,7 +1570,8 @@ class CollectTests(unittest.TestCase):
         self.assertEqual((rec_dir / "transcript.json").read_bytes(), old_bytes)
         self.assertTrue(old_tar.is_file())
         state = read_json(rec_dir / "state.json")
-        self.assertEqual(state["status"], "partial")
+        self.assertEqual(state["status"], "complete")
+        self.assertTrue(state["replacing"])
         self.assertIsNotNone(state["next_check"])
 
         write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
@@ -1333,6 +1590,758 @@ class CollectTests(unittest.TestCase):
         self.assertNotEqual(transcript["source"], old_source)
         self.assertIn("new", transcript["cues"][0]["text"])
 
+    def test_fresh_recordings_are_tried_before_failing_ones(self):
+        failing = [str(40000 + index) for index in range(20)]
+        healthy = "39000"
+        meetings = {f"m{index}": meeting(f"2026-10-{index + 1:02d}", [vid])
+                    for index, vid in enumerate(failing)}
+        meetings["old"] = meeting("2026-09-01", [healthy])
+        write_log(self.log, meetings)
+        responses = {}
+        for vid in failing:
+            responses[player_url(vid)] = http_error(player_url(vid), 500)
+        responses.update(responses_for(healthy)[0])
+        origin = FakeOrigin(responses)
+        collected = None
+        for hour in range(24):
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=hour))
+            if healthy in report["complete"]:
+                collected = hour
+                break
+        self.assertIsNotNone(collected)
+        self.assertEqual(read_json(self.out / healthy / "state.json")["failures"], 0)
+
+        newer = "41000"
+        meetings["new"] = meeting("2026-10-21", [newer])
+        write_log(self.log, meetings)
+        origin.responses.update(responses_for(newer)[0])
+        report, _ = run_collect(origin, self.out, self.log, now=T0 + timedelta(hours=24))
+        self.assertEqual(report["complete"], [newer])
+
+    def test_live_then_one_failure_then_healthy_is_collected(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        responses = fixture_responses()
+        responses[player_url(VID)] = player_page(MASTER, live="1")
+        origin = FakeOrigin(responses)
+        for step in range(60):
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=6 * step))
+        self.assertEqual(report["unfinished"], [VID])
+
+        day15 = T0 + timedelta(days=15)
+        origin.responses[player_url(VID)] = http_error(player_url(VID), 500)
+        report, _ = run_collect(origin, self.out, self.log, now=day15)
+        self.assertEqual(report["failed"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["failures"], 1)
+        self.assertEqual(state["failing_since"], iso(day15))
+        self.assertEqual(state["next_check"], iso(day15 + timedelta(hours=6)))
+
+        origin.responses.update(fixture_responses())
+        report, _ = run_collect(origin, self.out, self.log,
+                                now=day15 + timedelta(hours=7))
+        self.assertEqual(report["complete"], [VID])
+        self.assertTrue((self.out / VID / "transcript.json").is_file())
+
+    def test_partial_then_one_failure_is_still_scheduled(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        origin = FakeOrigin(fixture_responses())
+        day15 = T0 + timedelta(days=15)
+        for step in range(60):
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=6 * step),
+                                    fake_time=FakeTime(), budget=3.5)
+        self.assertEqual(report["partial"], [VID])
+        self.assertIsNotNone(read_json(self.out / VID / "state.json")["next_check"])
+        origin.responses[player_url(VID)] = http_error(player_url(VID), 500)
+        report, _ = run_collect(origin, self.out, self.log, now=day15)
+        self.assertEqual(report["failed"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["failures"], 1)
+        self.assertEqual(state["failing_since"], iso(day15))
+        self.assertEqual(state["next_check"], iso(day15 + timedelta(hours=6)))
+
+    def test_always_failing_recording_is_given_up_after_14_days(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        origin = FakeOrigin({player_url(VID): http_error(player_url(VID), 500)})
+        gave_up = []
+        requests_after = 0
+        for step in range(10 * 24 + 1):
+            hour = 2 * step
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=hour))
+            if report["gave_up"]:
+                gave_up.append(hour)
+            elif gave_up:
+                requests_after += report["requests"]
+        self.assertEqual(len(gave_up), 1)
+        self.assertGreaterEqual(gave_up[0], 14 * 24)
+        self.assertEqual(requests_after, 0)
+        state = read_json(self.out / VID / "state.json")
+        self.assertIsNone(state["next_check"])
+        self.assertGreaterEqual(state["failures"], 5)
+
+    def test_no_captions_after_a_long_live_wait_is_checked_the_next_day(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        responses = fixture_responses()
+        responses[player_url(VID)] = player_page(MASTER, live="1")
+        origin = FakeOrigin(responses)
+        for step in range(32):
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=6 * step))
+        self.assertEqual(report["unfinished"], [VID])
+
+        day8 = T0 + timedelta(days=8)
+        origin.responses[player_url(VID)] = player_page(MASTER, live="0")
+        origin.responses[MASTER] = master_with(None)
+        report, _ = run_collect(origin, self.out, self.log, now=day8)
+        self.assertEqual(report["no_captions"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["uncaptioned_since"], iso(day8))
+        self.assertEqual(state["next_check"], iso(day8 + timedelta(hours=24)))
+
+    def test_replacement_begun_before_day_14_finishes_after_a_failure(self):
+        old_responses, _, _, _ = responses_for(VID, version="45132")
+        report, _ = run_collect(FakeOrigin(old_responses), self.out, self.log, now=T0,
+                                vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        rec_dir = self.out / VID
+        old_source = read_json(rec_dir / "transcript.json")["source"]
+
+        new_responses, _, _, _ = responses_for(
+            VID, version="45133", captions_map=make_captions("new", NAMES))
+        day13 = T0 + timedelta(days=14) - timedelta(hours=1)
+        report, _ = run_collect(FakeOrigin(new_responses), self.out, self.log, now=day13,
+                                fake_time=FakeTime(), budget=5.5, vids=[VID])
+        self.assertEqual(report["partial"], [VID])
+        state = read_json(rec_dir / "state.json")
+        self.assertEqual(state["status"], "complete")
+        self.assertTrue(state["replacing"])
+
+        failing = dict(new_responses)
+        failing[player_url(VID)] = http_error(player_url(VID), 500)
+        day14 = day13 + timedelta(hours=1)
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        report, _ = run_collect(FakeOrigin(failing), self.out, self.log, now=day14)
+        self.assertEqual(report["failed"], [VID])
+        state = read_json(rec_dir / "state.json")
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["failures"], 1)
+        self.assertTrue(state["replacing"])
+        self.assertEqual(state["next_check"], iso(day14 + timedelta(hours=6)))
+
+        report, _ = run_collect(FakeOrigin(new_responses), self.out, self.log,
+                                now=day14 + timedelta(hours=7))
+        self.assertEqual(report["complete"], [VID])
+        transcript = read_json(rec_dir / "transcript.json")
+        self.assertNotEqual(transcript["source"], old_source)
+        self.assertIn("new", transcript["cues"][0]["text"])
+        self.assertFalse(read_json(rec_dir / "state.json")["replacing"])
+
+    def test_replacement_finished_after_day_14_gets_next_check(self):
+        old_responses, _, _, _ = responses_for(VID, version="45132")
+        report, _ = run_collect(FakeOrigin(old_responses), self.out, self.log, now=T0,
+                                vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        rec_dir = self.out / VID
+        old_source = read_json(rec_dir / "transcript.json")["source"]
+
+        new_responses, _, _, _ = responses_for(
+            VID, version="45133", captions_map=make_captions("new", NAMES))
+        day20 = T0 + timedelta(days=20)
+        report, _ = run_collect(FakeOrigin(new_responses), self.out, self.log, now=day20,
+                                vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        transcript = read_json(rec_dir / "transcript.json")
+        self.assertNotEqual(transcript["source"], old_source)
+        state = read_json(rec_dir / "state.json")
+        self.assertFalse(state["replacing"])
+        self.assertEqual(state["next_check"], iso(day20 + timedelta(hours=24)))
+
+    def test_recheck_partial_keeps_status_complete(self):
+        old_responses, _, _, _ = responses_for(VID, version="45133")
+        report, _ = run_collect(FakeOrigin(old_responses), self.out, self.log, now=T0,
+                                vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        rec_dir = self.out / VID
+        old_bytes = (rec_dir / "transcript.json").read_bytes()
+
+        new_responses, _, _, _ = responses_for(
+            VID, version="45134", captions_map=make_captions("new", NAMES))
+        report, time = run_collect(FakeOrigin(new_responses), self.out, self.log, now=T0,
+                                   fake_time=FakeTime(), budget=4.5, vids=[VID])
+        self.assertEqual(report["partial"], [VID])
+        self.assertEqual((rec_dir / "transcript.json").read_bytes(), old_bytes)
+        state = read_json(rec_dir / "state.json")
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["failures"], 0)
+        self.assertTrue(state["replacing"])
+        self.assertEqual(state["note"], "recheck: partial (budget)")
+        self.assertEqual(state["next_check"], iso(T0 + timedelta(seconds=time.value)))
+
+    def test_attempts_that_save_files_never_become_stuck(self):
+        prefix = f"{BASE}/{VID}/45132/"
+        for index in range(1, 9):
+            responses = fixture_responses()
+            responses[prefix + NAMES[index]] = urllib.error.URLError("timed out")
+            report, _ = run_collect(FakeOrigin(responses), self.out, self.log,
+                                    now=T0 + timedelta(hours=index), vids=[VID])
+            self.assertEqual(report["failed"], [VID])
+            self.assertEqual(report["stuck"], [])
+            state = read_json(self.out / VID / "state.json")
+            self.assertEqual(state["failures"], 1)
+            self.assertEqual(state["failing_since"], iso(T0 + timedelta(hours=index)))
+            self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=index + 6)))
+
+    def test_state_without_new_fields_reads_them_as_none(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        old_state = {
+            "status": "failed",
+            "first_checked": iso(T0 - timedelta(days=10)),
+            "checked_at": iso(T0 - timedelta(days=10)),
+            "next_check": iso(T0 - timedelta(hours=1)),
+            "failures": 2,
+            "have": 0,
+            "files": 9,
+            "note": "player page: HTTP 500",
+        }
+        wrong = {"failing_since": 17, "uncaptioned_since": [], "replacing": "yes",
+                 "rejected": "not-a-source"}
+        for extra in ({}, wrong):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                write_state(out, VID, {**old_state, **extra})
+                responses = fixture_responses()
+                responses[player_url(VID)] = http_error(player_url(VID), 500)
+                report, _ = run_collect(FakeOrigin(responses), out, self.log, now=T0)
+                self.assertEqual(report["failed"], [VID])
+                state = read_json(out / VID / "state.json")
+                self.assertEqual(state["failures"], 3)
+                self.assertEqual(state["failing_since"], iso(T0))
+                self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=24)))
+                self.assertIsNone(state["uncaptioned_since"])
+                self.assertFalse(state["replacing"])
+                self.assertIsNone(state["rejected"])
+
+    def test_absent_master_leaves_the_failure_streak_unchanged(self):
+        vids = ["1", "2", "3", "4", "5", "6"]
+        responses = {}
+        for vid in vids:
+            more, master_url, _, _ = responses_for(vid)
+            responses.update(more)
+        for vid in ("1", "3", "5"):
+            responses[player_url(vid)] = http_error(player_url(vid), 500)
+        for vid in ("2", "4"):
+            master_url = f"{BASE}/{vid}/45132/index.m3u8"
+            responses[master_url] = absent_error(master_url)
+        responses[player_url("6")] = live_responses("6")[player_url("6")]
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log, vids=vids)
+        self.assertEqual(report["failed"], ["1", "2", "3", "4", "5"])
+        self.assertEqual(report["stopped"], "failures")
+        self.assertEqual(origin.hits(player_url("6")), 0)
+        for vid in ("2", "4"):
+            self.assertEqual(read_json(self.out / vid / "state.json")["failures"], 1)
+
+    def test_firewall_403_on_newest_does_not_stop_older_next_run(self):
+        newest, older = "50002", "50001"
+        write_log(self.log, {
+            "new": meeting("2026-10-08", [newest]),
+            "old": meeting("2026-10-01", [older]),
+        })
+        responses = {**responses_for(newest)[0], **responses_for(older)[0]}
+        responses[player_url(newest)] = firewall_error(player_url(newest))
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log, now=T0)
+        self.assertTrue(report["blocked"])
+        self.assertEqual(report["complete"], [])
+        self.assertEqual(origin.hits(player_url(older)), 0)
+        self.assertEqual(read_json(self.out / newest / "state.json")["status"], "refused")
+
+        report2, _ = run_collect(origin, self.out, self.log, now=T0 + timedelta(hours=24))
+        self.assertIsNone(report2["blocked"])
+        self.assertEqual(report2["complete"], [older])
+        self.assertEqual(origin.hits(player_url(older)), 1)
+
+    def test_unexpected_error_in_newest_does_not_stop_older(self):
+        newest, older = "50012", "50011"
+        write_log(self.log, {
+            "new": meeting("2026-10-08", [newest]),
+            "old": meeting("2026-10-01", [older]),
+        })
+        responses = {**responses_for(newest)[0], **responses_for(older)[0]}
+        origin = FakeOrigin(responses)
+        original = captions._part_ok
+
+        def boom(path):
+            if newest in Path(path).parts:
+                raise PermissionError("denied")
+            return original(path)
+
+        captions._part_ok = boom
+        try:
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                report, _ = run_collect(origin, self.out, self.log, now=T0)
+        finally:
+            captions._part_ok = original
+        self.assertEqual(report["complete"], [older])
+        self.assertEqual(report["failed"], [newest])
+        self.assertEqual(report["errors"],
+                         [f"{newest}: unexpected error: PermissionError: denied"])
+        self.assertIn("PermissionError: denied", err.getvalue())
+        state = read_json(self.out / newest / "state.json")
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual(state["note"], "unexpected error: PermissionError: denied")
+        self.assertEqual(state["failures"], 1)
+
+    def test_unexpected_error_with_unwritable_state_still_tries_older(self):
+        newest, older = "50022", "50021"
+        responses = {**responses_for(newest)[0], **responses_for(older)[0]}
+        origin = FakeOrigin(responses)
+        original_part, original_write = captions._part_ok, captions._write_state
+
+        def boom(path):
+            if newest in Path(path).parts:
+                raise PermissionError("denied")
+            return original_part(path)
+
+        def refuse(path, payload):
+            if newest in Path(path).parts:
+                raise OSError("disk full")
+            return original_write(path, payload)
+
+        captions._part_ok = boom
+        captions._write_state = refuse
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                report, _ = run_collect(origin, self.out, self.log, now=T0,
+                                        vids=[newest, older])
+        finally:
+            captions._part_ok = original_part
+            captions._write_state = original_write
+        self.assertEqual(report["complete"], [older])
+        self.assertEqual(report["failed"], [newest])
+        self.assertEqual(report["errors"],
+                         [f"{newest}: unexpected error: PermissionError: denied"])
+        self.assertFalse((self.out / newest / "state.json").exists())
+        self.assertEqual(read_json(self.out / older / "state.json")["status"], "complete")
+
+    def test_unexpected_error_note_is_capped(self):
+        self.assertEqual(len(captions._unexpected_note(ValueError("x" * 500))), 200)
+
+    def test_firewall_403_on_caption_files_blocks_after_one_request(self):
+        vids = [f"5100{index}" for index in range(1, 6)]
+        responses = {}
+        for vid in vids:
+            more, _, _, prefix = responses_for(vid)
+            responses.update(more)
+            for name in NAMES:
+                responses[prefix + name] = firewall_error(prefix + name)
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log, now=T0, vids=vids)
+        self.assertTrue(report["blocked"])
+        self.assertEqual(len(origin.caption_calls()), 1)
+        self.assertEqual(report["requests"], 4)
+        self.assertEqual(report["refused"], [vids[0]])
+        self.assertEqual(read_json(self.out / vids[0] / "state.json")["status"], "refused")
+
+        later = FakeOrigin(responses)
+        report2, _ = run_collect(later, self.out, self.log,
+                                 now=T0 + timedelta(hours=23), vids=vids)
+        self.assertEqual(report2["requests"], 0)
+        self.assertEqual(later.calls, [])
+        self.assertEqual(report2["skipped_until"], iso(T0 + timedelta(hours=24)))
+
+    def test_429_still_stops_the_run_when_run_json_cannot_be_written(self):
+        newest, older = "52002", "52001"
+        responses = {**responses_for(newest)[0], **responses_for(older)[0]}
+        responses[player_url(newest)] = http_error(player_url(newest), 429)
+        origin = FakeOrigin(responses)
+        original = captions._write_if_changed
+
+        def refuse(path, payload):
+            if Path(path).name == "run.json":
+                raise OSError("read-only")
+            return original(path, payload)
+
+        captions._write_if_changed = refuse
+        try:
+            report, _ = run_collect(origin, self.out, self.log, now=T0,
+                                    vids=[newest, older])
+        finally:
+            captions._write_if_changed = original
+        self.assertTrue(report["blocked"])
+        self.assertEqual(origin.calls, [player_url(newest)])
+        self.assertFalse((self.out / "run.json").exists())
+
+    def test_unwritable_out_ends_the_run_before_any_request(self):
+        origin = FakeOrigin(fixture_responses())
+        original = captions._write_probe
+
+        def refuse(directory):
+            raise OSError("read-only")
+
+        captions._write_probe = refuse
+        try:
+            with self.assertRaises(OSError):
+                run_collect(origin, self.out, self.log, vids=[VID])
+        finally:
+            captions._write_probe = original
+        self.assertEqual(origin.calls, [])
+
+    def test_caption_list_changed_on_reread_is_unfinished(self):
+        missing_url = BASE + f"/{VID}/45132/" + NAMES[2]
+        responses = fixture_responses()
+        responses[missing_url] = absent_error(missing_url)
+        responses[PLAYLIST_URL] = [responses[PLAYLIST_URL],
+                                   playlist_bytes(NAMES[:4], ended=True)]
+        origin = FakeOrigin(responses)
+        report, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
+        self.assertEqual(report["unfinished"], [VID])
+        self.assertEqual(report["missing"], [])
+        self.assertIsNone(report["blocked"])
+        self.assertEqual(origin.hits(PLAYLIST_URL), 2)
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["status"], "unfinished")
+        self.assertEqual(state["note"], "caption list changed")
+        self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=3)))
+
+    def test_caption_list_changed_on_recheck_stays_scheduled(self):
+        write_transcript(self.out, VID, "0123456789abcdef", T0 - timedelta(days=20))
+        missing_url = BASE + f"/{VID}/45132/" + NAMES[2]
+        responses = fixture_responses()
+        responses[missing_url] = absent_error(missing_url)
+        responses[PLAYLIST_URL] = [responses[PLAYLIST_URL],
+                                   playlist_bytes(NAMES[:4], ended=True)]
+        report, _ = run_collect(FakeOrigin(responses), self.out, self.log, now=T0,
+                                vids=[VID])
+        self.assertEqual(report["unfinished"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["status"], "complete")
+        self.assertIn("caption list changed", state["note"])
+        self.assertTrue(state["replacing"])
+        self.assertEqual(state["next_check"], iso(T0 + timedelta(hours=3)))
+        old_tar = self.out / VID / "captions-0123456789abcdef.tar.gz"
+        self.assertTrue(old_tar.is_file())
+
+    def test_run_json_blocked_until_far_ahead_is_treated_as_unreadable(self):
+        for until in (T0 + timedelta(hours=24, minutes=6), T0 + timedelta(days=3)):
+            with self.subTest(until=iso(until)), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir(parents=True)
+                write_json(out / "run.json", {"blocked_until": iso(until),
+                                              "blocked_reason": "HTTP 429"})
+                origin = FakeOrigin(fixture_responses())
+                report, _ = run_collect(origin, out, Path(tmp) / "log.json",
+                                        now=T0, vids=[VID])
+                self.assertEqual(report["blocked"], "unreadable run.json")
+                self.assertEqual(report["requests"], 0)
+                self.assertEqual(origin.calls, [])
+                run_state = read_json(out / "run.json")
+                self.assertEqual(run_state["blocked_until"], iso(T0 + timedelta(hours=24)))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            out.mkdir(parents=True)
+            until = T0 + timedelta(hours=24, minutes=5)
+            write_json(out / "run.json", {"blocked_until": iso(until),
+                                          "blocked_reason": "HTTP 429"})
+            origin = FakeOrigin(fixture_responses())
+            report, _ = run_collect(origin, out, Path(tmp) / "log.json", now=T0,
+                                    vids=[VID])
+            self.assertEqual(report["skipped_until"], iso(until))
+            self.assertEqual(origin.calls, [])
+
+    def test_file_names_are_capped_at_100_characters(self):
+        master = '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,LANGUAGE="en",URI="{}"\n'
+        ok_master = "a" * 95 + ".m3u8"
+        self.assertEqual(len(ok_master), 100)
+        self.assertEqual(captions.parse_master(master.format(ok_master).encode("utf-8")),
+                         ok_master)
+        with self.assertRaises(ValueError):
+            captions.parse_master(master.format("a" * 96 + ".m3u8").encode("utf-8"))
+        ok_caption = "b" * 96 + ".vtt"
+        self.assertEqual(len(ok_caption), 100)
+        good = f"#EXTM3U\n#EXTINF:6.006,\n{ok_caption}\n".encode("utf-8")
+        self.assertEqual(captions.parse_playlist(good)["files"], [ok_caption])
+        long_caption = "b" * 97 + ".vtt"
+        self.assertEqual(len(long_caption), 101)
+        raw = f"#EXTM3U\n#EXTINF:6.006,\n{long_caption}\n".encode("utf-8")
+        with self.assertRaises(ValueError):
+            captions.parse_playlist(raw)
+
+    def test_cue_hours_need_two_to_four_digits(self):
+        for hours in ("1", "10000"):
+            raw = f"WEBVTT\n\n{hours}:00:00.000 --> {hours}:00:01.000\nhi\n"
+            with self.subTest(hours=hours), self.assertRaises(ValueError):
+                captions.parse_vtt(raw.encode("utf-8"))
+        for hours in ("10", "100", "1000"):
+            raw = f"WEBVTT\n\n{hours}:00:00.000 --> {hours}:00:01.000\nhi\n"
+            self.assertEqual(len(captions.parse_vtt(raw.encode("utf-8"))), 1)
+
+    def test_limits_for_caption_size_and_playlist_files(self):
+        self.assertEqual(captions.MAX_CAPTION_BYTES, 16 * 1024)
+        lines = ["#EXTM3U"]
+        for number in range(captions.MAX_PLAYLIST_FILES):
+            lines.extend(["#EXTINF:6.006,", f"index_4_0_{number}.vtt"])
+        parsed = captions.parse_playlist("\n".join(lines).encode("utf-8"))
+        self.assertEqual(len(parsed["files"]), 12000)
+        lines.extend(["#EXTINF:6.006,", "index_4_0_12000.vtt"])
+        with self.assertRaises(ValueError):
+            captions.parse_playlist("\n".join(lines).encode("utf-8"))
+
+    def test_missing_log_is_reported_as_no_log(self):
+        origin = FakeOrigin(fixture_responses())
+        report, _ = run_collect(origin, self.out, self.log, now=T0)
+        self.assertEqual(report["no_log"], str(self.log))
+        self.assertEqual(report["requests"], 0)
+        self.assertEqual(origin.calls, [])
+
+        by_vid, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
+        self.assertIsNone(by_vid["no_log"])
+
+        write_log(self.log, {"m1": meeting("2026-10-07", ["52001"])})
+        scheduled, _ = run_collect(FakeOrigin(live_responses("52001")), self.out,
+                                   self.log, now=T0)
+        self.assertIsNone(scheduled["no_log"])
+
+    def test_hourly_outage_alerts_at_most_thrice_in_72_hours(self):
+        vids = [str(60001 + index) for index in range(12)]
+        write_log(self.log, {f"m{index}": meeting(f"2026-10-{index + 1:02d}", [vid])
+                             for index, vid in enumerate(vids)})
+        responses = {player_url(vid): http_error(player_url(vid), 500) for vid in vids}
+        origin = FakeOrigin(responses)
+        codes = []
+        throttled = None
+        printed_later = False
+        for hour in range(72):
+            report, _ = run_collect(origin, self.out, self.log,
+                                    now=T0 + timedelta(hours=hour))
+            with contextlib.redirect_stdout(io.StringIO()):
+                codes.append(fetch_captions._print_summary(report))
+            if report["stuck"] and not report["alert"]:
+                throttled = throttled or report["stuck"][0]
+            if throttled and any(f"{throttled}: stuck" in text
+                                 for text in report["notices"]):
+                printed_later = True
+        self.assertLessEqual(codes.count(1), 3)
+        self.assertGreater(codes.count(1), 0)
+        self.assertIsNotNone(throttled)
+        self.assertTrue(printed_later)
+
+    def test_a_repeating_error_is_pending_once(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        origin = FakeOrigin(fixture_responses())
+        original = captions._part_ok
+
+        def boom(path):
+            raise PermissionError("denied")
+
+        captions._part_ok = boom
+        try:
+            for hour in (0, 6, 18):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    report, _ = run_collect(origin, self.out, self.log,
+                                            now=T0 + timedelta(hours=hour))
+        finally:
+            captions._part_ok = original
+        self.assertFalse(report["alert"])
+        self.assertEqual(report["notices"], [])
+        alerts = read_json(self.out / "alerts.json")
+        self.assertEqual(alerts["last_alert"], iso(T0))
+        self.assertEqual(len(alerts["pending"]), 1)
+        self.assertTrue(alerts["pending"][0].endswith(
+            f"{VID}: unexpected error: PermissionError: denied"))
+
+    def test_pending_keeps_the_newest_fifty(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        pending = [f"{iso(T0)} {number}: gave up" for number in range(1, 51)]
+        write_json(self.out / "alerts.json", {"last_alert": iso(T0), "pending": pending})
+        origin = FakeOrigin(fixture_responses())
+        original = captions._part_ok
+
+        def boom(path):
+            raise PermissionError("denied")
+
+        captions._part_ok = boom
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                report, _ = run_collect(origin, self.out, self.log,
+                                        now=T0 + timedelta(hours=1))
+        finally:
+            captions._part_ok = original
+        self.assertFalse(report["alert"])
+        alerts = read_json(self.out / "alerts.json")
+        self.assertEqual(len(alerts["pending"]), 50)
+        self.assertEqual(alerts["pending"][:49], pending[1:])
+        self.assertTrue(alerts["pending"][49].endswith(
+            f"{VID}: unexpected error: PermissionError: denied"))
+
+    def test_idle_run_flushes_pending_after_a_day(self):
+        pending = [f"{iso(T0 - timedelta(hours=25))} 7: stuck"]
+        write_json(self.out / "alerts.json",
+                   {"last_alert": iso(T0 - timedelta(hours=24)), "pending": pending})
+        origin = FakeOrigin({})
+        report, _ = run_collect(origin, self.out, self.log, now=T0)
+        self.assertEqual(origin.calls, [])
+        self.assertTrue(report["alert"])
+        self.assertEqual(report["notices"], pending)
+        alerts = read_json(self.out / "alerts.json")
+        self.assertEqual(alerts, {"last_alert": iso(T0), "pending": []})
+
+    def test_idle_run_keeps_pending_before_a_day(self):
+        pending = [f"{iso(T0)} 7: stuck"]
+        write_json(self.out / "alerts.json",
+                   {"last_alert": iso(T0 - timedelta(hours=23)), "pending": pending})
+        report, _ = run_collect(FakeOrigin({}), self.out, self.log, now=T0)
+        self.assertFalse(report["alert"])
+        self.assertEqual(report["notices"], [])
+        alerts = read_json(self.out / "alerts.json")
+        self.assertEqual(alerts["pending"], pending)
+        self.assertEqual(alerts["last_alert"], iso(T0 - timedelta(hours=23)))
+
+    def test_block_alerts_at_once_and_flushes_pending(self):
+        pending = [f"{iso(T0 - timedelta(hours=1))} 7: stuck"]
+        write_json(self.out / "alerts.json",
+                   {"last_alert": iso(T0 - timedelta(minutes=30)), "pending": pending})
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        responses = fixture_responses()
+        responses[player_url(VID)] = http_error(player_url(VID), 429)
+        report, _ = run_collect(FakeOrigin(responses), self.out, self.log, now=T0)
+        self.assertTrue(report["blocked"])
+        self.assertTrue(report["alert"])
+        self.assertEqual(report["notices"][0], pending[0])
+        self.assertIn(report["blocked"], "\n".join(report["notices"]))
+        alerts = read_json(self.out / "alerts.json")
+        self.assertEqual(alerts, {"last_alert": iso(T0), "pending": []})
+
+    def test_skipped_run_leaves_pending_intact(self):
+        pending = [f"{iso(T0)} 7: stuck"]
+        write_json(self.out / "run.json", {"blocked_until": iso(T0 + timedelta(hours=23)),
+                                           "blocked_reason": "HTTP 429"})
+        write_json(self.out / "alerts.json", {"last_alert": None, "pending": pending})
+        before = (self.out / "alerts.json").read_bytes()
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        report, _ = run_collect(FakeOrigin({}), self.out, self.log, now=T0)
+        self.assertEqual(report["skipped_until"], iso(T0 + timedelta(hours=23)))
+        self.assertFalse(report["alert"])
+        self.assertEqual(report["notices"], [])
+        self.assertEqual((self.out / "alerts.json").read_bytes(), before)
+
+    def test_alerts_save_failure_still_alerts(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        responses = fixture_responses()
+        responses[player_url(VID)] = http_error(player_url(VID), 429)
+        original = captions._write_if_changed
+
+        def refuse(path, payload):
+            if Path(path).name == "alerts.json":
+                raise OSError("read-only")
+            return original(path, payload)
+
+        captions._write_if_changed = refuse
+        try:
+            report, _ = run_collect(FakeOrigin(responses), self.out, self.log, now=T0)
+        finally:
+            captions._write_if_changed = original
+        self.assertTrue(report["blocked"])
+        self.assertTrue(report["alert"])
+        self.assertTrue(report["notices"])
+        self.assertFalse((self.out / "alerts.json").exists())
+
+    def test_unreadable_alerts_file_reads_as_empty(self):
+        cases = [b"not json", b"[]", b'{"last_alert": 5, "pending": "x"}',
+                 b'{"last_alert": "nope", "pending": [1, "text"]}']
+        for raw in cases:
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir(parents=True)
+                (out / "alerts.json").write_bytes(raw)
+                log = Path(tmp) / "log.json"
+                write_log(log, {"m1": meeting("2026-10-07", [VID])})
+                responses = fixture_responses()
+                responses[player_url(VID)] = http_error(player_url(VID), 429)
+                report, _ = run_collect(FakeOrigin(responses), out, log, now=T0)
+                self.assertTrue(report["alert"])
+                self.assertEqual(len(report["notices"]), 1)
+                self.assertIn(report["blocked"], report["notices"][0])
+                alerts = read_json(out / "alerts.json")
+                self.assertEqual(alerts, {"last_alert": iso(T0), "pending": []})
+
+    def test_vids_run_never_touches_alerts_file(self):
+        origin = FakeOrigin(fixture_responses())
+        report, _ = run_collect(origin, self.out, self.log, now=T0, vids=[VID])
+        self.assertEqual(report["complete"], [VID])
+        self.assertFalse(report["alert"])
+        self.assertEqual(report["notices"], [])
+        self.assertFalse((self.out / "alerts.json").exists())
+
+        write_json(self.out / "alerts.json",
+                   {"last_alert": None, "pending": ["2026-10-09T12:00:00Z 1: stuck"]})
+        before = (self.out / "alerts.json").read_bytes()
+        failing = fixture_responses()
+        failing[player_url(VID)] = http_error(player_url(VID), 500)
+        report2, _ = run_collect(FakeOrigin(failing), self.out, self.log, now=T0, vids=[VID])
+        self.assertTrue(report2["alert"])
+        self.assertEqual(report2["notices"], [])
+        self.assertEqual((self.out / "alerts.json").read_bytes(), before)
+
+    def test_cleanup_error_on_a_recording_not_due_is_quiet(self):
+        write_transcript(self.out, VID, "0123456789abcdef", T0)
+        write_state(self.out, VID, {
+            "status": "complete",
+            "first_checked": iso(T0),
+            "checked_at": iso(T0),
+            "next_check": iso(T0 + timedelta(hours=24)),
+            "failures": 0,
+            "have": 9,
+            "files": 9,
+            "note": "finished",
+        })
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        state_path = self.out / VID / "state.json"
+        before = state_path.read_bytes()
+        original = captions._cleanup_existing
+
+        def refuse(rec_dir, source, originals):
+            raise PermissionError("denied")
+
+        captions._cleanup_existing = refuse
+        try:
+            report, _ = run_collect(FakeOrigin({}), self.out, self.log, now=T0)
+        finally:
+            captions._cleanup_existing = original
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["complete"], [])
+        self.assertEqual(state_path.read_bytes(), before)
+
+    def test_uncaptioned_streak_restarts_after_a_reached_attempt(self):
+        write_log(self.log, {"m1": meeting("2026-10-07", [VID])})
+        no_caps = fixture_responses()
+        no_caps[MASTER] = master_with(None)
+        report, _ = run_collect(FakeOrigin(no_caps), self.out, self.log, now=T0)
+        self.assertEqual(report["no_captions"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["uncaptioned_since"], iso(T0))
+
+        missing_url = BASE + f"/{VID}/45132/" + NAMES[2]
+        missing = fixture_responses()
+        missing[missing_url] = absent_error(missing_url)
+        report, _ = run_collect(FakeOrigin(missing), self.out, self.log,
+                                now=T0 + timedelta(hours=24))
+        self.assertEqual(report["missing"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertIsNone(state["uncaptioned_since"])
+
+        day8 = T0 + timedelta(days=8)
+        report, _ = run_collect(FakeOrigin(no_caps), self.out, self.log, now=day8)
+        self.assertEqual(report["no_captions"], [VID])
+        state = read_json(self.out / VID / "state.json")
+        self.assertEqual(state["uncaptioned_since"], iso(day8))
+        self.assertEqual(state["next_check"], iso(day8 + timedelta(hours=24)))
+
 
 if __name__ == "__main__":
+    unittest.main()
     unittest.main()

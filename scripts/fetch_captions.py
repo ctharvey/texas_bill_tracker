@@ -13,7 +13,8 @@ from atlas.sync.captions import collect
 DEFAULT_LOG = "/var/www/html/texas-bill-atlas/live/hearings/90R.json"
 DEFAULT_MINUTES = 50
 VID_RE = re.compile(r"[0-9]{1,9}")
-OUTCOME_KEYS = ("complete", "partial", "missing", "failed", "no_captions", "unfinished")
+OUTCOME_KEYS = ("complete", "partial", "missing", "failed", "refused", "no_captions",
+                "unfinished", "gave_up", "kept")
 
 
 def _vid(value: str) -> str:
@@ -54,6 +55,14 @@ def _print_summary(report: dict) -> int:
         if vids:
             print(f"captions: {key}: {', '.join(vids)}")
             printed = True
+    errors = report.get("errors") or []
+    if errors:
+        print(f"captions: errors: {'; '.join(errors)}")
+        printed = True
+    no_log = report.get("no_log")
+    if no_log:
+        print(f"captions: no_log: {no_log}")
+        printed = True
     skipped = report.get("skipped_until")
     if skipped:
         print(f"captions: skipped while blocked until {skipped}")
@@ -69,11 +78,12 @@ def _print_summary(report: dict) -> int:
     if stuck:
         print(f"captions: stuck: {', '.join(stuck)}")
         printed = True
+    for notice in report.get("notices") or []:
+        print(f"captions: notice: {notice}")
+        printed = True
     if not printed:
         print("captions: nothing to do")
-    if blocked or report.get("stopped") or stuck:
-        return 1
-    return 0
+    return 1 if report.get("alert") else 0
 
 
 def main(argv=None) -> int:

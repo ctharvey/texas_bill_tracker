@@ -227,12 +227,12 @@ class PlaylistTests(unittest.TestCase):
 
     def test_file_limit(self):
         lines = ["#EXTM3U"]
-        for number in range(20000):
+        for number in range(12000):
             lines.append("#EXTINF:6.006,")
             lines.append(f"index_4_0_{number}.vtt")
         parsed = parse_playlist("\n".join(lines).encode("utf-8"))
-        self.assertEqual(len(parsed["files"]), 20000)
-        lines.extend(["#EXTINF:6.006,", "index_4_0_20000.vtt"])
+        self.assertEqual(len(parsed["files"]), 12000)
+        lines.extend(["#EXTINF:6.006,", "index_4_0_12000.vtt"])
         with self.assertRaises(ValueError):
             parse_playlist("\n".join(lines).encode("utf-8"))
 
@@ -285,6 +285,29 @@ class VttTests(unittest.TestCase):
     def test_cue_right_after_header(self):
         raw = b"WEBVTT\n00:00:01.000 --> 00:00:02.000\nkept\n"
         self.assertEqual(parse_vtt(raw), [{"start": 1000, "end": 2000, "text": "kept"}])
+
+    def test_arrow_in_cue_text(self):
+        cues = caption_file((0, 1000, "I think we-->> No"))
+        self.assertEqual([cue["text"] for cue in cues], ["I think we-->> No"])
+
+    def test_arrow_in_cue_text_right_after_header(self):
+        raw = b"WEBVTT\n00:00:01.000 --> 00:00:02.000\nI think we-->> No\n"
+        self.assertEqual(parse_vtt(raw),
+                         [{"start": 1000, "end": 2000, "text": "I think we-->> No"}])
+
+    def test_cues_without_blank_line_between(self):
+        raw = (b"WEBVTT\n\n"
+               b"00:00:01.000 --> 00:00:02.000\nfirst\n"
+               b"00:00:03.000 --> 00:00:04.000\nsecond\n")
+        self.assertEqual([(cue["start"], cue["end"], cue["text"]) for cue in parse_vtt(raw)],
+                         [(1000, 2000, "first"), (3000, 4000, "second")])
+
+    def test_bad_timing_line_after_cue(self):
+        raw = (b"WEBVTT\n\n"
+               b"00:00:01.000 --> 00:00:02.000\nfirst\n"
+               b"00:00:03.000 --> banana\n")
+        with self.assertRaises(ValueError):
+            parse_vtt(raw)
 
     def test_whitespace_only_line_inside_cue_keeps_text(self):
         raw = (b"WEBVTT\n\n"
@@ -393,6 +416,40 @@ class JoinTests(unittest.TestCase):
         files = [caption_file((1000, 1400, "Yes.")), caption_file((2200, 2500, "Yes."))]
         joined = join_cues(files, [1000, 1000])
         self.assertEqual([cue["text"] for cue in joined["cues"]], ["Yes.", "Yes."])
+
+    def test_repeated_line_at_the_boundary_with_a_gap_stays_separate(self):
+        files = [caption_file((1000, 2000, "Same.")), caption_file((2003, 2600, "Same."))]
+        joined = join_cues(files, [1000, 1000])
+        self.assertEqual(joined["timing"], "exact")
+        self.assertEqual(joined["offset_ms"], 1000)
+        self.assertEqual(joined["cues"], [
+            {"t": 0, "end": 1000, "text": "Same."},
+            {"t": 1003, "end": 1600, "text": "Same."},
+        ])
+
+    def test_repeated_line_at_the_boundary_with_a_two_ms_gap_joins(self):
+        files = [caption_file((1000, 2000, "Same.")), caption_file((2002, 2600, "Same."))]
+        joined = join_cues(files, [1000, 1000])
+        self.assertEqual(joined["timing"], "exact")
+        self.assertEqual(joined["offset_ms"], 1000)
+        self.assertEqual(joined["cues"], [{"t": 0, "end": 1600, "text": "Same."}])
+
+    def test_repeated_line_touching_across_an_empty_file_stays_separate(self):
+        files = [caption_file((0, 1000, "Same.")), [], caption_file((1000, 1500, "Same."))]
+        joined = join_cues(files, [1000, 1, 1000])
+        self.assertEqual(joined["timing"], "exact")
+        self.assertEqual(joined["offset_ms"], -1)
+        self.assertEqual(joined["cues"], [
+            {"t": 1, "end": 1001, "text": "Same."},
+            {"t": 1001, "end": 1501, "text": "Same."},
+        ])
+
+    def test_clock_far_from_the_file_boundary_still_joins_without_exact_timing(self):
+        files = [caption_file((0, 1500, "Same.")), caption_file((1500, 2500, "Same."))]
+        joined = join_cues(files, [1000, 1000])
+        self.assertEqual(joined["timing"], "file")
+        self.assertIsNone(joined["offset_ms"])
+        self.assertEqual(joined["cues"], [{"t": 0, "end": 2000, "text": "Same."}])
 
     def test_three_file_cue_joins_into_one(self):
         offset = 5000

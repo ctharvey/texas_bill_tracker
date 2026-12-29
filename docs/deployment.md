@@ -13,6 +13,7 @@ filters and sync keys live in browser storage tied to the address they were save
 | `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/releases/<commit>` | Immutable frontend release. `current` selects the release. |
 | `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/live` | Generated public bills, law pages, feeds, caselaw, agent edition and share pages. Each release links to this directory. |
 | `texas_bill_tracker` | `/var/lib/texas-bill-atlas` | Private runtime state: the deployer's repository mirror, refresh markers, caselaw bundles and sync SQLite data. Restricted to the service account. |
+| `texas_bill_tracker` | `/var/lib/texas-bill-captions` | Senate hearing captions and transcripts, private. Made by systemd for the service account. |
 | `texas_bill_tracker` | `/usr/local/lib/texas-bill-atlas` | The installed deployer and `refresh_jobs.sh` (see below). |
 | `texas_bill_tracker` | `/srv/sites/texas-bill-atlas/sync` | Sync container deployment (`texas-bill-sync`). See [the sync runbook](../deploy/sync/README.md). |
 | `cth.hosting` | `gateway/sites.d/07*` and `08*` | Gateway routes for `bills.ctharvey.me` and its agent hostname. `09*` and `10*` own the `billatlas.org` equivalents. |

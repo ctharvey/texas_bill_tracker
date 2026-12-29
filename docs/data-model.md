@@ -69,10 +69,11 @@ Written by the captions job, never served. `<vid>` is the Senate recording numbe
 | Path | Format |
 |---|---|
 | `<vid>/transcript.json` | `texas-bill-captions-v1`: `vid`, `source` (id of the caption list it was built from), `master`, `originals`, `collected_at`, `files`, `duration_ms`, `timing`, `offset_ms`, `cues` `[{t, end, text}]` in milliseconds of video time. Its presence is the only proof that a transcript is complete |
-| `<vid>/captions-<source>.tar.gz` | The caption list and files exactly as received |
+| `<vid>/captions-<source>.tar.gz` | The caption list and files exactly as received; one per version collected, never deleted |
 | `<vid>/parts-<source>/` | Files fetched so far for an unfinished collection |
-| `<vid>/state.json` | Last result (`status`, `note`, `failures`, `have`, `files`) and `next_check` (null: no more checks) |
+| `<vid>/state.json` | Last result (`status`, `note`, `have`, `files`, `first_checked`, `checked_at`) and `next_check` (null: no more checks). `failures` in a row and `failing_since`; `uncaptioned_since`, when it was first seen without captions; `replacing`, true while a changed caption list is being collected; `rejected`, the id of a list that was empty or too short to replace the transcript |
 | `run.json`, `lock` | The 24-hour block, when there is one; the one-run-at-a-time lock |
+| `alerts.json` | `last_alert` and the `pending` notices for the next one |
 
 ## What the browser keeps
 

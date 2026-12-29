@@ -25,6 +25,7 @@ import re
 import shutil
 import tarfile
 import time
+import traceback
 import urllib.error
 import urllib.request
 from urllib.parse import urljoin, urlsplit
@@ -41,7 +42,8 @@ from atlas.sync.schedule import (
     _utc_stamp,
 )
 
-MAX_PLAYLIST_FILES = 20000
+MAX_PLAYLIST_FILES = 12000
+MAX_FILE_NAME = 100
 JOIN_GAP_MS = 2
 MAX_CLOCK_SPREAD_MS = 50
 EXACT_SPREAD_MS = 1000
@@ -51,20 +53,27 @@ PLAYER_URL = "https://senate.texas.gov/videoplayer.php?vid={vid}&lang=en"
 TIMEOUT_SECONDS = 30
 MAX_PAGE_BYTES = 1024 * 1024
 MAX_PLAYLIST_BYTES = 4 * 1024 * 1024
-MAX_CAPTION_BYTES = 64 * 1024
+MAX_CAPTION_BYTES = 16 * 1024
 MAX_ERROR_BYTES = 4 * 1024
 REQUEST_GAP_SECONDS = 1.0
 DEFAULT_BUDGET_SECONDS = 3000
 BLOCK_DELAY = timedelta(hours=24)
+BLOCK_SLACK = timedelta(minutes=5)
+ALERT_DELAY = timedelta(hours=24)
+ALERT_PENDING_LIMIT = 50
 COMPLETE_DELAY = timedelta(hours=24)
 UNFINISHED_DELAY = timedelta(hours=3)
 MISSING_DELAY = timedelta(hours=24)
 FAILED_DELAY = timedelta(hours=6)
+FAILED_MAX_DELAY = timedelta(hours=48)
+REFUSED_DELAY = timedelta(hours=48)
 NO_CAPTIONS_DELAY = timedelta(hours=24)
 NO_CAPTIONS_DAYS = 7
 CAPTION_DAYS = 14
 FAILURE_STOP = 3
-STUCK_FAILURES = 3
+STUCK_FAILURES = 4
+GIVE_UP_DAYS = 14
+GIVE_UP_FAILURES = 5
 
 _EXM3U = "#EXTM3U"
 _MEDIA_TAG = "#EXT-X-MEDIA:"
@@ -91,10 +100,10 @@ _MEDIA_NAME = re.compile(r"[A-Za-z0-9_-]+\.m3u8")
 _VTT_NAME = re.compile(r"[A-Za-z0-9_-]+\.vtt")
 _WEBVTT = re.compile(r"WEBVTT(?:[ \t].*)?")
 _IGNORED_BLOCK = re.compile(r"(?:NOTE(?:[ \t].*)?|STYLE[ \t]*)")
-_STAMP = r"(?:[0-9]+:)?[0-9]{2}:[0-9]{2}\.[0-9]{3}"
+_STAMP = r"(?:[0-9]{2,4}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3}"
 _DURATION = re.compile(r"[0-9]{1,9}(?:\.[0-9]*)?")
 _TIMING = re.compile(rf"(?P<start>{_STAMP})[ \t]*-->[ \t]*(?P<end>{_STAMP})(?:[ \t].*)?")
-_STAMP_PARTS = re.compile(r"(?:([0-9]+):)?([0-9]{2}):([0-9]{2})\.([0-9]{3})")
+_STAMP_PARTS = re.compile(r"(?:([0-9]{2,4}):)?([0-9]{2}):([0-9]{2})\.([0-9]{3})")
 _VTT_TAG = re.compile(
     r"<(?:/?(?:v|i|b|u|c|ruby|rt|lang)(?:\.[^\s.<>]+)*(?:[ \t][^<>]*)?"
     rf"|{_STAMP})>",
@@ -201,7 +210,7 @@ def parse_master(raw: bytes) -> str | None:
         if language != "en" and not language.startswith("en-"):
             continue
         name = attrs.get("URI", "")
-        if not _MEDIA_NAME.fullmatch(name):
+        if not _MEDIA_NAME.fullmatch(name) or len(name) > MAX_FILE_NAME:
             raise ValueError(f"unusable subtitle playlist name: {name!r}")
         return name
     return None
@@ -230,7 +239,7 @@ def parse_playlist(raw: bytes) -> dict:
             continue
         if pending is None:
             raise ValueError(f"caption file without EXTINF: {line!r}")
-        if not _VTT_NAME.fullmatch(line):
+        if not _VTT_NAME.fullmatch(line) or len(line) > MAX_FILE_NAME:
             raise ValueError(f"unusable caption file name: {line!r}")
         if line in seen:
             raise ValueError(f"caption file listed twice: {line!r}")
@@ -395,11 +404,13 @@ def _block_cues(block: list[str]) -> list[dict]:
     cues: list[dict] = []
     cue: dict | None = None
     for line in block:
-        if "-->" in line:
-            if cue is not None:
-                _add_cue(cues, cue)
+        if cue is None:
+            if "-->" in line:
+                cue = _timing(line)
+        elif "-->" in line and re.match(_STAMP, line.strip()):
+            _add_cue(cues, cue)
             cue = _timing(line)
-        elif cue is not None:
+        else:
             cue["text"].append(line)
     if cue is not None:
         _add_cue(cues, cue)
@@ -420,7 +431,7 @@ def _timing(line: str) -> dict:
 
 
 def _milliseconds(stamp: str) -> int:
-    """Milliseconds of a WebVTT timestamp; hours are optional and of any length."""
+    """Milliseconds of a WebVTT timestamp; hours are optional, two to four digits."""
     match = _STAMP_PARTS.fullmatch(stamp)
     if match is None:
         raise ValueError(f"unusable timestamp: {stamp!r}")
@@ -499,32 +510,76 @@ _RECHECK_DELAY = {
     "unfinished": UNFINISHED_DELAY,
     "missing_file": MISSING_DELAY,
     "failed": FAILED_DELAY,
+    "refused": REFUSED_DELAY,
 }
+_FAILURE_STATUSES = frozenset({"missing_file", "failed", "refused"})
 _REPORT_KEYS = {
     "partial": "partial",
     "unfinished": "unfinished",
     "no_captions": "no_captions",
     "missing_file": "missing",
     "failed": "failed",
+    "refused": "refused",
 }
 
 
 def _empty_report() -> dict:
-    return {"complete": [], "partial": [], "missing": [], "failed": [], "no_captions": [],
-            "unfinished": [], "blocked": None, "stopped": None, "skipped_until": None,
-            "stuck": [], "requests": 0}
+    return {"complete": [], "partial": [], "missing": [], "failed": [], "refused": [],
+            "no_captions": [], "unfinished": [], "kept": [], "errors": [],
+            "blocked": None, "stopped": None, "skipped_until": None, "stuck": [],
+            "gave_up": [], "no_log": None, "requests": 0}
 
 
 def _outcome(status: str, have: int = 0, files: int = 0, note: str = "",
              collected_at: datetime | None = None, new: bool = False,
-             originals: str | None = None) -> dict:
+             originals: str | None = None, rejected: str | None = None,
+             kept: bool = False, repeat: bool = False) -> dict:
     """One recording's actual result together with the counts and note for state.json."""
     return {"status": status, "have": have, "files": files, "note": note,
-            "collected_at": collected_at, "new": new, "originals": originals}
+            "collected_at": collected_at, "new": new, "originals": originals,
+            "rejected": rejected, "kept": kept, "repeat": repeat}
 
 
 def _originals_name(source: str) -> str:
     return f"captions-{source}.tar.gz"
+
+
+def _load_alerts(path: Path) -> dict:
+    """Saved alerts; an unreadable file, a wrong type or a bad stamp reads as empty."""
+    empty = {"last_alert": None, "pending": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty
+    if not isinstance(data, dict):
+        return empty
+    pending = data.get("pending", [])
+    if not isinstance(pending, list) or not all(isinstance(text, str) for text in pending):
+        return empty
+    last = _parse_utc(data.get("last_alert"))
+    if data.get("last_alert") is not None and last is None:
+        return empty
+    return {"last_alert": last, "pending": list(pending)}
+
+
+def _notice_body(text: str) -> str:
+    """Notice text without its leading UTC stamp, so the same news is spotted."""
+    stamp, sep, rest = text.partition(" ")
+    if sep and _parse_utc(stamp) is not None:
+        return rest
+    return text
+
+
+def _add_pending(pending: list[str], stamp: str, body: str) -> None:
+    """Add one lasting notice to pending unless the same text is already pending."""
+    if any(_notice_body(entry) == body for entry in pending):
+        return
+    pending.append(f"{stamp} {body}")
+
+
+def _text_size(cues: list[dict]) -> int:
+    """Total characters of cue text."""
+    return sum(len(cue.get("text", "")) for cue in cues)
 
 
 def _source_id(master: str, playlist_url: str, raw: bytes) -> str:
@@ -552,14 +607,29 @@ def _tar_bytes(playlist_name: str, playlist_raw: bytes, names: list[str],
     return buffer.getvalue()
 
 
+def _write_durable(path: Path, data: bytes) -> None:
+    """Write bytes to <name>.tmp, flush and sync them, then replace the target."""
+    temp = path.with_name(path.name + ".tmp")
+    with temp.open("wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, path)
+
+
 def _write_tar(path: Path, data: bytes) -> None:
     """Write the originals archive atomically."""
-    _atomic_write(path, data)
+    _write_durable(path, data)
 
 
 def _write_transcript(path: Path, payload: dict) -> None:
-    """Write transcript.json atomically."""
-    _write_if_changed(path, payload)
+    """Write transcript.json atomically in canonical JSON, unless it is unchanged."""
+    text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
+    data = (text + "\n").encode("utf-8")
+    if path.is_file() and path.read_bytes() == data:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_durable(path, data)
 
 
 def _write_state(path: Path, payload: dict) -> None:
@@ -573,26 +643,32 @@ def _remove_tmp(directory: Path) -> None:
             path.unlink()
 
 
+def _write_probe(directory: Path) -> None:
+    """Write and remove a small .tmp file in directory; an OSError means writes are refused."""
+    path = directory / "writable.tmp"
+    path.write_bytes(b"ok")
+    path.unlink()
+
+
+def _drop_parts(rec_dir: Path, source: str) -> None:
+    """Remove the parts folder of one source when it is there."""
+    parts = rec_dir / f"parts-{source}"
+    if parts.is_dir():
+        shutil.rmtree(parts)
+
+
 def _cleanup_finished(rec_dir: Path, originals: str) -> None:
-    """Drop every parts folder and every archive that the finished transcript does not name."""
+    """Drop every parts folder; original archives are never deleted."""
     for path in rec_dir.iterdir():
         if path.is_dir() and path.name.startswith("parts-"):
             shutil.rmtree(path)
-        elif (path.is_file() and path.name.startswith("captions-")
-              and path.name.endswith(".tar.gz") and path.name != originals):
-            path.unlink()
     _remove_tmp(rec_dir)
 
 
 def _cleanup_existing(rec_dir: Path, source: str, originals: str) -> None:
     """Clean leftovers beside a valid transcript without touching another source's parts."""
     _remove_tmp(rec_dir)
-    parts = rec_dir / f"parts-{source}"
-    if parts.is_dir():
-        shutil.rmtree(parts)
-    for path in rec_dir.glob("captions-*.tar.gz"):
-        if path.name != originals and path.is_file():
-            path.unlink()
+    _drop_parts(rec_dir, source)
 
 
 def _drop_other_parts(rec_dir: Path, source: str) -> None:
@@ -614,11 +690,21 @@ def _load_transcript(rec_dir: Path, vid: str) -> dict | None:
     originals = _originals_name(source)
     if data.get("originals") != originals:
         return None
-    if not (rec_dir / originals).is_file():
+    archive = rec_dir / originals
+    if not archive.is_file() or archive.stat().st_size == 0:
         return None
     if _parse_utc(data.get("collected_at")) is None:
         return None
     return data
+
+
+def _saved_text_size(rec_dir: Path, vid: str) -> int | None:
+    """Text size of the transcript.json on disk, even when its archive is lost; None without one."""
+    data = _load_json(rec_dir / "transcript.json")
+    cues = data.get("cues")
+    if data.get("format") != TRANSCRIPT_FORMAT or data.get("vid") != vid or not isinstance(cues, list):
+        return None
+    return _text_size([cue for cue in cues if isinstance(cue, dict)])
 
 
 def _read_state(path: Path) -> dict | None:
@@ -692,6 +778,11 @@ def _error_note(error: _FetchError, label: str) -> str:
     return f"{label}: {error}"
 
 
+def _unexpected_note(error: Exception) -> str:
+    """Note of an unexpected exception, capped so a long message cannot flood state.json."""
+    return f"unexpected error: {type(error).__name__}: {error}"[:200]
+
+
 def _candidates(log_path: Path, vids: Iterable[str] | None) -> list[str]:
     """Recording ids in collection order; an explicit vids list replaces the hearing log."""
     if vids is not None:
@@ -747,15 +838,89 @@ class _Collector:
         self.last_start: float | None = None
         self.ignore_wait = False
         self.report = _empty_report()
+        self.saved = 0
+        self.reached = False
+        self.found_replacing: bool | None = None
+        self.absent_cause = False
+        self.previous_rejected: str | None = None
+        self.previous_replacing = False
+        self.context: dict | None = None
+
+    def alerts(self, vids: Iterable[str] | None) -> dict:
+        """Fill in alert and notices of the finished report and save alerts.json."""
+        self.report["notices"] = []
+        if vids is not None:
+            self.report["alert"] = self._explicit_alert()
+            return self.report
+        if self.report.get("skipped_until"):  # a skipped run keeps the pending notices
+            self.report["alert"] = False
+            return self.report
+        path = self.out / "alerts.json"
+        saved = _load_alerts(path)
+        now = self.moment()
+        stamp = _utc_stamp(now)
+        pending = saved["pending"]
+        self._lasting_notices(pending, stamp)
+        pending[:] = pending[-ALERT_PENDING_LIMIT:]
+        passing = self._passing_notices(stamp)
+        last = saved["last_alert"]
+        due = last is None or last > now or now - last >= ALERT_DELAY
+        worth = bool(pending) or bool(passing)
+        self.report["alert"] = worth and (due or bool(self.report.get("blocked")))
+        if self.report["alert"]:
+            self.report["notices"] = pending + passing
+            last, pending = now, []
+        self._save_alerts(path, last, pending)
+        return self.report
+
+    def _explicit_alert(self) -> bool:
+        """True when an explicit vids run has something to report."""
+        return bool(self.report["failed"] or self.report["missing"] or self.report["refused"]
+                    or self.report["errors"] or self.report["blocked"]
+                    or self.report["stopped"] or self.report["kept"])
+
+    def _passing_notices(self, stamp: str) -> list[str]:
+        """Notices worth saying in this run only; a new block says so at once."""
+        if self.report.get("blocked"):
+            return [f"{stamp} blocked: {self.report['blocked']}"]
+        if self.report.get("stopped"):
+            return ["stopped by failures"]
+        return []
+
+    def _lasting_notices(self, pending: list[str], stamp: str) -> None:
+        """Add the news of this run that outlives it to pending, once each."""
+        for vid in self.report["stuck"]:
+            _add_pending(pending, stamp, f"{vid}: stuck")
+        for vid in self.report["gave_up"]:
+            _add_pending(pending, stamp, f"{vid}: gave up")
+        for vid in self.report["kept"]:
+            _add_pending(pending, stamp, f"{vid}: kept older transcript")
+        for entry in self.report["errors"]:
+            _add_pending(pending, stamp, entry)
+
+    def _save_alerts(self, path: Path, last: datetime | None, pending: list[str]) -> None:
+        """Save alerts.json; a refused write must not hide a notice worth saying."""
+        payload = {"last_alert": None if last is None else _utc_stamp(last),
+                   "pending": list(pending)}
+        try:
+            _write_if_changed(path, payload)
+        except OSError:
+            pass
 
     def run(self, vids: Iterable[str] | None) -> dict:
         self._clean_out_tmp()
         done = self._preblocked()
         if done is not None:
             return done
+        _write_probe(self.out)
         self.ignore_wait = vids is not None
+        if vids is None and not self.log_path.exists():
+            self.report["no_log"] = str(self.log_path)
+        candidates = _candidates(self.log_path, vids)
+        if vids is None:
+            candidates = self._scheduled(candidates)
         streak = 0
-        for vid in _candidates(self.log_path, vids):
+        for vid in candidates:
             if self._elapsed() >= self.budget:
                 break
             try:
@@ -763,11 +928,17 @@ class _Collector:
             except _Blocked as exc:
                 self.report["blocked"] = str(exc)
                 break
+            except _BudgetStop:
+                raise
+            except Exception as exc:
+                outcome = self._unexpected(vid, exc)
             if outcome is None:
                 continue
             status = outcome["status"]
             if status == "partial":
                 break
+            if self.absent_cause:
+                continue
             if status == "failed":
                 streak += 1
                 if streak >= FAILURE_STOP:
@@ -777,6 +948,32 @@ class _Collector:
                 streak = 0
         self.report["requests"] = self.requests
         return self.report
+
+    def _scheduled(self, vids: list[str]) -> list[str]:
+        """Due recordings first: fresh ones in log order, then failing ones oldest check first."""
+        now = self.moment()
+        fresh: list[str] = []
+        failing: list[tuple[float, str]] = []
+        waiting: list[str] = []
+        for vid in vids:
+            try:
+                rec_dir = self.out / vid
+                state = _read_state(rec_dir / "state.json")
+                transcript = _load_transcript(rec_dir, vid)
+                due = _due(state, transcript, now)
+                failures = _state_failures(state)
+                checked = _parse_utc(state.get("checked_at")) if state else None
+            except Exception:
+                fresh.append(vid)
+                continue
+            if not due:
+                waiting.append(vid)
+            elif failures == 0:
+                fresh.append(vid)
+            else:
+                failing.append((checked.timestamp() if checked else float("-inf"), vid))
+        failing.sort(key=lambda item: item[0])
+        return fresh + [vid for _, vid in failing] + waiting
 
     def moment(self) -> datetime:
         return self.base_now + timedelta(seconds=self.clock() - self.clock_start)
@@ -802,7 +999,10 @@ class _Collector:
         until = _parse_utc(data.get("blocked_until"))
         if until is None:
             return self._malformed_block()
-        if self.moment() < until:
+        moment = self.moment()
+        if until > moment + BLOCK_DELAY + BLOCK_SLACK:
+            return self._malformed_block()
+        if moment < until:
             self.report["skipped_until"] = _utc_stamp(until)
             self.report["requests"] = self.requests
             return self.report
@@ -822,10 +1022,13 @@ class _Collector:
     def _block(self, status: int, url: str) -> None:
         moment = self.moment()
         reason = f"HTTP {status} from {url}"
-        _write_if_changed(self.out / "run.json", {
-            "blocked_reason": reason,
-            "blocked_until": _utc_stamp(moment + BLOCK_DELAY),
-        })
+        try:
+            _write_if_changed(self.out / "run.json", {
+                "blocked_reason": reason,
+                "blocked_until": _utc_stamp(moment + BLOCK_DELAY),
+            })
+        except OSError:
+            pass  # the refusal still stands when run.json cannot be written
         raise _Blocked(reason)
 
     def _maybe_block(self, error: _FetchError, url: str) -> None:
@@ -856,31 +1059,105 @@ class _Collector:
             raise _FetchError(None, str(exc)) from exc
 
     def _record(self, vid: str) -> dict | None:
-        rec_dir = self.out / vid
+        context = self._begin(vid)
+        rec_dir = context["rec_dir"]
         transcript = _load_transcript(rec_dir, vid)
-        if transcript is not None:
-            _cleanup_existing(rec_dir, transcript["source"], transcript["originals"])
+        context["transcript"] = transcript
         state = _read_state(rec_dir / "state.json")
+        context["state"] = state
         now = self.moment()
         if not self.ignore_wait and not _due(state, transcript, now):
+            if transcript is not None:  # best effort; nothing is being attempted
+                with contextlib.suppress(OSError):
+                    _cleanup_existing(rec_dir, transcript["source"], transcript["originals"])
             return None
-        first_stamp, first_dt = _first_checked(state, now)
-        failures = _state_failures(state)
+        self._start_attempt(state)
+        first_stamp = _first_checked(state, now)[0]
+        context.update(first=first_stamp, started=True)
+        if transcript is not None:  # only when due: a failing cleanup then backs off
+            _cleanup_existing(rec_dir, transcript["source"], transcript["originals"])
         try:
             outcome = self._attempt(vid, rec_dir, transcript)
         except _BudgetStop:
             outcome = _outcome("partial", note="budget")
-        self._finish(vid, rec_dir, transcript, outcome, first_stamp, first_dt, failures)
+        except _Blocked as exc:
+            self._save_refused(context, str(exc))
+            raise
+        self._finish(vid, rec_dir, transcript, outcome, state, first_stamp)
         return outcome
+
+    def _begin(self, vid: str) -> dict:
+        """Fresh per-recording context, so a refusal or a crash can still save its result."""
+        self.context = {"vid": vid, "rec_dir": self.out / vid, "transcript": None,
+                        "state": None, "first": _utc_stamp(self.moment()), "started": False}
+        return self.context
+
+    def _save_refused(self, context: dict, reason: str) -> None:
+        """Save a refused result; a failed save must not hide the block."""
+        try:
+            self._finish(context["vid"], context["rec_dir"], context["transcript"],
+                         _outcome("refused", note=reason), context["state"], context["first"])
+        except Exception:
+            pass  # the block itself still ends the run
+
+    def _unexpected(self, vid: str, error: Exception) -> dict:
+        """A failed result for an unexpected exception, saved when the disk allows it."""
+        note = _unexpected_note(error)
+        traceback.print_exception(type(error), error, error.__traceback__)
+        self.report["errors"].append(f"{vid}: {note}")
+        outcome = _outcome("failed", note=note)
+        context = self.context
+        if context is None or context["vid"] != vid:
+            context = self._begin(vid)
+        if not context["started"]:
+            self._start_attempt(context["state"])
+        try:
+            self._finish(vid, context["rec_dir"], context["transcript"], outcome,
+                         context["state"], context["first"])
+        except Exception:
+            self.report["failed"].append(vid)
+        return outcome
+
+    def _start_attempt(self, state: dict | None) -> None:
+        """Reset the facts one attempt gathers about the recording before it runs."""
+        self.saved = 0
+        self.reached = False
+        self.found_replacing = None
+        self.absent_cause = False
+        self.previous_rejected = self._state_rejected(state)
+        self.previous_replacing = state is not None and state.get("replacing") is True
+
+    def _state_stamp(self, state: dict | None, key: str) -> datetime | None:
+        """A UTC stamp field of the saved state; absent or malformed reads as none."""
+        if state is None:
+            return None
+        return _parse_utc(state.get(key))
+
+    def _state_rejected(self, state: dict | None) -> str | None:
+        """The rejected source id of the saved state; absent or malformed reads as none."""
+        if state is None:
+            return None
+        value = state.get("rejected")
+        if isinstance(value, str) and _SOURCE.fullmatch(value) is not None:
+            return value
+        return None
 
     def _attempt(self, vid: str, rec_dir: Path, transcript: dict | None) -> dict:
         outcome, info = self._probe(vid, rec_dir)
         if outcome is not None:
             return outcome
-        if transcript is not None and transcript.get("source") == info["source"]:
+        if transcript is not None:
+            self.found_replacing = info["source"] != transcript.get("source")
+            if not self.found_replacing:
+                count = len(info["playlist"]["files"])
+                return _outcome("complete", have=count, files=count, note="unchanged",
+                                new=False)
+        if self.previous_rejected is not None and info["source"] == self.previous_rejected:
+            self.found_replacing = False
             count = len(info["playlist"]["files"])
-            return _outcome("complete", have=count, files=count, note="unchanged", new=False)
-        return self._parts(vid, rec_dir, info)
+            return self._rejected_outcome(info, transcript, _saved_text_size(rec_dir, vid), count,
+                                          repeat=True)
+        return self._parts(vid, rec_dir, info, transcript)
 
     def _probe(self, vid: str, rec_dir: Path) -> tuple[dict | None, dict | None]:
         page_url = PLAYER_URL.format(vid=vid)
@@ -904,6 +1181,7 @@ class _Collector:
             return _outcome("partial", note="budget"), None
         except _FetchError as error:
             self._maybe_block(error, master)
+            self.absent_cause = error.absent
             return _outcome("failed", note=_error_note(error, "master")), None
         try:
             name = parse_master(raw)
@@ -918,6 +1196,7 @@ class _Collector:
             return _outcome("partial", note="budget"), None
         except _FetchError as error:
             self._maybe_block(error, playlist_url)
+            self.absent_cause = error.absent
             return _outcome("failed", note=_error_note(error, "subtitle playlist")), None
         try:
             playlist = parse_playlist(raw)
@@ -932,7 +1211,8 @@ class _Collector:
                 "playlist_raw": raw, "playlist": playlist, "source": source}
         return None, info
 
-    def _parts(self, vid: str, rec_dir: Path, info: dict) -> dict:
+    def _parts(self, vid: str, rec_dir: Path, info: dict, old: dict | None) -> dict:
+        self.reached = True
         files = info["playlist"]["files"]
         durations = info["playlist"]["durations"]
         count = len(files)
@@ -948,9 +1228,8 @@ class _Collector:
             except _BudgetStop:
                 return _outcome("partial", have=have, files=count, note="budget")
             except _FetchError as error:
-                if error.status == 429:
-                    self._block(429, url)
-                if error.status in (403, 404):
+                self._maybe_block(error, url)
+                if error.absent or error.status == 404:
                     return self._missing_file(info, have, count, name)
                 return _outcome("failed", have=have, files=count,
                                 note=_error_note(error, name))
@@ -961,6 +1240,7 @@ class _Collector:
                                 note=f"bad caption file {name}: {exc}")
             parts_dir.mkdir(parents=True, exist_ok=True)
             _atomic_write(parts_dir / name, raw)
+            self.saved += 1
             have += 1
         try:
             originals: list[bytes] = []
@@ -974,6 +1254,12 @@ class _Collector:
             return _outcome("failed", have=have, files=count, note=f"bad captions: {exc}")
         originals_name = _originals_name(info["source"])
         archive = _tar_bytes(info["playlist_name"], info["playlist_raw"], files, originals)
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        _write_tar(rec_dir / originals_name, archive)
+        size = _text_size(joined["cues"])
+        old_size = _saved_text_size(rec_dir, vid)
+        if not joined["cues"] or (old_size is not None and size * 5 < old_size * 4):
+            return self._rejected_outcome(info, old, old_size, count, repeat=False)
         collected_at = self.moment()
         transcript = {
             "format": TRANSCRIPT_FORMAT,
@@ -988,11 +1274,21 @@ class _Collector:
             "offset_ms": joined["offset_ms"],
             "cues": joined["cues"],
         }
-        rec_dir.mkdir(parents=True, exist_ok=True)
-        _write_tar(rec_dir / originals_name, archive)
         _write_transcript(rec_dir / "transcript.json", transcript)
         return _outcome("complete", have=count, files=count, note="finished",
                         collected_at=collected_at, new=True, originals=originals_name)
+
+    def _rejected_outcome(self, info: dict, old: dict | None, old_size: int | None, count: int,
+                          repeat: bool) -> dict:
+        """Result for a caption list that is empty or much shorter than the old transcript."""
+        if old_size is not None:
+            note = "kept older transcript: new captions are empty or much shorter"
+            # Without its archive the kept transcript is not "complete": that would be due every run.
+            return _outcome("no_captions" if old is None else "complete", have=count, files=count,
+                            note=note, rejected=info["source"], kept=not repeat, repeat=repeat)
+        return _outcome("no_captions", have=count, files=count,
+                        note="caption files are empty", rejected=info["source"],
+                        repeat=repeat)
 
     def _missing_file(self, info: dict, have: int, count: int, name: str) -> dict:
         url = info["playlist_url"]
@@ -1002,57 +1298,48 @@ class _Collector:
             return _outcome("partial", have=have, files=count, note="budget")
         except _FetchError as error:
             self._maybe_block(error, url)
+            self.absent_cause = error.absent
             return _outcome("failed", have=have, files=count,
                             note=_error_note(error, "subtitle playlist"))
         try:
             parse_playlist(raw)
         except ValueError as exc:
             return _outcome("failed", have=have, files=count, note=f"bad playlist: {exc}")
+        if raw != info["playlist_raw"]:
+            return _outcome("unfinished", have=have, files=count, note="caption list changed")
         return _outcome("missing_file", have=have, files=count,
                         note=f"missing caption file: {name}")
 
     def _finish(self, vid: str, rec_dir: Path, transcript: dict | None, outcome: dict,
-                first_stamp: str, first_dt: datetime, prev_failures: int) -> None:
+                state: dict | None, first_stamp: str) -> None:
         now = self.moment()
         status = outcome["status"]
-        note = outcome["note"]
         recheck = transcript is not None
-        if recheck and status in _RECHECK_DELAY:
-            state_status = "complete"
-            anchor = _parse_utc(transcript.get("collected_at")) or now
-            next_check = _window(now, _RECHECK_DELAY[status], anchor, CAPTION_DAYS)
-            note = f"recheck: {status} ({note})" if note else f"recheck: {status}"
-            failures = prev_failures + 1 if status in ("missing_file", "failed") else 0
-        elif recheck and status == "complete" and not outcome["new"]:
-            state_status = "complete"
-            anchor = _parse_utc(transcript.get("collected_at")) or now
-            next_check = _window(now, COMPLETE_DELAY, anchor, CAPTION_DAYS)
-            note = "unchanged"
-            failures = 0
-        elif status == "complete":
-            state_status = "complete"
-            next_check = _window(now, COMPLETE_DELAY, outcome["collected_at"], CAPTION_DAYS)
-            failures = 0
-        elif status == "partial":
-            state_status = "partial"
-            next_check = _utc_stamp(now)
-            failures = 0
-        elif status == "unfinished":
-            state_status = "unfinished"
-            next_check = _utc_stamp(now + UNFINISHED_DELAY)
-            failures = 0
-        elif status == "no_captions":
-            state_status = "no_captions"
-            next_check = _window(now, NO_CAPTIONS_DELAY, first_dt, NO_CAPTIONS_DAYS)
-            failures = 0
-        elif status == "missing_file":
-            state_status = "missing_file"
-            next_check = _window(now, MISSING_DELAY, first_dt, CAPTION_DAYS)
-            failures = prev_failures + 1
+        note = outcome["note"]
+        if outcome["new"]:
+            rejected = None
+        elif outcome["rejected"] is not None:
+            rejected = outcome["rejected"]
         else:
-            state_status = "failed"
-            next_check = _window(now, FAILED_DELAY, first_dt, CAPTION_DAYS)
-            failures = prev_failures + 1
+            rejected = self.previous_rejected
+        replacing = self._replacing_after(outcome, recheck)
+        uncaptioned = self._uncaptioned_after(status, state, now)
+        failures = _state_failures(state)
+        failing_since = self._state_stamp(state, "failing_since")
+        gave_up = False
+        if status in _FAILURE_STATUSES:
+            rule = self._failure(status, state, now)
+            failures, failing_since = rule["failures"], rule["failing_since"]
+            gave_up = rule["gave_up"]
+            next_check = self._failure_next(rule, transcript, replacing, now)
+        else:
+            if status != "partial" or self.saved:
+                failures, failing_since = 0, None
+            next_check = self._next_check(status, outcome, transcript, recheck,
+                                          replacing, uncaptioned, now)
+        state_status = "complete" if recheck else status
+        if recheck and status != "complete":
+            note = f"recheck: {status} ({note})" if note else f"recheck: {status}"
         _write_state(rec_dir / "state.json", {
             "status": state_status,
             "first_checked": first_stamp,
@@ -1062,19 +1349,111 @@ class _Collector:
             "have": outcome["have"],
             "files": outcome["files"],
             "note": note,
+            "failing_since": None if failing_since is None else _utc_stamp(failing_since),
+            "uncaptioned_since": None if uncaptioned is None else _utc_stamp(uncaptioned),
+            "replacing": replacing,
+            "rejected": rejected,
         })
         if status == "complete" and outcome["new"]:
             _cleanup_finished(rec_dir, outcome["originals"])
-        self._report(vid, status, outcome, failures)
+        elif outcome["rejected"] is not None:
+            _drop_parts(rec_dir, outcome["rejected"])
+        self._report(vid, status, outcome, failures, gave_up)
 
-    def _report(self, vid: str, status: str, outcome: dict, failures: int) -> None:
+    def _failure(self, status: str, state: dict | None, now: datetime) -> dict:
+        """The failure rule: the streak count, its start, the delay and whether to give up."""
+        previous = _state_failures(state)
+        since = self._state_stamp(state, "failing_since")
+        if self.saved:
+            previous, since = 0, None
+        failures = previous + 1
+        since = since or now
+        gave_up = failures >= GIVE_UP_FAILURES and now - since >= timedelta(days=GIVE_UP_DAYS)
+        return {"failures": failures, "failing_since": since, "gave_up": gave_up,
+                "delay": self._failure_delay(status, failures)}
+
+    def _failure_delay(self, status: str, failures: int) -> timedelta:
+        """Wait after the failures-th failure: failed doubles up to 48h, the rest hold."""
+        delay = _RECHECK_DELAY[status]
+        if status != "failed":
+            return delay
+        return min(delay * 2 ** max(failures - 1, 0), FAILED_MAX_DELAY)
+
+    def _failure_next(self, rule: dict, transcript: dict | None, replacing: bool,
+                      now: datetime) -> str | None:
+        """Next check after a failure: the rule's delay, inside the recheck window if any."""
+        if rule["gave_up"]:
+            return None
+        if transcript is not None and not replacing:
+            anchor = _parse_utc(transcript.get("collected_at")) or now
+            return _window(now, rule["delay"], anchor, CAPTION_DAYS)
+        return _utc_stamp(now + rule["delay"])
+
+    def _next_check(self, status: str, outcome: dict, transcript: dict | None, recheck: bool,
+                    replacing: bool, uncaptioned: datetime | None,
+                    now: datetime) -> str | None:
+        """Next check for an outcome that is not a failure."""
+        anchor = now
+        if outcome["collected_at"] is not None:
+            anchor = outcome["collected_at"]
+        elif recheck:
+            anchor = _parse_utc(transcript.get("collected_at")) or now
         if status == "complete":
-            if outcome["new"]:
-                self.report["complete"].append(vid)
-            return
-        self.report[_REPORT_KEYS[status]].append(vid)
-        if status in ("missing_file", "failed") and failures == STUCK_FAILURES:
+            return _window(now, COMPLETE_DELAY, anchor, CAPTION_DAYS)
+        if status == "partial":
+            if recheck and not replacing:
+                return _window(now, timedelta(0), anchor, CAPTION_DAYS)
+            return _utc_stamp(now)
+        if status == "unfinished":
+            delay = _RECHECK_DELAY["unfinished"]
+            if recheck and not replacing:
+                return _window(now, delay, anchor, CAPTION_DAYS)
+            return _utc_stamp(now + delay)
+        delay = _RECHECK_DELAY["no_captions"]
+        if recheck:
+            if replacing:
+                return _utc_stamp(now + delay)
+            return _window(now, delay, anchor, CAPTION_DAYS)
+        if uncaptioned is not None and now - uncaptioned >= timedelta(days=NO_CAPTIONS_DAYS):
+            return None
+        return _utc_stamp(now + delay)
+
+    def _uncaptioned_after(self, status: str, state: dict | None,
+                           now: datetime) -> datetime | None:
+        """The unbroken no-captions streak: set, kept or cleared by this outcome."""
+        previous = self._state_stamp(state, "uncaptioned_since")
+        if status == "no_captions":
+            return previous or now
+        if status in ("complete", "unfinished"):
+            return None
+        if self.reached:  # a partial or failed attempt that got to the caption files
+            return None
+        return previous
+
+    def _replacing_after(self, outcome: dict, recheck: bool) -> bool:
+        """Whether a replacement is still pending after this outcome."""
+        if outcome["rejected"] is not None:
+            return False
+        if not recheck or outcome["new"] or outcome["status"] == "complete":
+            return False
+        if self.found_replacing is not None:
+            return self.found_replacing
+        return self.previous_replacing
+
+    def _report(self, vid: str, status: str, outcome: dict, failures: int,
+                gave_up: bool) -> None:
+        if not outcome["repeat"]:
+            if outcome["kept"]:
+                self.report["kept"].append(vid)
+            elif status == "complete":
+                if outcome["new"]:
+                    self.report["complete"].append(vid)
+            else:
+                self.report[_REPORT_KEYS[status]].append(vid)
+        if status in _FAILURE_STATUSES and failures == STUCK_FAILURES:
             self.report["stuck"].append(vid)
+        if gave_up:
+            self.report["gave_up"].append(vid)
 
 
 @contextlib.contextmanager
@@ -1121,6 +1500,7 @@ def collect(log_path: Path | str, out: Path | str, now: datetime | None = None,
     try:
         with _lock(out_path):
             collector = _Collector(Path(log_path), out_path, now, fetch, sleep, clock, budget_seconds)
-            return collector.run(vids)
+            collector.run(vids)
+            return collector.alerts(vids)
     except _LockBusy:
         return {"busy": True}
