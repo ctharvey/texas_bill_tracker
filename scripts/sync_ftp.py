@@ -27,6 +27,7 @@ from atlas.sync.snapshot import (
 )
 from atlas.sync.schedule import sync_schedule
 from atlas.sync.recordings import sync_recordings
+from atlas.sync.transcripts import CAPTIONS_DIR, publish_transcripts, published_vids
 from atlas.sync.app_snapshot import APP_NAME, write_app_snapshot
 from atlas.sync.snapshot import PARSER_VERSION  # noqa: F401  # read as sync_ftp.PARSER_VERSION (test_sync_parser_version)
 
@@ -46,6 +47,8 @@ def main() -> int:
     parser.add_argument('--history-dir',type=Path,default=None)
     parser.add_argument('--documents-dir',type=Path,default=None)
     parser.add_argument('--max-docs',type=int,default=200)
+    parser.add_argument('--captions-dir',type=Path,default=CAPTIONS_DIR,
+                        help='private caption worker folder holding one finished transcript per video')
     parser.add_argument('--failures-file',type=Path,default=None,
                         help='Write the secondary stages that failed here, one per line (the unit fails on a non-empty file '
                              'after building feeds); the snapshot itself is still written')
@@ -143,9 +146,25 @@ def main() -> int:
             except Exception as exc:  # Recording links are secondary; never fail a written snapshot.
                 print(f"recordings: {exc}",file=sys.stderr)
                 failures.append(f"recordings: {exc}")
+            transcript_vids=set()
+            try:  # Transcript pages are secondary; never fail a written snapshot.
+                transcript_counts=publish_transcripts(today_path.parent/'hearings'/'90R.json',
+                                                      args.captions_dir,today_path.parent/'transcripts')
+                print(json.dumps({'transcripts':{name:value for name,value in transcript_counts.items()
+                                                 if name!='vids'}},indent=2))
+                if transcript_counts['invalid']:
+                    failures.append(f"transcripts: {transcript_counts['invalid']} invalid")
+                transcript_vids=set(transcript_counts.get('vids') or ())
+            except Exception as exc:  # The published index still says what is online.
+                print(f"transcripts: {exc}",file=sys.stderr)
+                failures.append(f"transcripts: {exc}")
+                transcript_vids=published_vids(today_path.parent/'transcripts')
+            # Passed only when something is published: otherwise the call is exactly what it was before.
+            transcript_arg={'transcripts':transcript_vids} if transcript_vids else {}
             try:  # The hearing schedule is secondary; never fail a written snapshot.
                 schedule_counts=sync_schedule(snapshot['bills'],histories,today_path,
-                                              today_path.parent/'hearings'/'90R.json')
+                                              today_path.parent/'hearings'/'90R.json',
+                                              **transcript_arg)
                 print(json.dumps({'schedule':{
                     'hearings':len(schedule_counts['hearings']),'meetings':len(schedule_counts['meetings']),
                     'calendars':len(schedule_counts['calendars']),'placements':len(schedule_counts['placements']),

@@ -101,6 +101,20 @@ cached at the edge for an hour (table above), with no rewrite or purge: the gate
 (`scripts/law_on_demand.py`, noindex except the search codes' sections; 404 for keys not in the law copy), else, when the sync service is down, the app. Transform rules also serve `/.well-known/api-catalog`, `/openapi.json`, `/auth.md` and `/.well-known/agent-skills/*` (the Agent Skills index and SKILL.md files, `live/agent-skills/`) from `live/`. A WAF rule
 blocks `/wp-*`, `.php`, `/.env` and `/.git` probes.
 
+## Hearing transcripts
+
+The transcript pages (`/transcripts`, `/transcript/<vid>`) ship switched off: `PUBLIC = False` in
+`scripts/atlas/sync/transcripts.py`. Launch in this order:
+
+1. Check the accuracy of the captions the job has collected under `/var/lib/texas-bill-captions`.
+2. Get the owner's yes.
+3. Add the gateway routes for `/transcripts` and `/transcript/<vid>` in cth.hosting (`09-billatlas.org.caddy`).
+4. Then set `PUBLIC = True` in `scripts/atlas/sync/transcripts.py`. The next data run publishes the pages and the index.
+
+Switching it back off (`PUBLIC = False`) removes the published files at the next data run: the index first, then every
+page. They can stay cached at the CDN edge for a few minutes, because `/live/` is cached for 5 minutes (see the
+Cloudflare table above).
+
 ## Daily check
 
 `python -X utf8 scripts/daily_check.py` sweeps the public systems. Run it once a day, and after a push once the Tests run

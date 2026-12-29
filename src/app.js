@@ -25,6 +25,8 @@ import {loadStatutes, statuteMarkup} from './features/statutes/view.js';
 import {lawsMarkup, lawCodeMarkup, lawCodeTitle} from './features/lawcodes/view.js';
 import {articlesMarkup, articleMarkup, articleTitle, currentArticle} from './features/articles/view.js';
 import {guideMarkup, guideTitle, currentGuide} from './features/guides/view.js';
+import {transcriptsMarkup, transcriptMarkup, currentTranscript, afterTranscriptMarkup, setTranscriptQuery, clearTranscriptSearch, showTranscriptContext, noteTranscriptView} from './features/transcripts/view.js';
+import {transcriptTitle} from './features/transcripts/model.js';
 import {stageFiles} from './features/stages/view.js';
 import {priorityMarkup} from './features/priority/view.js';
 import {billsIndexMarkup, rangeMarkup, rangeTitle} from './features/ranges/view.js';
@@ -298,7 +300,7 @@ function setNavOpen(open){
   const more=$('#nav-more');more.setAttribute('aria-expanded',String(open));more.querySelector('.nav-more-label').textContent=open?'Close':'More';
 }
 // push=true adds a history entry (opening a bill page), so the browser's Back returns to the page before it.
-const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',districts:'Districts',district:'District',week:'Week',articles:'Articles',article:'Article',guide:'Guide'};
+const PAGE_NAMES={home:'Home',all:'Bill explorer',watchlist:'Watchlist',following:'Following',today:'Today',local:'Near you',member:'Legislator',agency:'Agency',topic:'Topic',statute:'Section of law',laws:'Texas law',lawcode:'Texas code',agencies:'Agency index',review:'Review progress',method:'How it works',saving:'Saving your info',export:'Export your saved info',data:'Data & imports',priority:'Priority bills',bills:'Bills by number',billrange:'Bills by number',counties:'Counties',county:'County',districts:'Districts',district:'District',week:'Week',articles:'Articles',article:'Article',guide:'Guide',transcripts:'Hearing transcripts',transcript:'Hearing transcript'};
 // The tab title names the page (and the bill or member), so history, tabs and screen readers can tell views apart.
 function namedHeading(view){
   if(view==='member'){const m=memberByCode(state.roster,state.memberCode);return m?esc(memberTitle(m)):null}
@@ -311,6 +313,7 @@ function namedHeading(view){
   if(view==='week'){const t=weekTitle();return t?esc(t):null}
   if(view==='article'){const t=articleTitle();return t?esc(t):null}
   if(view==='guide')return esc(guideTitle());
+  if(view==='transcript'){const d=currentTranscript();return esc(d?transcriptTitle(d):'Hearing transcript')}
   return null;
 }
 // The subtitle names what a law page shows (a section, a chapter or article, the Constitution); null keeps the view's.
@@ -355,6 +358,8 @@ function pageHead(view){
   if(article)return articleHead(article.title,article.summary);
   const guide=view==='guide'?currentGuide():null;
   if(guide)return articleHead(guide.title,guide.summary);
+  if(view==='transcripts')return {title:'Hearing transcripts',description:null};
+  if(view==='transcript'){const d=currentTranscript();return {title:d?transcriptTitle(d):'Hearing transcript',description:null}}
   if(['today','method','saving','data','priority','articles'].includes(view))return headingHead(routeForView(view)?.title||viewHeading(view)[0]);
   return {title:PAGE_NAMES[view]||'Bill explorer',description:null};
 }
@@ -363,6 +368,7 @@ let viewReady=false;  // Set after the first view is drawn; the first load keeps
 function setView(view,push=false,{focus=true}={}){
   switchFilters(view);
   state.view=view;
+  noteTranscriptView(view);
   if(view!=='bill')state.openBill=null;
   setNavOpen(false);
   preview.id=null;
@@ -470,6 +476,8 @@ function registerViews(){
   registerView('articles',{heading:['Articles.','Short, plain-language write-ups of bills, each linked to the bills it covers.'],render:articlesMarkup});
   registerView('article',{heading:['One article.','A plain-language write-up of a bill, linked to the bill and its authors.'],render:articleMarkup});
   registerView('guide',{heading:['One guide.','Every bill on one issue in this snapshot, grouped by what it would do.'],render:()=>guideMarkup()});
+  registerView('transcripts',{heading:['Hearing transcripts.','Senate committee hearing transcripts from the 90th Legislature.'],render:transcriptsMarkup});
+  registerView('transcript',{heading:['Hearing transcript.','Searchable text timed to the Senate recording.'],render:transcriptMarkup,after:afterTranscriptMarkup});
   registerView('review',{heading:['Full-text review.','Which bills Luna has read in full, which it is working on, and what is still waiting.'],render:reviewMarkup});
   registerView('method',{heading:ABOUT_HEADINGS.method,render:methodMarkup});
   registerView('saving',{heading:ABOUT_HEADINGS.saving,render:()=>savingMarkup({linked:sync.linked,syncAvailable:runtime.syncAvailable})});
@@ -574,7 +582,11 @@ function registerClicks(){
   clickOn('topic','[data-topic]',topic=>{state.topic=topic.dataset.topic;state.visibleCount=30;renderContent()});
   clickOn('agency-show-all','#agency-show-all',btn=>{const list=$('#agency-list'),all=list.dataset.all!=='1';list.dataset.all=all?'1':'';btn.setAttribute('aria-expanded',String(all));btn.textContent=all?'Show only agencies with bills':`Show all ${list.children.length}`;filterAgencyCards($('#agency-find').value)});
   clickOn('agency-pick','[data-agency-pick]',pick=>{switchFilters('all');state.agency=pick.dataset.agencyPick;state.visibleCount=30;state.view='all';goTo('all');setView('all')});
-  clickOn('clear-filter','[data-clear-filter]',chip=>clearFilter(chip.dataset.clearFilter));
+  clickOn('clear-filter','[data-clear-filter],[data-transcript-clear],[data-transcript-context]',el=>{
+    if(el.hasAttribute('data-transcript-clear')){clearTranscriptSearch();return}
+    if(el.hasAttribute('data-transcript-context')){showTranscriptContext(Number(el.dataset.transcriptContext));return}
+    clearFilter(el.dataset.clearFilter);
+  });
   clickOn('clear-filters','#clear-filters,[data-clear-all]',()=>{Object.assign(state,{query:'',topic:'',area:'',agency:'',chamber:'',party:'',stage:'',action:'',outlook:'',sort:'newest',onlyWatch:false,companion:false,visibleCount:30});renderContent()});
   clickOn('watch-filter','#watch-filter',()=>{state.onlyWatch=!state.onlyWatch;state.visibleCount=30;renderContent()});
   clickOn('companion-filter','#companion-filter',()=>{state.companion=!state.companion;state.visibleCount=30;renderContent()});
@@ -602,6 +614,7 @@ function registerClicks(){
 const CARD_CONTROLS='a,button,input,select,textarea,label,summary,[data-topic],[data-today-topic],[data-open],[data-watch],[data-watch-group]';
 
 function handleInput(e){
+  if(e.target.id==='transcript-search'){setTranscriptQuery(e.target.value);return}
   if(e.target.id==='agency-find'){filterAgencyCards(e.target.value);return}
   if(e.target.id==='review-lookup'){$('#review-lookup-result').innerHTML=reviewLookupHtml(e.target.value);return}
   if(e.target.id==='bill-search'){state.query=e.target.value.slice(0,200);state.visibleCount=30;renderResults()}

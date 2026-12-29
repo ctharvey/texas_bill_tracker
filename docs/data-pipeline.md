@@ -73,8 +73,25 @@ between files without reinstalling units. A push that changes a job's code or in
   prints both kinds. An archive page with no recordings is fine until one has been matched, then it is a failed read. The data
   run fetches no video, audio or player page. A failed read keeps the stored links; a day of failures is reported as a failed stage. The
   schedule then writes the last seven days' hearings with recordings to `today.json` as `recent`, which Today shows
-  as "Recent Senate hearings". House hearings have no links yet. Captions are read by a separate job
+  as "Recent Senate hearings". House hearings have no links yet. A recording whose transcript page is published gets a
+  "Transcript" link beside its Watch or Listen link. Captions are collected by the separate captions job
   ([below](#senate-captions-texas-bill-captions)).
+
+- **Transcripts** (`scripts/atlas/sync/transcripts.py`): right after the recordings stage and before the schedule, the
+  run publishes the finished transcripts the captions job keeps under `--captions-dir` (default
+  `/var/lib/texas-bill-captions`) as `live/transcripts/<vid>.json` and `live/transcripts/index.json` (shapes in
+  [data-model.md](data-model.md#other-live-files)). Only recordings attached to a Senate meeting in the hearing log
+  are published; one with no finished `transcript.json` is skipped. Caption cues become paragraphs, and a page is
+  rewritten only when its content changes. What stays and what goes: an existing page is kept when its private
+  transcript is missing, incomplete or invalid (the run prints the recording and the reason, counts it as `invalid`
+  and adds a `transcripts: N invalid` failure line, while the page already published stays up); a page whose recording
+  has left the hearing log is deleted; and the index lists only pages whose file is still in the published shape. The
+  launch switch is `PUBLIC = False` at the top of the module: while it is off the stage deletes
+  `live/transcripts/index.json` first, then every `<vid>.json` page, and nothing is published, so the hourly run keeps
+  the folder empty after the first. With the switch on, an unreadable hearing log or captions folder changes
+  nothing: the stage reports as a failed line and leaves the published files as they were. No transcript failure stops
+  the snapshot or the later schedule stage; the stage never fails the snapshot. The vids it publishes are handed to
+  the schedule, which marks those videos `transcript: true` in `today.json` (see above), so Today links to the pages.
 
 `build_feeds.py` then builds from the snapshot, Luna's tags and the roster:
 

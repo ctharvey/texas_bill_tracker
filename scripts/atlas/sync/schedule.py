@@ -7,7 +7,7 @@ also kept, so recordings and transcripts can be attached to a meeting id later.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -454,8 +454,13 @@ def build_today(meetings: list[dict], bill_rows: list[dict], previous_posted: di
     return result
 
 
-def _recent_videos(meeting_ids: list[str], log_meetings: dict) -> list[dict]:
-    """Videos of the given meetings in order, unique by vid, dropping malformed entries."""
+def _recent_videos(meeting_ids: list[str], log_meetings: dict,
+                   transcripts: Collection[str] = frozenset()) -> list[dict]:
+    """Videos of the given meetings in order, unique by vid, dropping malformed entries.
+
+    A video whose vid is among the published transcripts is a copy carrying "transcript": True, so
+    the log's own dicts are never changed; the other videos carry no such key.
+    """
     videos = []
     seen = set()
     for meeting_id in meeting_ids:
@@ -470,11 +475,12 @@ def _recent_videos(meeting_ids: list[str], log_meetings: dict) -> list[dict]:
             if not isinstance(vid, str) or not _RECORDING_VID.fullmatch(vid) or vid in seen:
                 continue
             seen.add(vid)
-            videos.append(video)
+            videos.append(dict(video, transcript=True) if vid in transcripts else dict(video))
     return videos
 
 
-def recent_hearings(log_meetings: dict, bills: list[dict], histories: dict, today: str) -> list[dict]:
+def recent_hearings(log_meetings: dict, bills: list[dict], histories: dict, today: str,
+                    transcripts: Collection[str] = frozenset()) -> list[dict]:
     """Senate hearing groups of the last week that have at least one recording."""
     today_day = _iso_day(today)
     if not today_day:
@@ -494,7 +500,8 @@ def recent_hearings(log_meetings: dict, bills: list[dict], histories: dict, toda
                  if row["chamber"] == "Senate" and row["date"] <= today_day]
     recent = []
     for group in build_today(entries, bill_rows, {}, today_day):
-        videos = _recent_videos([meeting["id"] for meeting in group["meetings"]], meetings)
+        videos = _recent_videos([meeting["id"] for meeting in group["meetings"]], meetings,
+                                transcripts)
         if not videos:
             continue
         recent.append({
@@ -657,8 +664,12 @@ def _update_log(log_path: Path, meetings: list[dict], feed_success: dict[str, bo
 
 def sync_schedule(bills: list[dict], histories: dict, path: Path | str, log_path: Path | str,
                   now: datetime | None = None, fetch: Callable[[str], bytes] = fetch_feed,
-                  pause: Callable[[float], None] = time.sleep) -> dict:
-    """Fetch the four feeds, rewrite today.json, update the permanent hearing log, and return the counts."""
+                  pause: Callable[[float], None] = time.sleep,
+                  transcripts: Collection[str] = frozenset()) -> dict:
+    """Fetch the four feeds, rewrite today.json, update the permanent hearing log, and return the counts.
+
+    Videos of the recent hearings whose vid is in transcripts are marked in today.json.
+    """
     moment = _utc_moment(now)
     generated = _utc_stamp(moment)
     today = moment.astimezone(CHICAGO).date()
@@ -704,7 +715,8 @@ def sync_schedule(bills: list[dict], histories: dict, path: Path | str, log_path
     hearings = build_today(meetings, bill_rows, _previous_posted(previous), today_text)
     try:
         log = _load_log(log_path)
-        recent = recent_hearings(log["meetings"], bills, histories, today_text)
+        recent = recent_hearings(log["meetings"], bills, histories, today_text,
+                                 transcripts=transcripts)
     except Exception as exc:
         print(f"schedule recent: {exc}", file=sys.stderr)
         recent = []

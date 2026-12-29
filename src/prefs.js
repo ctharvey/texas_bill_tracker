@@ -4,6 +4,7 @@ import {RANGE_KEY, rangePath} from './core/ranges.js';
 import {COUNTY_SLUG} from './core/counties.js';
 import {parseDistrict, districtPath} from './core/districts.js';
 import {isWeek, weekPath} from './core/weeks.js';
+import {isVid} from './core/transcripts.js';
 export const FILTER_DEFAULTS = {query: '', topic: '', area: '', agency: '', chamber: '', party: '', stage: '', action: '', outlook: '', sort: 'newest', onlyWatch: false, companion: false};
 const FILTER_NAMES = Object.keys(FILTER_DEFAULTS);
 // On-or-off filters: true or false when remembered, 1 or 0 in an address.
@@ -27,7 +28,7 @@ const RENAMED = {outlook: {'Not rated': 'No hearing yet'}};
 const SORT_NAME = /^[a-z]{1,20}$/;
 const usable = (name, value) => name !== 'sort' || SORT_NAME.test(value);
 const current = (name, value) => Object.hasOwn(RENAMED, name) && Object.hasOwn(RENAMED[name], value) ? RENAMED[name][value] : value;
-export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district', 'week', 'articles', 'article', 'guide'];
+export const VIEWS = ['home', 'all', 'watchlist', 'following', 'today', 'local', 'member', 'agency', 'topic', 'statute', 'laws', 'lawcode', 'bill', 'agencies', 'review', 'method', 'saving', 'export', 'data', 'priority', 'bills', 'billrange', 'counties', 'county', 'districts', 'district', 'week', 'articles', 'article', 'guide', 'transcript', 'transcripts'];
 const LAW_CODE = /^[A-Z]{2}$/;
 const LAW_SECTION = /^\d+[A-Z]?(?:\.\d+[A-Z]?)+$/;  // The statute index's section numbers (build_feeds.SECTION_NUM).
 const LAW_CHAPTER = /^\d+[A-Z]?$/;  // A chapter: a section number before its first dot ("46", "12A").
@@ -109,7 +110,8 @@ export function parseHash(hash) {
     district: view === 'district' && parseDistrict(district) ? district : null,
     week: view === 'week' && isWeek(params.get('week')) ? params.get('week') : null,
     article: view === 'article' && ARTICLE_SLUG.test(topic) ? topic : null,
-    guide: view === 'guide' && GUIDE_SLUG.test(topic) ? topic : null};
+    guide: view === 'guide' && GUIDE_SLUG.test(topic) ? topic : null,
+    transcript: view === 'transcript' && isVid(String(params.get('transcript') || '').trim()) ? String(params.get('transcript')).trim() : null};
 }
 
 // The filters of the views that keep them in the address, defaults left out.
@@ -135,7 +137,7 @@ function contextParts(view, {list = null, bill = null, sync = null} = {}) {
 }
 
 // `sync` is only ever a view-only key; edit keys are never written into the address bar.
-export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null, week = null, article = null, guide = null} = {}) {
+export function buildHash(view, filters, {list = null, bill = null, sync = null, member = null, statute = null, agency = null, topic = null, lawCode = null, scope = null, range = null, county = null, district = null, week = null, article = null, guide = null, transcript = null} = {}) {
   const parts = [...filterParts(view, filters), ...scopePart(view, scope)];
   if (view === 'billrange' && RANGE_KEY.test(range || '')) parts.push(`type=${range.split('-')[0]}`, `start=${range.split('-')[1]}`);
   if (view === 'county' && COUNTY_SLUG.test(county || '')) parts.push(`county=${county}`);
@@ -148,6 +150,7 @@ export function buildHash(view, filters, {list = null, bill = null, sync = null,
   if (view === 'week' && isWeek(week)) parts.push(`week=${week}`);
   if (view === 'article' && ARTICLE_SLUG.test(article || '')) parts.push(`slug=${article}`);
   if (view === 'guide' && GUIDE_SLUG.test(guide || '')) parts.push(`slug=${guide}`);
+  if (view === 'transcript' && isVid(transcript)) parts.push(`transcript=${transcript}`);
   const [law, sec] = String(statute || '').split(' ');
   const chapter = view === 'statute' && LAW_CODE.test(law || '') && validChapter(law, sec || '') && sec.length <= 8;
   if (chapter) parts.push(`law=${law}`, `ch=${sec}`);
@@ -173,6 +176,7 @@ const DISTRICT_PATH = /^\/district\/(house|senate)\/([1-9]\d{0,2})\/?$/i;  // /d
 const WEEK_PATH = /^\/week\/(20\d{2}-\d{2}-\d{2})\/?$/;  // /week/2027-01-11 (#65).
 const ARTICLE_PATH = /^\/articles\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;  // One article; /articles itself is a fixed route.
 const GUIDE_PATH = /^\/guide\/([A-Za-z0-9][A-Za-z0-9-]{0,79})\/?$/;  // One guide; there is no /guide page.
+const TRANSCRIPT_PATH = /^\/transcript\/([^/]+)\/?$/;  // /transcript/<vid>; a bad vid stays the transcript view, not found.
 const CONTEXT = new Set(['list', 'bill', 'sync']);
 
 // The fragment's list, bill and sync on a path address; anything else in it is ignored (the path decides the view).
@@ -184,7 +188,7 @@ function contextFrom(hash) {
 // Whether a same-site path is one of the app's own views (opened in place), not a file such as /live/feeds/HB1.xml.
 export function isAppPath(pathname) {
   const path = String(pathname || '');
-  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH, WEEK_PATH, ARTICLE_PATH, GUIDE_PATH].some(re => re.test(path));
+  return Boolean(routeForPath(path)) || [BILL_PATH, LAW_PATH, CN_PATH, CHAPTER_PATH, CODE_PATH, MEMBER_PATH, AGENCY_PATH, TOPIC_PATH, RANGE_PATH, COUNTY_PATH, DISTRICT_PATH, WEEK_PATH, ARTICLE_PATH, GUIDE_PATH, TRANSCRIPT_PATH].some(re => re.test(path));
 }
 
 export function parseLocation(pathname, hash, search = '') {
@@ -212,6 +216,8 @@ export function parseLocation(pathname, hash, search = '') {
   if ((m = WEEK_PATH.exec(path))) return at('week', [`week=${m[1]}`]);
   if ((m = ARTICLE_PATH.exec(path))) return keyed(at('article', [`slug=${m[1].toLowerCase()}`]), p => p.article);
   if ((m = GUIDE_PATH.exec(path))) return keyed(at('guide', [`slug=${m[1].toLowerCase()}`]), p => p.guide);
+  // A vid that names no recording stays the transcript view, which says it is not found (noindex).
+  if ((m = TRANSCRIPT_PATH.exec(path))) return at('transcript', [`transcript=${encodeURIComponent(m[1])}`]);
   const route = routeForPath(path);
   const raw = String(hash || '').replace(/^#/, '');
   // A fragment naming a view is an old link (#today, #all?topic=Water, #?query=x), wherever it lands: pasted on /explorer
@@ -277,6 +283,7 @@ export function buildUrl(view, filters, options = {}) {
   if (view === 'week' && isWeek(options.week)) return `${weekPath(options.week)}${fragment}`;
   if (view === 'article' && ARTICLE_SLUG.test(options.article || '')) return `/articles/${options.article}${fragment}`;
   if (view === 'guide' && GUIDE_SLUG.test(options.guide || '')) return `/guide/${options.guide}${fragment}`;
+  if (view === 'transcript' && isVid(options.transcript)) return `/transcript/${options.transcript}${fragment}`;
   const route = routeForView(view);
   // A keyed view without its key keeps the old form, which opens the explorer.
   if (!route?.path) return `/${buildHash(view, filters, options)}`;
