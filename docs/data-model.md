@@ -62,6 +62,19 @@ Highlight positions use a plain projection of each paragraph (heading marker, `<
 removed; offsets in code points; paragraph 0 is the title). The same projection is computed in `sync_ftp.py`,
 `review_pipeline.py` and `src/review.js`; keep them in step.
 
+## Private caption files (`/var/lib/texas-bill-captions/`)
+
+Written by the captions job, never served. `<vid>` is the Senate recording number.
+
+| Path | Format |
+|---|---|
+| `<vid>/transcript.json` | `texas-bill-captions-v1`: `vid`, `source` (id of the caption list it was built from), `master`, `originals`, `collected_at`, `files`, `duration_ms`, `timing`, `offset_ms`, `cues` `[{t, end, text}]` in milliseconds of video time. Its presence is the only proof that a transcript is complete |
+| `<vid>/captions-<source>.tar.gz` | The caption list and files exactly as received; one per version collected, never deleted. If the same list later has different files, the earlier archive is kept as `captions-<source>-<hash>.tar.gz` |
+| `<vid>/parts-<source>/` | Files fetched so far for an unfinished collection |
+| `<vid>/state.json` | Last result (`status`, `note`, `have`, `files`, `first_checked`, `checked_at`) and `next_check` (null: no more checks). `failures` in a row and `failing_since`; `uncaptioned_since`, when it was first seen without captions; `replacing`, true while a changed caption list is being collected; `rejected`, the id of a list that was empty or too short to replace the transcript |
+| `run.json`, `lock` | The 24-hour block, when there is one; the one-run-at-a-time lock |
+| `alerts.json` | `last_alert` and the `pending` notices for the next one |
+
 ## What the browser keeps
 
 Saved data lives in `localStorage` (`src/core/storage.js`) and leaves the browser only through a sync link the

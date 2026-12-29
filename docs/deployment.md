@@ -13,6 +13,7 @@ filters and sync keys live in browser storage tied to the address they were save
 | `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/releases/<commit>` | Immutable frontend release. `current` selects the release. |
 | `texas_bill_tracker` | `/var/www/html/texas-bill-atlas/live` | Generated public bills, law pages, feeds, caselaw, agent edition and share pages. Each release links to this directory. |
 | `texas_bill_tracker` | `/var/lib/texas-bill-atlas` | Private runtime state: the deployer's repository mirror, refresh markers, caselaw bundles and sync SQLite data. Restricted to the service account. |
+| `texas_bill_tracker` | `/var/lib/texas-bill-captions` | Senate hearing captions and transcripts, private. Made by systemd for the service account. |
 | `texas_bill_tracker` | `/usr/local/lib/texas-bill-atlas` | The installed deployer and `refresh_jobs.sh` (see below). |
 | `texas_bill_tracker` | `/srv/sites/texas-bill-atlas/sync` | Sync container deployment (`texas-bill-sync`). See [the sync runbook](../deploy/sync/README.md). |
 | `cth.hosting` | `gateway/sites.d/07*` and `08*` | Gateway routes for `bills.ctharvey.me` and its agent hostname. `09*` and `10*` own the `billatlas.org` equivalents. |
@@ -52,7 +53,7 @@ install -m 644 scripts/texas-bill-*.service scripts/texas-bill-*.timer scripts/t
 systemctl daemon-reload
 systemctl enable --now texas-bill-atlas.timer texas-bill-refresh.path
 systemctl enable --now texas-bill-data.timer texas-bill-members.timer texas-bill-og.timer texas-bill-agent.timer
-systemctl enable --now texas-bill-law.timer
+systemctl enable --now texas-bill-law.timer texas-bill-captions.timer
 ```
 
 Before enabling the jobs:
@@ -64,6 +65,9 @@ Before enabling the jobs:
 - `texas-bill-stale.service` (run every 30 minutes by `texas-bill-stale.timer`) checks the live files and timers and
   reads `ALERT_WEBHOOK_URL` from the same optional `/etc/texas-bill-alert.env`. Install `scripts/stale_check.py` to
   `/usr/local/lib/texas-bill-atlas/` and run `systemctl enable --now texas-bill-stale.timer`.
+- `texas-bill-captions` needs no setup; systemd makes its private folder. On a server that already runs the stale check,
+  enable `texas-bill-captions.timer` and let it run once (at :25) before installing the new `stale_check.py`, which
+  alerts while that timer is off or has never run.
 - The review worker has its own setup; see [review-pipeline.md](review-pipeline.md#server-setup).
 - The sync service runs in a container; see [deploy/sync/README.md](../deploy/sync/README.md).
 

@@ -50,6 +50,7 @@ TIMERS = {
     "texas-bill-law.timer": 8 * 24.0,
     "texas-bill-agent.timer": 2.5,
     "texas-bill-og.timer": 2.5,
+    "texas-bill-captions.timer": 2.5,
     "texas-bill-atlas-sync-backup.timer": 30.0,  # installed from deploy/sync/backup
 }
 

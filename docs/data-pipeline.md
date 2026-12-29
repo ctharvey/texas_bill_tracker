@@ -9,6 +9,7 @@ least 1,000 bills; a timeout on `bills-app.json` goes straight to the bundled co
 |---|---|---|---|
 | `texas-bill-data` | hourly at :17 | `sync_ftp.py`, then `build_feeds.py`, then a Cloudflare purge | most of `live/` (below) |
 | `texas-bill-review` | 2 min after the last run, :35 backstop | `review_pipeline.py` | `live/luna/` (see [review-pipeline.md](review-pipeline.md)) |
+| `texas-bill-captions` | hourly at :25 | `fetch_captions.py` | private `/var/lib/texas-bill-captions/` (nothing in `live/`) |
 | `texas-bill-og` | hourly at :40 | `build_og.mjs` in a network-less container | `live/og/<ID>.png`, `rendered.json` |
 | `texas-bill-agent` | hourly at :50 | `build_agent.mjs` in a network-less container | `live/agent/` (agent.billatlas.org) |
 | `texas-bill-members` | daily at 09:47 | `sync_members.py` | `live/members.json` |
@@ -69,10 +70,11 @@ between files without reinstalling units. A push that changes a job's code or in
   Senate meeting from the last 14 days. It matches recordings to logged meetings by date and committee and stores the
   video ids in the log (`videos`). Floor sessions, press conferences and joint hearings are ignored. A recording with no
   listed meeting is not linked. One whose committee has two notices that day goes on both, marked `shared`. The run
-  prints both kinds. An archive page with no recordings is fine until one has been matched, then it is a failed read. No video, audio or
-  player page is fetched. A failed read keeps the stored links; a day of failures is reported as a failed stage. The
+  prints both kinds. An archive page with no recordings is fine until one has been matched, then it is a failed read. The data
+  run fetches no video, audio or player page. A failed read keeps the stored links; a day of failures is reported as a failed stage. The
   schedule then writes the last seven days' hearings with recordings to `today.json` as `recent`, which Today shows
-  as "Recent Senate hearings". House hearings have no links yet.
+  as "Recent Senate hearings". House hearings have no links yet. Captions are read by a separate job
+  ([below](#senate-captions-texas-bill-captions)).
 
 `build_feeds.py` then builds from the snapshot, Luna's tags and the roster:
 
@@ -151,6 +153,43 @@ dozen paths; a run that changed nothing sends no request. A failed purge keeps t
 purges both runs' changes,
 and sets `pending_since`; `daily_check.py` warns while a purge is pending and fails after 2 hours. Without a usable
 state file it purges every prefix.
+
+## Senate captions (`texas-bill-captions`)
+
+`fetch_captions.py` (`atlas/sync/captions.py`) reads the recordings matched in the hearing log, newest first, and
+collects the Senate's own English captions for each. It reads the player page on senate.texas.gov, then the caption
+list and caption files on the Senate's video host. It never fetches video or audio, and publishes nothing.
+
+- **Pace**: one request a second, at most 50 minutes a run. A two to seven hour hearing is about 1,200 to 4,000 small
+  files, so a long one takes more than one run; files already fetched are kept. A list of more than 12,000 files (about
+  20 hours) is not accepted.
+- **Order**: recordings that are not failing come first, newest first; then failing ones, longest unchecked first. So
+  one recording's trouble does not keep the others from being tried.
+- **Complete or nothing**: `transcript.json` is written only after the finished caption list and every file on it have
+  been read and joined. Phrases the Senate splits across two files are joined again. A list that has not ended, or
+  that changes while it is read, is checked again in 3 hours.
+- **Rechecks**: a finished recording is checked daily for 14 days. If the caption list changed, it is collected again
+  and replaces the old transcript only when complete. New captions that are empty, or have less than 80% of the old
+  text, are archived but do not replace it ("kept"). Archives are never deleted. A file replaced under the same name
+  with the list unchanged is not noticed.
+- **No captions**: a recording without captions is checked daily until it has had none for 7 days.
+- **Refusals**: a 429, or a 403 that is not the video host's "no such file" reply, stops all requests for 24 hours
+  (`run.json`) and alerts. The recording that was refused waits 48 hours, so the next run starts with another one. The
+  video host answers 403 with `<Code>AccessDenied</Code>` for a file that does not exist; that is an ordinary failure
+  of the one recording.
+- **Failures**: a failed recording is tried again after 6, 12, 24, then every 48 hours; one with a missing caption file
+  after 24 hours. It is given up only after at least 5 failures in a row over at least 14 days; fetching any new file
+  starts the count again. Three failed recordings in a row stop the run, not counting ones whose captions are not
+  there yet.
+- **Alerts**: the job exits 1, which alerts, at most once in 24 hours for a run stopped by failures, a recording that
+  failed 4 times in a row, was given up or kept its older transcript, or an unexpected error. News in between waits in
+  `alerts.json` for the next alert, except a stopped run, which is only in the log. A new refusal always alerts. A
+  problem on the server itself (an unwritable folder, an unreadable hearing log) exits 1 every run.
+
+To collect one recording by hand, on the server and as the service account so the job can still write the files:
+`sudo -u texas-bill-atlas python3 scripts/fetch_captions.py --out /var/lib/texas-bill-captions --vid <id>`, from the
+code of the deployed commit. This ignores the waiting times, including for a recording that was given up, but not a
+24-hour block. A push that changes this job's code does not start it; the next hourly run uses the new code.
 
 ## Other jobs
 
