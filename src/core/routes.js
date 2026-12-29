@@ -17,6 +17,7 @@ export const ROUTES = [
   {view: 'districts', path: '/districts', indexable: true, title: 'Texas House and Senate districts: who represents each', description: 'Every Texas House and Senate district, who represents it in the 90th Legislature, and the bills they filed.'},
   {view: 'counties', path: '/counties', indexable: true, description: 'Every Texas county, the bills in the 90th Legislature that name it or reach it by population, and its legislators.'},
   {view: 'articles', path: '/articles', indexable: true, description: 'Short, plain-language articles on Texas bills in the 90th Legislature, each linked to the bills it covers.'},
+  {view: 'transcripts', path: '/transcripts', indexable: false, description: 'Senate committee hearing transcripts from the 90th Legislature, with the official recording and searchable text.'},
   {view: 'review', path: '/review', indexable: false, ownCanonical: true, description: 'How far the full-text reviews of Texas bills have progressed, and what they found.'},
   {view: 'method', path: '/about/method', indexable: true, description: 'How Texas Bill Atlas reads the official record, tags bills by policy and agency, and shows hearing progress and author prominence, with no passage odds.'},
   {view: 'data', path: '/about/data', indexable: true, description: 'The official sources behind Texas Bill Atlas, from the Texas Legislative Council bulk files to the member roster, how fresh each is, and how to import lists.'},
@@ -35,6 +36,7 @@ export const ROUTES = [
   {view: 'week', pattern: '/week/<Monday>', match: '^/week/20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', indexable: true, description: 'One week at the Texas Legislature: every bill filed and every bill that moved, grouped by topic.'},
   {view: 'article', pattern: '/articles/<slug>', match: '^/articles/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'A plain-language article on Texas bills in the 90th Legislature, with links to each bill it covers.'},
   {view: 'guide', pattern: '/guide/<slug>', match: '^/guide/[a-z0-9][a-z0-9-]{0,79}$', indexable: true, description: 'Every Texas bill in the 90th Legislature on one issue, grouped by what it would do.'},
+  {view: 'transcript', pattern: '/transcript/<vid>', match: '^/transcript/[0-9]{1,9}$', indexable: false, description: 'A Senate committee hearing transcript from the 90th Legislature: searchable text timed to the official recording.'},
   {view: 'member', pattern: '/member/<code>/<name-slug>', match: '^/member/A[0-9]{3,5}(/[a-z0-9-]{1,60})?$', indexable: true, description: 'A member of the 90th Texas Legislature and the bills they filed.'},
 ];
 

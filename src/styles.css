@@ -692,7 +692,7 @@ mark.law-in{background:var(--teal-soft);color:#05504e;text-decoration:underline;
 .review-updates h3{margin:0 0 8px;font-size:var(--fs-lg)}
 
 /* -- Near you and members, continued (these rules must follow the ones above) -- */
-.near-group h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:var(--head-weight) var(--fs-md) var(--font-head)}
+.near-group h3,.transcript-day h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:var(--head-weight) var(--fs-md) var(--font-head)}
 
 /* -- Explorer, continued (these rules must follow the ones above) -- */
 .bill-headline{display:flex;align-items:baseline;gap:6px;margin:4px 0 0;font-size:var(--fs-sm);min-width:0}
@@ -1082,3 +1082,19 @@ summary:focus-visible,.disclaimer-ok:focus-visible,.footer-link:focus-visible{ou
 /* District pages (#39): the district index in columns. */
 .district-list{columns:16rem auto;column-gap:2rem;padding-left:1.1rem;margin:.5rem 0 1rem}
 .district-list li{break-inside:avoid;margin:.15rem 0}
+/* Hearing transcripts: the transcript page, its search box and timed paragraphs, and the list by date. */
+.transcript-meta{margin:0 0 14px;color:var(--muted)}
+.transcript-notice{margin:0 0 14px}
+.transcript-search{margin:0 0 14px}
+.transcript-search-row{display:flex;align-items:center;gap:8px}
+.transcript-search-row input{flex:1;min-width:0}
+.transcript-search-row .outline-button{flex:none}
+.transcript-count{min-height:1.4em}
+.transcript-paragraphs{display:grid;gap:10px;margin-top:14px}
+.transcript-paragraph{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:calc(8px*var(--rs));background:var(--surface);line-height:1.6;overflow-wrap:anywhere;scroll-margin-top:90px;scroll-margin-bottom:84px}
+.transcript-paragraph:focus{outline:2px solid var(--accent);outline-offset:2px}
+.transcript-time{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.transcript-new{margin-left:4px}
+.transcript-text{color:var(--ink)}
+.transcript-paragraph mark{background:color-mix(in srgb,var(--accent) 16%,var(--surface));color:var(--ink);border-radius:calc(2px*var(--rs));padding:0 1px}
+.transcript-context{margin-left:6px;padding:4px 8px}

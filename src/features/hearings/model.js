@@ -1,4 +1,5 @@
 // The hearings view: upcoming committee hearings, new hearing notices, calendar days and stale feeds. No DOM.
+import {transcriptPath} from '../../core/transcripts.js';
 const FORMAT = 'texas-bill-today-v1';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VID = /^\d{1,9}$/;
@@ -156,5 +157,26 @@ export function watchLinks(videos) {
       label: count > 1 ? `${label} (${count})` : label,
     });
   }
+  return links;
+}
+
+// A recording's own transcript page when today.json marks it with transcript: true, else null.
+export function transcriptLink(video) {
+  if (!isVideo(video) || video.transcript !== true) return null;
+  return {
+    href: transcriptPath(video.vid),
+    label: `Transcript${Number.isInteger(video.part) && video.part > 0 ? ` part ${video.part}` : ''}`,
+    internal: true,
+  };
+}
+
+// Player links with the transcript link right beside each flagged recording; unflagged recordings are unchanged.
+export function recentLinks(videos) {
+  const valid = list(videos).filter(isVideo), players = watchLinks(valid), links = [];
+  valid.forEach((video, index) => {
+    links.push(players[index]);
+    const transcript = transcriptLink(video);
+    if (transcript) links.push(transcript);
+  });
   return links;
 }
