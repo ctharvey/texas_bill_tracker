@@ -6,7 +6,9 @@ import {isVid, transcriptPath} from '../../core/transcripts.js';
 import {timeoutSignal, httpError, discard} from '../../core/net.js';
 import {renderContent} from '../../core/router.js';
 import {dateText} from '../../core/format.js';
-import {validTranscript, validIndex, clock, playerLink, searchParagraphs, highlight, committeeLabel} from './model.js';
+import {billHref} from '../../core/links.js';
+import {openLinkHtml} from '../../taxonomy.js';
+import {validTranscript, validIndex, clock, playerLink, searchParagraphs, highlight, committeeLabel, transcriptBills, mentionsOf} from './model.js';
 
 const GITHUB_ISSUES = 'https://github.com/ctharvey/texas_bill_tracker/issues';
 const LOADING = 'loading', MISSING = 'missing';
@@ -16,6 +18,8 @@ const NOTICE = "These are the automatic captions from the Senate's own video. Th
 const FILE_TIMING = 'Times can be a few seconds off.';
 const NOT_PUBLISHED = 'There is no transcript for this recording. It may have no captions, or they may not have been collected yet.';
 const SHORT_NOTICE = "These are automatic captions from the Senate's own video. They can contain mistakes and are not an official record.";
+const BILLS_SHOWN = 12;
+const BILLS_NOTE = 'From the posted hearing notice. A posted bill may not have been discussed in this recording.';
 
 const loads = new Map();  // vid or index -> LOADING, published data, MISSING or null after a failed load
 let lastKind = null, lastVid = null;
@@ -122,10 +126,44 @@ function countMarkup(count, value) {
   return `${count} ${count === 1 ? 'passage mentions' : 'passages mention'} ${quoted}`;
 }
 
+// One paragraph's text as HTML: split at every bill mention, search marks kept inside the bill links.
+function paragraphTextHtml(text, ranges, mentions) {
+  const piece = (from, to) => highlight(text.slice(from, to), (ranges || []).map(([a, b]) => [a - from, b - from]));
+  let out = '', at = 0;
+  for (const {start, end, id} of mentions) {
+    out += `${piece(at, start)}<a class="text-link transcript-bill-link" href="${esc(billHref(id))}" data-open="${esc(id)}">${piece(start, end)}</a>`;
+    at = end;
+  }
+  return out + piece(at, text.length);
+}
+
+function postedBillLink(bill) {
+  const known = state.bills?.find(entry => entry.id === bill.id);
+  const number = openLinkHtml(bill.id, billHref(bill.id), 'bill-number', known?.number || bill.id);
+  return known?.title ? `${number} ${openLinkHtml(bill.id, billHref(bill.id), 'bill-title-link', known.title)}` : number;
+}
+
+function postedBillRow(data, bill) {
+  const timed = typeof bill.first === 'number' && Number.isInteger(bill.first) && bill.first >= 0;
+  const mention = timed
+    ? ` <a class="text-link transcript-bill-time" href="${esc(playerLink(data.vid, bill.first, data.timing))}" target="_blank" rel="noopener noreferrer">Mentioned at ${esc(clock(bill.first))}</a>`
+    : '';
+  return `<li class="transcript-bill-row">${postedBillLink(bill)}${mention}</li>`;
+}
+
+function postedBillsMarkup(data) {
+  const bills = transcriptBills(data);
+  if (!bills.length) return '';
+  const shown = bills.slice(0, BILLS_SHOWN), rest = bills.slice(BILLS_SHOWN);
+  const list = rows => `<ul class="transcript-bill-list">${rows.map(bill => postedBillRow(data, bill)).join('')}</ul>`;
+  const more = rest.length ? `<details class="transcript-bills-more"><summary>Show ${rest.length} more</summary>${list(rest)}</details>` : '';
+  return `<section class="transcript-bills" aria-labelledby="transcript-bills-title"><h2 id="transcript-bills-title">Bills posted for this hearing</h2>${list(shown)}${more}<p class="transcript-bills-note"><small>${BILLS_NOTE}</small></p></section>`;
+}
+
 function paragraphMarkup(data, index, paragraph, ranges) {
   const time = clock(paragraph.t);
   const speaker = paragraph.new ? ' <span class="chamber-pill transcript-new">New speaker</span>' : '';
-  const text = ranges ? highlight(paragraph.text, ranges) : esc(paragraph.text);
+  const text = paragraphTextHtml(paragraph.text, ranges, mentionsOf(data, index));
   const context = ranges ? ` <button class="outline-button transcript-context" type="button" data-transcript-context="${index}">Show in context</button>` : '';
   return `<p class="transcript-paragraph" id="transcript-p-${index}" tabindex="-1"><a class="text-link transcript-time" href="${esc(playerLink(data.vid, paragraph.t, data.timing))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`${data.audio_only ? 'Listen' : 'Watch'} from ${time}`)}">${esc(time)}</a>${speaker} <span class="transcript-text">${text}</span>${context}</p>`;
 }
@@ -297,5 +335,6 @@ export function transcriptMarkup() {
   const meetings = data.meetings.length > 1 ? esc(meetingHeading(data.meetings)) : '';
   const meta = `<p class="transcript-meta">${[meetings, part, length, record].filter(Boolean).join(' \u00b7 ')}</p>`;
   const search = `<div class="review-lookup transcript-search" role="search"><label for="transcript-search">Search this transcript</label><div class="transcript-search-row"><input id="transcript-search" name="transcript-query" type="search" maxlength="200" autocomplete="off" value="${esc(query)}" aria-controls="transcript-paragraphs"><button class="outline-button" type="button" id="transcript-clear" data-transcript-clear>Clear</button></div><p class="review-lookup-result transcript-count" id="transcript-count" aria-live="polite">${result.countHtml}</p></div>`;
-  return `${meta}${noticeHtml(false, data.timing)}${search}<div class="transcript-paragraphs" id="transcript-paragraphs">${result.listHtml}</div>`;
+  const bills = postedBillsMarkup(data);
+  return `${meta}${noticeHtml(false, data.timing)}${bills}${search}<div class="transcript-paragraphs" id="transcript-paragraphs">${result.listHtml}</div>`;
 }

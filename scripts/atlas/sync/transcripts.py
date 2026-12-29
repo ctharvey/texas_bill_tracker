@@ -13,9 +13,18 @@ import re
 import stat
 import sys
 
+from atlas.common import bill_order
 from atlas.sync.captions import _load_transcript
 from atlas.sync.files import _load_json, _write_if_changed
-from atlas.sync.schedule import _field_text, _iso_day, _load_log
+from atlas.sync.schedule import (
+    _field_text,
+    _iso_day,
+    _load_log,
+    build_today,
+    event_chamber,
+    normalise,
+    scheduled_bills,
+)
 
 
 PUBLIC = False  # launch switch; off removes published files
@@ -32,6 +41,406 @@ _MARKER = re.compile(r">{2,}")
 _SENTENCE_END = re.compile("[.?!][\"'\u2018\u2019\u201c\u201d]?$")
 _VID = re.compile(r"[0-9]{1,9}")
 _PAGE_NAME = re.compile(r"([0-9]+)\.json")
+
+BILLS_FORMAT = "texas-bill-transcript-bills-v1"
+
+_BILL_ID = re.compile(r"[A-Z]+[0-9]+")
+_REFERRAL = re.compile(
+    r"(?:re-?)?referred\s+(?:directly\s+)?to\s+(?:the\s+)?(.+)", re.I | re.S)
+_IGNORED_REFERRAL = re.compile(r"(?:subcommittee|committee)\b", re.I)
+
+_ONES = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_TEENS = ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+          "sixteen", "seventeen", "eighteen", "nineteen")
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_CARDINAL_TENS = {word: (index + 2) * 10 for index, word in enumerate(_TENS)}
+_CARDINAL_VALUES = {word: index + 1 for index, word in enumerate(_ONES)}
+_CARDINAL_VALUES.update({word: index + 10 for index, word in enumerate(_TEENS)})
+_CARDINAL_VALUES.update(_CARDINAL_TENS)
+_WORD_NUMBER_PATTERN = (
+    "(?:"
+    + "|".join(word + r"(?:[-\s]+(?:" + "|".join(_ONES) + r"))?" for word in _TENS)
+    + "|" + "|".join(_TEENS)
+    + "|" + "|".join(_ONES)
+    + ")"
+)
+
+_ORDINAL_ONES = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+    "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+}
+_ORDINAL_TEENS = {
+    "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
+    "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+}
+_ORDINAL_TENS = {
+    "twentieth": 20, "thirtieth": 30, "fortieth": 40, "fiftieth": 50,
+    "sixtieth": 60, "seventieth": 70, "eightieth": 80, "ninetieth": 90,
+}
+_ORDINAL_SINGLE_VALUES = {**_ORDINAL_ONES, **_ORDINAL_TEENS, **_ORDINAL_TENS}
+_ORDINAL_COMPOUND = re.compile(
+    r"(" + "|".join(_CARDINAL_TENS) + r")[-\s]+(" + "|".join(_ORDINAL_ONES) + r")\b",
+    re.I)
+_ORDINAL_SINGLE = re.compile(
+    r"(" + "|".join(sorted(_ORDINAL_SINGLE_VALUES, key=len, reverse=True)) + r")\b", re.I)
+
+_PREFIX_PATTERNS = (
+    r"Senate\s+Concurrent\s+Resolution",
+    r"House\s+Concurrent\s+Resolution",
+    r"Senate\s+Joint\s+Resolution",
+    r"House\s+Joint\s+Resolution",
+    r"Senate\s+Resolution",
+    r"House\s+Resolution",
+    r"Senate\s+Bill",
+    r"House\s+Bill",
+    r"S\.\s*J\.\s*R\.",
+    r"H\.\s*J\.\s*R\.",
+    r"S\.\s*C\.\s*R\.",
+    r"H\.\s*C\.\s*R\.",
+    r"S\.\s*B\.",
+    r"H\.\s*B\.",
+    r"S\.\s*R\.",
+    r"H\.\s*R\.",
+    r"SJR", r"HJR", r"SCR", r"HCR", r"SB", r"HB", r"SR", r"HR",
+)
+_PREFIX_CODES = {
+    "sb": "SB", "hb": "HB", "sjr": "SJR", "hjr": "HJR",
+    "scr": "SCR", "hcr": "HCR", "sr": "SR", "hr": "HR",
+    "senatebill": "SB", "housebill": "HB",
+    "senatejointresolution": "SJR", "housejointresolution": "HJR",
+    "senateconcurrentresolution": "SCR", "houseconcurrentresolution": "HCR",
+    "senateresolution": "SR", "houseresolution": "HR",
+}
+_MENTION = re.compile(
+    r"(?<![\w.])"
+    r"(?P<prefix>" + "|".join(_PREFIX_PATTERNS) + r")"
+    r"(?:\s+(?:No\.?|Number))?"
+    r"\s+"
+    r"(?P<number>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)|" + _WORD_NUMBER_PATTERN + r")"
+    r"(?![\w])",
+    re.I)
+_NUMBER_CONTINUES = re.compile(
+    r"^\s*(?:-\s*)?(?:hundred|thousand|zero|oh|o|" + "|".join(_TENS + _TEENS + _ONES) + r")\b",
+    re.I)
+
+
+def _number_value(token: str) -> int | None:
+    if token[:1] in "0123456789":
+        value = int(token.replace(",", ""))
+        return value if value > 0 else None
+    value = 0
+    for part in re.split(r"[-\s]+", token):
+        part_value = _CARDINAL_VALUES.get(part.lower())
+        if part_value is None:
+            return None
+        value += part_value
+    return value if value > 0 else None
+
+
+def _prefix_code(prefix: str) -> str:
+    return _PREFIX_CODES.get(re.sub(r"[.\s]+", "", prefix.lower()), "")
+
+
+def _mention_continues(rest: str) -> bool:
+    if rest[:1] and rest[:1] in "0123456789":
+        return True
+    if re.match(r"^\.[0-9]", rest) or re.match(r"^-[0-9]", rest) or re.match(r"^,[0-9]", rest):
+        return True
+    return _NUMBER_CONTINUES.match(rest) is not None
+
+
+def _ordinal_at(text: str) -> tuple[int, int] | None:
+    numeric = re.match(r"([0-9]{1,3})(?:st|nd|rd|th)\b", text, re.I)
+    if numeric:
+        return int(numeric.group(1)), numeric.end()
+    compound = _ORDINAL_COMPOUND.match(text)
+    if compound:
+        value = _CARDINAL_TENS[compound.group(1).lower()] + _ORDINAL_ONES[compound.group(2).lower()]
+        return value, compound.end()
+    single = _ORDINAL_SINGLE.match(text)
+    if single:
+        return _ORDINAL_SINGLE_VALUES[single.group(1).lower()], single.end()
+    return None
+
+
+def _names_another_legislature(rest: str) -> bool:
+    rest = rest.lstrip()
+    if rest.startswith(","):
+        rest = rest[1:].lstrip()
+    connector = re.match(r"(?:from\s+the|of\s+the|in\s+the|from)\b\s*", rest, re.I)
+    if connector:
+        rest = rest[connector.end():]
+    article = re.match(r"the\b\s*", rest, re.I)
+    if article:
+        rest = rest[article.end():]
+    if re.match(r"last\s+(?:(?:regular|called|legislative)\s+)?session\b", rest, re.I):
+        return True
+    ordinal = _ordinal_at(rest)
+    if ordinal is None:
+        return False
+    value, consumed = ordinal
+    tail = rest[consumed:]
+    if not re.match(
+            r"\s+(?:texas\s+)?(?:legislature|(?:(?:regular|called|legislative)\s+)?session)\b",
+            tail, re.I):
+        return False
+    return value != 90
+
+
+def _mentions_in_text(text: str) -> list[tuple[int, int, str]]:
+    found = []
+    for match in _MENTION.finditer(text):
+        end = match.end()
+        rest = text[end:]
+        if _mention_continues(rest) or _names_another_legislature(rest):
+            continue
+        code = _prefix_code(match.group("prefix"))
+        value = _number_value(match.group("number"))
+        if not code or value is None:
+            continue
+        found.append((match.start(), end, code + str(value)))
+    return found
+
+
+def _utf16_offset(text: str, index: int) -> int:
+    return sum(2 if ord(char) > 0xFFFF else 1 for char in text[:index])
+
+
+def _page_mentions(paragraphs: list[dict], bill_ids: set[str]) -> list[list]:
+    found = []
+    if not bill_ids:
+        return found
+    for index, paragraph in enumerate(paragraphs):
+        text = paragraph.get("text") if isinstance(paragraph, dict) else None
+        if not isinstance(text, str):
+            continue
+        following = None
+        if index + 1 < len(paragraphs):
+            nxt = paragraphs[index + 1]
+            following = nxt.get("text") if isinstance(nxt, dict) else None
+        for start, end, bill_id in _mentions_in_text(text):
+            if bill_id not in bill_ids:
+                continue
+            if (isinstance(following, str) and not text[end:].strip()
+                    and _mention_continues(following.lstrip())):
+                continue
+            found.append([index, _utf16_offset(text, start),
+                          _utf16_offset(text, end), bill_id])
+    return found
+
+
+def _page_bills(plan: list[dict], mentions: list[list], paragraphs: list[dict]) -> list[dict]:
+    first: dict[str, int | None] = {}
+    for index, _start, _end, bill_id in mentions:
+        if bill_id not in first:
+            paragraph = paragraphs[index] if isinstance(paragraphs[index], dict) else {}
+            stamp = paragraph.get("t")
+            first[bill_id] = stamp if isinstance(stamp, int) and not isinstance(stamp, bool) else None
+    return [
+        {"id": item["id"], "kind": item["kind"], "date": item["date"],
+         "committee": item["committee"], "first": first.get(item["id"])}
+        for item in sorted(plan, key=lambda bill: bill_order(bill["id"]))
+    ]
+
+
+def _referral_name(bill_id: str, histories: dict, day: str) -> str:
+    info = histories.get(bill_id)
+    events = info.get("events") if isinstance(info, dict) else None
+    if not isinstance(events, list):
+        return ""
+    best_key = None
+    best_name = ""
+    for index, event in enumerate(events):
+        if not isinstance(event, dict) or event_chamber(event.get("code")) != "Senate":
+            continue
+        event_day = _iso_day(event.get("date"))
+        if not event_day or event_day > day:
+            continue
+        text = event.get("text")
+        if not isinstance(text, str):
+            continue
+        match = _REFERRAL.fullmatch(text.strip())
+        if not match:
+            continue
+        name = match.group(1).strip()
+        if not name or _IGNORED_REFERRAL.match(name):
+            continue
+        key = (event_day, index)
+        if best_key is None or key > best_key:
+            best_key = key
+            best_name = name
+    return best_name
+
+
+def _resolved_row(row: dict, histories: dict) -> dict:
+    name = _referral_name(row["bill"], histories, row["date"])
+    if not name or normalise(name) == normalise(row["committee"]):
+        return row
+    return dict(row, committee=name, subcommittee="")
+
+
+def _meeting_inputs(log: dict) -> tuple[list[dict], dict[str, dict]]:
+    meetings = log.get("meetings")
+    if not isinstance(meetings, dict):
+        return [], {}
+    inputs = []
+    entries = {}
+    for key, entry in meetings.items():
+        if not isinstance(entry, dict):
+            continue
+        if _field_text(entry.get("chamber")) != "Senate" or entry.get("withdrawn") is True:
+            continue
+        day = _iso_day(entry.get("date"))
+        if not day:
+            continue
+        meeting_id = _field_text(entry.get("id")) or (key if isinstance(key, str) else "")
+        inputs.append({"id": meeting_id, "chamber": "Senate", "date": day,
+                       "committee": _field_text(entry.get("committee"))})
+        entries[meeting_id] = entry
+    return inputs, entries
+
+
+def _candidate_key(entry: dict) -> tuple:
+    return (entry["date"], 0 if entry["kind"] == "hearing" else 1, entry["committee"])
+
+
+def _bill_plan(log: dict, bills: list, histories: dict) -> dict[str, list[dict]]:
+    rows = [row for row in scheduled_bills(bills, histories, "") if row.get("chamber") == "Senate"]
+    rows = [_resolved_row(row, histories) for row in rows]
+    inputs, meetings = _meeting_inputs(log)
+    groups = build_today(inputs, rows, {}, "")
+    candidates: dict[str, dict[str, dict]] = {}
+    for group in groups:
+        if not group.get("meetings") or not group.get("bills"):
+            continue
+        for meeting in group["meetings"]:
+            entry = meetings.get(meeting.get("id"))
+            videos = entry.get("videos") if isinstance(entry, dict) else None
+            if not isinstance(videos, list):
+                continue
+            day = _iso_day(entry.get("date")) or group.get("date")
+            committee = _field_text(entry.get("committee"))
+            for video in videos:
+                if not isinstance(video, dict):
+                    continue
+                vid = video.get("vid")
+                if not isinstance(vid, str) or _VID.fullmatch(vid) is None:
+                    continue
+                by_bill = candidates.setdefault(vid, {})
+                for bill in group["bills"]:
+                    bill_id = bill.get("id")
+                    kind = bill.get("kind")
+                    if not isinstance(bill_id, str) or not bill_id:
+                        continue
+                    if kind not in ("hearing", "meeting"):
+                        continue
+                    item = {"id": bill_id, "kind": kind, "date": day, "committee": committee}
+                    existing = by_bill.get(bill_id)
+                    if existing is not None:  # earliest meeting; a hearing wins over a meeting
+                        kind = "hearing" if "hearing" in (kind, existing["kind"]) else "meeting"
+                        item = dict(min(existing, item, key=_candidate_key), kind=kind)
+                    by_bill[bill_id] = item
+    return {vid: list(by_bill.values()) for vid, by_bill in candidates.items()}
+
+
+def _page_bill_entry(raw: object) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    bill_id = raw.get("id")
+    if not isinstance(bill_id, str) or _BILL_ID.fullmatch(bill_id) is None:
+        return None
+    kind = raw.get("kind")
+    if kind not in ("hearing", "meeting"):
+        return None
+    date = raw.get("date")
+    day = _iso_day(date)
+    if not day:
+        return None
+    committee = raw.get("committee")
+    if not isinstance(committee, str) or "first" not in raw:
+        return None
+    first = raw.get("first")
+    if first is not None and (isinstance(first, bool) or not isinstance(first, int) or first < 0):
+        return None
+    return {"id": bill_id, "kind": kind, "date": day, "committee": committee, "first": first}
+
+
+def _page_context(data: object, vid: str) -> dict | None:
+    entry = _index_entry(data, vid)
+    if entry is None:
+        return None
+    timing = data.get("timing")
+    if not isinstance(timing, str):
+        return None
+    return {"part": entry["part"], "audio_only": entry["audio_only"], "timing": timing}
+
+
+def _bills_payload(out_dir: Path) -> dict:
+    rows_by_bill: dict[str, list[dict]] = {}
+    for path in _direct_files(out_dir):
+        match = _PAGE_NAME.fullmatch(path.name)
+        if not match:
+            continue
+        vid = match.group(1)
+        data = _load_json(path)
+        context = _page_context(data, vid)
+        if context is None:
+            continue
+        bills = data.get("bills")
+        if not isinstance(bills, list):
+            continue
+        seen = set()
+        for raw in bills:
+            entry = _page_bill_entry(raw)
+            if entry is None or entry["id"] in seen:
+                continue
+            seen.add(entry["id"])
+            rows_by_bill.setdefault(entry["id"], []).append({
+                "vid": vid,
+                "date": entry["date"],
+                "committee": entry["committee"],
+                "part": context["part"],
+                "audio_only": context["audio_only"],
+                "timing": context["timing"],
+                "first": entry["first"],
+            })
+    for rows in rows_by_bill.values():
+        rows.sort(key=lambda row: (row["committee"],
+                                   row["part"] if row["part"] is not None else 0, row["vid"]))
+        rows.sort(key=lambda row: row["date"], reverse=True)
+    return {"format": BILLS_FORMAT, "bills": rows_by_bill}
+
+
+def _keep_old_links(out_dir: Path, vid: str, payload: dict) -> None:
+    old = _load_json(out_dir / f"{vid}.json")
+    if old.get("format") != PAGE_FORMAT or old.get("vid") != vid:
+        return
+    if old.get("paragraphs") != payload.get("paragraphs"):
+        return
+    for key in ("bills", "mentions"):
+        if key in old:
+            payload[key] = old[key]
+
+
+def _warn_bills(reason: object) -> None:
+    message = str(reason).replace("\n", " ")
+    print(f"transcripts: bills: {message}", file=sys.stderr)
+
+
+def _bill_input_state(log: dict, bills: object, histories: object) -> tuple[bool, dict[str, list[dict]]]:
+    if bills is not None and not isinstance(bills, list):
+        _warn_bills("bills is not a list")
+        return False, {}
+    if histories is not None and not isinstance(histories, dict):
+        _warn_bills("histories is not a dict")
+        return False, {}
+    if bills is None or histories is None:
+        return False, {}
+    try:
+        return True, _bill_plan(log, bills, histories)
+    except Exception as exc:
+        _warn_bills(exc)
+        return False, {}
 
 
 def _cue_items(cues: object) -> list:
@@ -188,6 +597,9 @@ def _unpublish(out_dir: Path) -> dict:
     index = by_name.pop("index.json", None)
     if index is not None:
         index.unlink()
+    bills = by_name.pop("bills.json", None)
+    if bills is not None:
+        bills.unlink()
     removed = 0
     for name, path in by_name.items():
         if _PAGE_NAME.fullmatch(name):
@@ -351,7 +763,8 @@ def _collect_index(out_dir: Path, wanted: set[str]) -> tuple[list[dict], dict[st
     return entries, pages
 
 
-def publish_transcripts(log_path, captions_dir, out_dir, public=PUBLIC) -> dict:
+def publish_transcripts(log_path, captions_dir, out_dir, public=PUBLIC,
+                        bills=None, histories=None) -> dict:
     public = bool(public)
     out = Path(out_dir)
     if not public:
@@ -365,6 +778,7 @@ def publish_transcripts(log_path, captions_dir, out_dir, public=PUBLIC) -> dict:
     captions = Path(captions_dir)
     os.listdir(captions)
     recordings = _recordings(log)
+    has_bills, plans = _bill_input_state(log, bills, histories)
     _ensure_out_dir(out)
     counts = _counts(True)
     for vid in sorted(recordings):
@@ -384,6 +798,16 @@ def publish_transcripts(log_path, captions_dir, out_dir, public=PUBLIC) -> dict:
             counts["invalid"] += 1
             _warn_invalid(vid, exc)
             continue
+        if has_bills:
+            plan = plans.get(vid, [])
+            mentions = _page_mentions(payload["paragraphs"], {bill["id"] for bill in plan})
+            entries = _page_bills(plan, mentions, payload["paragraphs"])
+            if entries:
+                payload["bills"] = entries
+            if mentions:
+                payload["mentions"] = mentions
+        else:
+            _keep_old_links(out, vid, payload)
         if _write_page(out / f"{vid}.json", payload):
             counts["published"] += 1
         else:
@@ -400,6 +824,8 @@ def publish_transcripts(log_path, captions_dir, out_dir, public=PUBLIC) -> dict:
     counts["removed"] = removed
     counts["listed"] = len(entries)
     counts["vids"] = sorted(entry["vid"] for entry in entries)
+    if has_bills or (out / "bills.json").is_file():
+        _write_page(out / "bills.json", _bills_payload(out))
     return counts
 
 

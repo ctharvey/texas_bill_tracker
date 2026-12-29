@@ -230,6 +230,11 @@ def _event_chamber(code: object) -> str:
     return {"H": "House", "S": "Senate"}.get(code[:1].upper(), "")
 
 
+def event_chamber(code: object) -> str:
+    """Chamber named by a history event code, or "" when it is not a chamber code."""
+    return _event_chamber(code)
+
+
 def _events(info: object) -> list:
     if not isinstance(info, dict):
         return []
@@ -344,6 +349,11 @@ _NO_TIME = (1, 24 * 60 + 1)
 
 def _normalise(name: object) -> str:
     return " ".join(_field_text(name).casefold().replace("&", "and").split())
+
+
+def normalise(name: object) -> str:
+    """Committee name normalised for matching: casefolded, "&" as "and", spaces collapsed."""
+    return _normalise(name)
 
 
 def _subcommittee_name(name: object) -> str:
